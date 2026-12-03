@@ -679,3 +679,24 @@ def test_un_ref_que_ya_no_esta_falla_claro_y_la_ia_vuelve_a_mirar(portal_maqueta
     assert len(vistos) == 2 and "ya no está" in vistos[1]   # la IA lo ve en el historial
     # Y no se clickeó otra cosa en su lugar.
     assert [p for p in ses.log if p.get("do") == "ia:click" and p.get("ok")] == []
+
+
+# --- un paso opcional que falla queda anotado como falla -----------------------------------
+def test_paso_opcional_que_falla_queda_anotado_como_falla(portal_maqueta):
+    # Antes, con los verbos que comparten motor con el scraper (click, wait_for, type…), el
+    # paso opcional que fallaba quedaba con ok: true: mirando el log no se podía saber si el
+    # elemento estaba o no. Con los verbos propios del agente (wait_url, fetch) ya quedaba bien.
+    receta = [{"do": "wait_for", "sel": "#no-existe", "timeout_s": 0.5, "optional": True},
+              {"do": "click", "sel": "#tampoco-existe", "timeout_s": 0.5, "optional": True},
+              {"do": "wait", "s": 0.1}]
+    ses = _abrir(portal_maqueta, url="con_iframe.html", receta=receta, ia=False)
+    assert _esperar(ses, {"terminado", "error"}) == "terminado", ses.error
+    assert [e["ok"] for e in ses.log[:3]] == [False, False, True], ses.log
+    assert ses.log[0]["error"] and ses.log[1]["error"]
+
+
+def test_paso_opcional_que_anda_queda_ok(portal_maqueta):
+    receta = [{"do": "wait_for", "sel": "body", "timeout_s": 2, "optional": True}]
+    ses = _abrir(portal_maqueta, url="con_iframe.html", receta=receta, ia=False)
+    assert _esperar(ses, {"terminado", "error"}) == "terminado", ses.error
+    assert ses.log[0]["ok"] is True and "error" not in ses.log[0]

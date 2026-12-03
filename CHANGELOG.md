@@ -3,6 +3,16 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 Versionado semántico. Cada versión publicada tiene su sección: sin ella, el CI no publica.
 
+## [1.15.1] - 2026-12-03
+
+### Corregido
+- **Agente: un paso opcional que falla ya no figura como bien hecho.** En una receta, un paso
+  con `optional: true` que fallaba quedaba en el registro con `ok: true` cuando era un `click`,
+  `wait_for`, `type`, `fill` o cualquier otro verbo compartido con el scraper. Ahora queda con
+  `ok: false` y su motivo, y la receta sigue de largo, igual que ya pasaba con `wait_url`,
+  `fetch` y `switch_tab`. Sirve para preguntar «¿está este elemento?» sin cortar la sesión:
+  la respuesta se lee en el registro.
+
 ## [1.15.0] - 2026-11-28
 
 ### Cambiado
