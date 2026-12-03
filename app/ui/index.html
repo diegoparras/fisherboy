@@ -1558,7 +1558,7 @@ document.getElementById("cookies-eye").addEventListener("click", () => {
     return prov.value !== "otro" || sinBarra(url.value) === sinBarra(E.base_url);
   }
   function pintarNota() {
-    let txt = T("ia.clave.hacefalta");
+    let txt = clave.value ? "" : T("ia.clave.hacefalta");   // ya la está escribiendo
     if (mismoDestino()) {
       const fin = E.clave.termina_en ? conHueco(T("ia.clave.fin"), "fin", E.clave.termina_en) : "";
       txt = conHueco(T(E.clave.origen === "entorno" ? "ia.clave.delServidor" : "ia.clave.guardada"), "fin", fin);
@@ -1643,6 +1643,7 @@ document.getElementById("cookies-eye").addEventListener("click", () => {
   });
   prov.addEventListener("change", alElegirProveedor);
   url.addEventListener("input", pintarNota);
+  clave.addEventListener("input", pintarNota);
   abrirBtn.addEventListener("click", abrir);
   el("ia-close").addEventListener("click", cerrar);
   // No se cierra tocando afuera: es un formulario, y soltar el mouse fuera de la tarjeta
