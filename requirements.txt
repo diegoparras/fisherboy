@@ -51,3 +51,6 @@ instaloader>=4.14
 
 # --- Capa 7 opcional. El sistema degrada sin ella.
 # psycopg[binary]>=3.1   # persistencia Postgres + pgvector
+
+# IA: la API de Anthropic con su SDK oficial (los demás proveedores van por HTTP directo).
+anthropic>=2,<3
