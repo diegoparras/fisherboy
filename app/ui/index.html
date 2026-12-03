@@ -285,6 +285,25 @@
   .cf-acciones { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
   .cf-status.ok { color: var(--ok, #2e9e5b); }
   .cf-status.bad { color: var(--err); }
+  /* Modal «Modelo de IA» (sólo dios) */
+  .ia-card { width: min(480px, 94vw); max-height: 92vh; overflow-y: auto; }
+  .ia-card .field { margin-top: 14px; }
+  .ia-card input[type="password"] { width: 100%; background: var(--card-2); border: 1px solid var(--border); color: var(--text);
+    border-radius: 9px; padding: 12px 14px; font: inherit; font-size: 14.5px; outline: none; }
+  .ia-card .pass-wrap > input { padding-right: 38px; }
+  .ia-card input[readonly] { color: var(--muted-2); cursor: default; }
+  .ia-card input:disabled { opacity: .55; cursor: not-allowed; }
+  .ia-estado { margin: 12px 0 0; padding: 9px 12px; border-radius: 9px; background: var(--card-2); border: 1px solid var(--border);
+    font-size: 13.5px; color: var(--text); word-break: break-word; }
+  .ia-avisos { margin: 10px 0 0; padding: 9px 12px 9px 28px; border-radius: 9px; font-size: 12.5px; line-height: 1.45;
+    color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .ia-avisos li + li { margin-top: 4px; }
+  .ia-status { min-height: 17px; margin-top: 12px; word-break: break-word; }
+  .ia-status.ok { color: var(--ok); }
+  .ia-status.bad { color: var(--err); }
+  .ia-acciones { align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .ia-acciones button.linkbtn { margin-right: auto; padding: 0; border-radius: 0; font-size: 13px; text-align: left; }
+  .ia-acciones button:disabled { opacity: .45; cursor: not-allowed; text-decoration: none; }
   .dl-scrape { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 16px 20px 0; padding: 9px; width: calc(100% - 40px);
     background: transparent; border: 1px dashed var(--border); border-radius: 10px; color: var(--muted-2); font-family: inherit; font-size: 12.5px; cursor: pointer; }
   .dl-scrape:hover { color: var(--accent); border-color: var(--accent); }
@@ -602,6 +621,7 @@
             <select class="langsel" id="langsel" aria-label="Idioma"></select>
           </div>
           <button class="menu-item" id="settingsBtn" role="menuitem"><span><svg class="mi-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span data-i18n="nav.settings">Configuración</span></button>
+          <button class="menu-item hidden" id="iaBtn" role="menuitem"><span><svg class="mi-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 10h4v4h-4zM9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg></span><span data-i18n="ia.title">Modelo de IA</span></button>
           <button class="menu-item" id="newsBtn" role="menuitem"><span><svg class="mi-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg></span><span data-i18n="nav.news">Novedades</span></button>
           <button class="menu-item" id="aboutBtn" role="menuitem"><span><svg class="mi-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg></span><span data-i18n="nav.about">Acerca de</span></button>
           <div class="menu-sep"></div>
@@ -1027,6 +1047,40 @@
   </div>
 </div>
 
+<!-- Modal: modelo de IA (sólo dios; lee y guarda por /api/ajustes/ia) -->
+<div class="modal-back hidden" id="iaModal">
+  <div class="modal-card ia-card" role="dialog" aria-modal="true" aria-labelledby="ia-tit">
+    <button type="button" class="modal-x" id="ia-close" data-i18n-aria="about.close" aria-label="Cerrar"><svg class="ico" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    <h3 class="modal-tit" id="ia-tit" data-i18n="ia.title">Modelo de IA</h3>
+    <p class="modal-cuerpo" data-i18n="ia.intro">El modelo que usa Fisherboy para extraer datos y para el agente. Lo que guardes acá le gana a las variables del servidor.</p>
+    <p class="ia-estado" id="ia-estado"></p>
+    <ul class="ia-avisos hidden" id="ia-avisos"></ul>
+    <div class="field">
+      <label for="ia-proveedor" data-i18n="ia.proveedor">Proveedor</label>
+      <select id="ia-proveedor"></select>
+    </div>
+    <div class="field" id="ia-url-fila">
+      <label for="ia-url" data-i18n="ia.url">Dirección de la API</label>
+      <input id="ia-url" type="url" placeholder="https://…/v1" autocomplete="off" spellcheck="false" />
+    </div>
+    <div class="field">
+      <label for="ia-modelo" data-i18n="ia.modelo">Modelo</label>
+      <input id="ia-modelo" type="text" autocomplete="off" spellcheck="false" />
+    </div>
+    <div class="field">
+      <label for="ia-clave" data-i18n="ia.clave">Clave</label>
+      <input id="ia-clave" type="password" autocomplete="off" spellcheck="false" />
+      <p class="help" id="ia-clave-nota"></p>
+    </div>
+    <p class="help ia-status" id="ia-status" role="status" aria-live="polite"></p>
+    <div class="modal-acciones ia-acciones">
+      <button type="button" class="linkbtn" id="ia-volver" data-i18n="ia.volver" disabled>Volver a lo del servidor</button>
+      <button type="button" id="ia-probar" data-i18n="ia.probar" disabled>Probar</button>
+      <button type="button" id="ia-guardar" data-i18n="ia.guardar" disabled>Guardar</button>
+    </div>
+  </div>
+</div>
+
 <!-- Modal: novedades (qué cambió desde la última versión vista; sale del CHANGELOG.md) -->
 <div class="modal-back hidden" id="novModal">
   <div class="modal-card nov-card" role="dialog" aria-modal="true" aria-labelledby="nov-tit">
@@ -1270,6 +1324,8 @@ function applyCaps(role, caps, authEnabled) {
   CAPS = caps;
   setRoleBadge(role);
   logoutBtn.classList.toggle("hidden", !authEnabled);
+  // «Modelo de IA» sólo lo ve quien puede cambiarlo (la API responde 403 al resto).
+  document.getElementById("iaBtn").classList.toggle("hidden", role !== "dios");
   // Gating visual: deshabilitar lo que el rol no puede (Jobs: no ofrecer lo prohibido).
   const cap = caps || {};
   const lock = (id, ok, why) => {
@@ -1460,6 +1516,138 @@ document.getElementById("cookies-eye").addEventListener("click", () => {
       else { status.className = "help cf-status bad"; status.textContent = d.error || "no anduvo"; }
     } catch (e) { status.className = "help cf-status bad"; status.textContent = e.message; }
   });
+})();
+
+/* ---------- Modelo de IA — solo dios ---------- */
+(function initModeloIA() {
+  const modal = document.getElementById("iaModal");
+  const abrirBtn = document.getElementById("iaBtn");
+  if (!modal || !abrirBtn) return;
+  const el = (id) => document.getElementById(id);
+  const prov = el("ia-proveedor"), url = el("ia-url"), modelo = el("ia-modelo"), clave = el("ia-clave");
+  const estadoEl = el("ia-estado"), avisosEl = el("ia-avisos"), nota = el("ia-clave-nota"), status = el("ia-status");
+  const volver = el("ia-volver"), probar = el("ia-probar"), guardar = el("ia-guardar");
+  const NOMBRES = { openrouter: "OpenRouter", openai: "OpenAI", anthropic: "Anthropic" };
+  const ESTADOS = { pantalla: "ia.estado.pantalla", entorno: "ia.estado.entorno", ninguno: "ia.estado.ninguno" };
+  const AVISO = "ia.aviso.";                                  // + el código que manda el servidor
+  const SE_LIMPIAN = ["archivo_roto", "clave_ilegible", "sin_clave"];   // avisos que «volver» resuelve
+  let E = null;            // lo último que contó el servidor
+  let confirmaHasta = 0;   // «volver» pide un segundo toque antes de este instante
+
+  const sinBarra = (s) => (s || "").trim().replace(/\/+$/, "");
+  const nombre = (p) => NOMBRES[p] || (p === "otro" ? T("ia.prov.otro") : p);
+  // Reemplazo literal: lo que viene del servidor no pasa por el motor de patrones.
+  const conHueco = (texto, hueco, valor) => texto.split("{" + hueco + "}").join(valor);
+  function decir(txt, clase) {
+    status.className = "help ia-status" + (clase ? " " + clase : "");
+    status.textContent = txt || "";
+  }
+  function habilitar() {
+    probar.disabled = guardar.disabled = !E;
+    volver.disabled = !E || !(E.origen === "pantalla" || E.avisos.some(a => SE_LIMPIAN.includes(a)));
+  }
+  function ocupado(si) {
+    if (si) [volver, probar, guardar].forEach(b => { b.disabled = true; });
+    else habilitar();
+  }
+  function desarmar() { confirmaHasta = 0; volver.textContent = T("ia.volver"); }
+
+  // ¿Lo elegido manda la clave al mismo lugar que hoy? Si no, hay que escribirla de nuevo.
+  function mismoDestino() {
+    if (!E || !E.clave.configurada || prov.value !== E.proveedor) return false;
+    return prov.value !== "otro" || sinBarra(url.value) === sinBarra(E.base_url);
+  }
+  function pintarNota() {
+    let txt = T("ia.clave.hacefalta");
+    if (mismoDestino()) {
+      const fin = E.clave.termina_en ? conHueco(T("ia.clave.fin"), "fin", E.clave.termina_en) : "";
+      txt = conHueco(T(E.clave.origen === "entorno" ? "ia.clave.delServidor" : "ia.clave.guardada"), "fin", fin);
+    }
+    nota.textContent = txt;
+  }
+  function alElegirProveedor() {
+    const p = prov.value, esOtro = p === "otro";
+    el("ia-url-fila").classList.toggle("hidden", p === "anthropic");
+    url.readOnly = !esOtro;
+    url.value = esOtro ? (E.proveedor === "otro" ? E.base_url : "") : (E.proveedores[p] || "");
+    modelo.value = p === E.proveedor ? E.modelo : (E.sugeridos[p] || "");
+    modelo.placeholder = E.sugeridos[p] || "";
+    pintarNota();
+  }
+  function pintar(e) {
+    E = e;
+    const base = T(ESTADOS[e.origen] || ESTADOS.ninguno);
+    estadoEl.textContent = e.modelo ? base + ": " + nombre(e.proveedor) + " · " + e.modelo : base;
+    avisosEl.replaceChildren(...e.avisos.map(c => {
+      const li = document.createElement("li"); li.textContent = T(AVISO + c); return li;
+    }));
+    avisosEl.classList.toggle("hidden", !e.avisos.length);
+    prov.replaceChildren(...Object.keys(e.proveedores).map(p => {
+      const o = document.createElement("option"); o.value = p; o.textContent = nombre(p); return o;
+    }));
+    prov.value = e.proveedor || "openrouter";
+    clave.value = "";
+    clave.disabled = !e.puede_guardar_clave;
+    alElegirProveedor();
+    desarmar();
+    habilitar();
+  }
+
+  async function pedir(metodo, ruta, cuerpo) {
+    const op = { method: metodo };
+    if (cuerpo) { op.headers = { "Content-Type": "application/json" }; op.body = JSON.stringify(cuerpo); }
+    const r = await fetch(ruta, op);
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : T("ia.error"));
+    return d;
+  }
+  const cuerpo = () => ({ proveedor: prov.value, base_url: prov.value === "otro" ? url.value.trim() : "",
+                          modelo: modelo.value.trim(), clave: clave.value.trim() });
+
+  async function abrir() {
+    closeMenu();
+    modal.classList.remove("hidden");
+    ocupado(true); decir(T("ia.cargando"));
+    try { pintar(await pedir("GET", "/api/ajustes/ia")); decir(""); }
+    catch (e) { decir(e.message, "bad"); }
+    ocupado(false);
+  }
+  function cerrar() { modal.classList.add("hidden"); clave.value = ""; desarmar(); }
+
+  probar.addEventListener("click", async () => {
+    ocupado(true); decir(T("ia.probando"));
+    try {
+      const d = await pedir("POST", "/api/ajustes/ia/probar", cuerpo());
+      if (d.ok) decir(T("ia.anduvo", { ms: d.ms }), "ok");
+      else decir(T("ia.noAnduvo") + " " + (d.detalle || ""), "bad");
+    } catch (e) { decir(e.message, "bad"); }
+    ocupado(false);
+  });
+  guardar.addEventListener("click", async () => {
+    ocupado(true); decir(T("ia.guardando"));
+    try { pintar(await pedir("PUT", "/api/ajustes/ia", cuerpo())); decir(T("ia.guardado"), "ok"); }
+    catch (e) { decir(e.message, "bad"); }
+    ocupado(false);
+  });
+  volver.addEventListener("click", async () => {
+    if (Date.now() > confirmaHasta) {            // primer toque: pedir confirmación
+      confirmaHasta = Date.now() + 5000;
+      volver.textContent = T("ia.volver.confirmar");
+      setTimeout(() => { if (confirmaHasta && Date.now() >= confirmaHasta) desarmar(); }, 5100);
+      return;
+    }
+    desarmar(); ocupado(true);
+    try { pintar(await pedir("DELETE", "/api/ajustes/ia")); decir(T("ia.vuelto"), "ok"); }
+    catch (e) { decir(e.message, "bad"); }
+    ocupado(false);
+  });
+  prov.addEventListener("change", alElegirProveedor);
+  url.addEventListener("input", pintarNota);
+  abrirBtn.addEventListener("click", abrir);
+  el("ia-close").addEventListener("click", cerrar);
+  // No se cierra tocando afuera: es un formulario, y soltar el mouse fuera de la tarjeta
+  // al seleccionar un texto lo cerraría con lo escrito adentro.
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !modal.classList.contains("hidden")) cerrar(); });
 })();
 
 /* ---------- Proxy: pegado inteligente + probar + campos + guardados ---------- */
