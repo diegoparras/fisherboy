@@ -47,6 +47,15 @@ class Settings:
         self.llm_api_base_url = e.get("LLM_API_BASE_URL", "")
         self.llm_api_key = e.get("LLM_API_KEY", "")
         self.llm_model = e.get("LLM_MODEL", "gpt-4o-mini")
+        # `anthropic` usa la API de Anthropic (no hace falta LLM_API_BASE_URL). Vacío = el
+        # formato de OpenAI contra LLM_API_BASE_URL, como siempre.
+        self.llm_provider = (e.get("LLM_PROVIDER", "") or "").strip().lower()
+        # Carpeta de datos que sobreviven a un redespliegue (montar un volumen ahí). Hoy guarda
+        # el modelo de IA que se configura desde la pantalla. Sólo la escribe la API.
+        self.data_dir = (e.get("DATA_DIR", "") or "").strip() or "/data"
+        # Con ella se cifra la clave de IA guardada desde la pantalla. La API y el worker
+        # tienen que tener la misma. Vacía = no se puede guardar una clave desde la pantalla.
+        self.secret_key = e.get("SECRET_KEY", "") or ""
         self.database_url = e.get("DATABASE_URL", "")  # Postgres + pgvector (Capa 7)
 
         # Modo reversible (Capa 6): clave Fernet para cifrar la tabla de mapeo y TTL.

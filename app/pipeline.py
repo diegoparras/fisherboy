@@ -423,7 +423,8 @@ def _gather(sobre: Sobre, deps: PipelineDeps) -> list[FetchResult]:
 def _json_branch(sobre: Sobre, combined_md: str, deps: PipelineDeps) -> None:
     """Rama de extracción estructurada por LLM. Acá manda el privacy_mode (ADR-002)."""
     if deps.llm_complete is None:
-        raise LLMError("La salida JSON necesita un LLM configurado (LLM_API_BASE_URL/KEY).")
+        raise LLMError("La salida JSON necesita un modelo de IA configurado (menú → Modelo de IA, o "
+                       "las variables LLM_API_BASE_URL/LLM_API_KEY).")
     schema = sobre.meta.get("extract_schema")
     if not schema:
         raise LLMError("La salida JSON necesita extract_schema en el job.")

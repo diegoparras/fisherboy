@@ -19,7 +19,7 @@ from fastapi import FastAPI, HTTPException, Request, Response, WebSocket
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel
 
-from . import __version__, novedades
+from . import __version__, ajustes_api, ajustes_ia, novedades
 from .config import Settings, get_settings
 from .logging import get_logger, setup_logging
 from .models import JobRequest, JobStatus, RevertRequest, Rol, Sobre
@@ -72,11 +72,19 @@ class _ColaDiferida:
     que la cola esté resuelta. Esto deja la conexión a Redis para el primer uso real, igual
     que el REST: así montar el MCP no fuerza un Redis en los tests."""
 
-    def __init__(self, resolver):
+    def __init__(self, resolver, antes_de_encolar=None):
         self._resolver = resolver
+        self._antes_de_encolar = antes_de_encolar
 
     def __getattr__(self, nombre):
         return getattr(self._resolver(), nombre)
+
+    def enqueue(self, sobre):
+        # Lo mismo que hace el REST antes de encolar (hoy: alinear la copia del modelo de IA
+        # para el worker). Así un trabajo que entra por MCP no encuentra al worker a ciegas.
+        if self._antes_de_encolar is not None:
+            self._antes_de_encolar()
+        return self._resolver().enqueue(sobre)
 
 
 class _McpSinBarra:
@@ -126,7 +134,7 @@ class _PuertaMcp:
         await self.app(scope, receive, send)
 
 
-def _app_mcp(resolver_cola, policy):
+def _app_mcp(resolver_cola, policy, antes_de_encolar=None):
     """App ASGI del servidor MCP para montar en /mcp, o None si no se monta.
 
     Se apaga con MCP_HTTP=0. Si falta `fastmcp` (es una dependencia opcional) se avisa y se
@@ -136,7 +144,8 @@ def _app_mcp(resolver_cola, policy):
         return None
     try:
         from .mcp_server import build_http_app
-        return build_http_app(queue=_ColaDiferida(resolver_cola), policy=policy, path="/")
+        return build_http_app(queue=_ColaDiferida(resolver_cola, antes_de_encolar),
+                              policy=policy, path="/")
     except Exception as e:  # noqa: BLE001 — el MCP es accesorio; que no tumbe el arranque
         log.warning("MCP por HTTP no montado (%s: %s)", type(e).__name__, e)
         return None
@@ -169,11 +178,20 @@ def create_app(
             _cola[0] = get_queue(settings)
         return _cola[0]
 
+    def _ajustes_ia() -> ajustes_ia.AjustesIA:
+        """El modelo de IA configurable. Sin Redis a mano sirve igual: sólo no publica la
+        copia para el worker."""
+        try:
+            r = _queue()._r
+        except Exception:  # noqa: BLE001
+            r = None
+        return ajustes_ia.AjustesIA(settings, redis=r)
+
     _policy = policy or get_policy(settings.privacy_matrix_path)
 
     # El MCP se arma ANTES de la app porque trae su propio lifespan (el gestor de sesiones
     # de streamable-http): sin engancharlo al de FastAPI el endpoint queda colgado.
-    _mcp = _app_mcp(_queue, _policy)
+    _mcp = _app_mcp(_queue, _policy, lambda: _ajustes_ia().asegurar_copia())
 
     app = FastAPI(title="Fisherboy", version=__version__,
                   lifespan=_mcp.lifespan if _mcp is not None else None)
@@ -298,6 +316,14 @@ def create_app(
     # Qué cambió desde la última versión que vio este navegador (sale del CHANGELOG.md).
     # ?desde=X.Y.Z -> las posteriores hasta la actual; sin desde -> solo la actual;
     # ?todas=1 -> el historial hasta la que corre. Misma auth que el resto de la API.
+    def _redis_o_nada():
+        try:
+            return _queue()._r
+        except Exception:  # noqa: BLE001
+            return None
+
+    ajustes_api.registrar(app, settings, _ajustes_ia, _redis_o_nada)
+
     @app.get("/api/novedades")
     async def get_novedades(request: Request, desde: str | None = None, todas: str | None = None):
         if auth.role_from_request(request) is None:
@@ -329,6 +355,7 @@ def create_app(
                 "pot": media.pot_available(),   # PO Token provider: sin él YouTube esconde el audio
                 "gallery_download": gallery_ok, "instagram_data": ig_ok,
                 "comments_download": proxy_modes and can_capture,
+                "ia": _ajustes_ia().vigente() is not None,      # hay un modelo de IA configurado
                 "allowed_modes": allowed_modes, "default_mode": app.state.policy._default.value}
 
     def _effective_role(request: Request, body_rol, session: str | None = None) -> str:
@@ -448,6 +475,9 @@ def create_app(
                 sobre.meta["login"] = req.login
         if req.session:
             sobre.meta["session"] = str(req.session)[:64]
+        # El worker tiene que ver lo mismo que la pantalla: si Redis se vació o quedó con
+        # una copia vieja, acá se corrige antes de que el trabajo entre a la cola.
+        _ajustes_ia().asegurar_copia()
         _queue().enqueue(sobre)
 
         log.info("job encolado", extra={"job_id": job_id, "mode": mode.value, "rol": role})
@@ -850,10 +880,11 @@ def create_app(
         # El login guardado con ese nombre (se carga al arrancar y se guarda al terminar).
         session = str(body.get("session") or "").strip()[:80]
         llm = None
-        if body.get("ia") and settings.llm_api_base_url and settings.llm_api_key:
-            from .extractors.llm_extract import LLMClient
-            llm = LLMClient(settings.llm_api_base_url, settings.llm_api_key,
-                            settings.llm_model).complete
+        if body.get("ia"):
+            # El modelo vigente: lo guardado desde la pantalla o, si no hay, el entorno.
+            cfg_ia = _ajustes_ia().vigente()
+            if cfg_ia is not None:
+                llm = ajustes_ia.cliente_para(cfg_ia)
         try:
             token, ses = browser_agent.abrir(
                 url, dueno=dueno, receta=body.get("receta") or [],

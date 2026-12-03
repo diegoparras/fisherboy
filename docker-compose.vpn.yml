@@ -57,6 +57,10 @@ services:
       # (NO por nombre de servicio, que es lo que se usa en los otros compose).
       YT_POT_URL: http://127.0.0.1:4416
     env_file: .env
+    # Lo que se configura desde la pantalla (el modelo de IA) se guarda acá. Sólo en la API:
+    # el worker recibe una copia cifrada por Redis y la abre con la misma SECRET_KEY.
+    volumes:
+      - fisherboy_data:/data
     network_mode: "service:gluetun"         # sin red propia: solo sale por el túnel
     depends_on: [gluetun, fisherboy-redis]
     restart: unless-stopped
@@ -100,3 +104,4 @@ services:
 
 volumes:
   fisherboy_redisdata:
+  fisherboy_data:
