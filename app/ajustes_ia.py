@@ -413,3 +413,48 @@ def cliente_para(cfg: ConfigIA) -> Callable[[str, str], str]:
         return AnthropicClient(cfg.clave, cfg.modelo).complete
     from .extractors.llm_extract import LLMClient
     return LLMClient(cfg.base_url, cfg.clave, cfg.modelo).complete
+
+
+def _que_falla(mensaje: str) -> Callable[[str, str], str]:
+    def falla(system: str, user: str) -> str:
+        from .extractors.llm_extract import LLMError
+        raise LLMError(mensaje)
+    return falla
+
+
+def completar_para_worker(settings, redis) -> Callable[[str, str], str] | None:
+    """El modelo de IA para UN trabajo del worker. Se llama antes de cada trabajo, así un
+    cambio hecho en la pantalla vale para el siguiente sin reiniciar nada.
+
+    - Sin copia en Redis (o Redis caído): el entorno del worker.
+    - Con copia: lo de la pantalla.
+    - Con una copia que no se puede usar (otra `SECRET_KEY`, texto roto): NO se cae al
+      entorno, porque eso mandaría el contenido a un proveedor distinto del que muestra la
+      pantalla. Devuelve una función que falla con un mensaje claro, y deja una marca para
+      que la pantalla avise.
+    """
+    try:
+        crudo = redis.get(CLAVE_REDIS) if redis is not None else None
+    except Exception:  # noqa: BLE001 — Redis caído: no hay forma de saber; el entorno
+        crudo = None
+    if not crudo:
+        cfg = del_entorno(settings)
+        return cliente_para(cfg) if cfg else None
+    try:
+        cfg = _resolver(_parsear(crudo), settings)
+    except ConfigIlegible as e:
+        try:
+            redis.set(MARCA_WORKER, e.codigo, ex=_MARCA_TTL_S)
+        except Exception:  # noqa: BLE001
+            pass
+        log.error("ajustes de IA: el worker no puede usar la configuración guardada",
+                  extra={"motivo": e.codigo})
+        motivos = {
+            "clave_ilegible": "El worker no puede leer la clave de IA guardada desde la "
+                              "pantalla: su SECRET_KEY tiene que ser la misma que la de la API.",
+            "sin_clave": "La configuración de IA guardada hereda la clave del servidor, pero "
+                         "el worker no tiene LLM_API_KEY/LLM_API_BASE_URL iguales a los de la API.",
+        }
+        return _que_falla(motivos.get(e.codigo, "La configuración de IA guardada está dañada: "
+                                                "volvé a guardarla desde la pantalla."))
+    return cliente_para(cfg)

@@ -8,6 +8,7 @@ from __future__ import annotations
 import signal
 
 from . import novedades
+from .ajustes_ia import completar_para_worker
 from .callbacks import post_callback
 from .config import get_settings
 from .logging import get_logger, setup_logging
@@ -32,6 +33,8 @@ def handle_one(queue: JobQueue, deps: PipelineDeps, settings, job_id: str) -> So
         log.warning("job_id sin sobre en el store", extra={"job_id": job_id})
         return None
 
+    # El modelo de IA se resuelve por trabajo: si se cambió desde la pantalla, vale ya.
+    deps.llm_complete = completar_para_worker(settings, queue._r)
     sobre = process_job(sobre, deps)
     queue.save(sobre)
 

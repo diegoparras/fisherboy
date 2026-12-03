@@ -19,7 +19,7 @@ from fastapi import FastAPI, HTTPException, Request, Response, WebSocket
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel
 
-from . import __version__, novedades
+from . import __version__, ajustes_ia, novedades
 from .config import Settings, get_settings
 from .logging import get_logger, setup_logging
 from .models import JobRequest, JobStatus, RevertRequest, Rol, Sobre
@@ -168,6 +168,15 @@ def create_app(
         if _cola[0] is None:  # construcción perezosa: el worker/redis no hace falta en tests
             _cola[0] = get_queue(settings)
         return _cola[0]
+
+    def _ajustes_ia() -> ajustes_ia.AjustesIA:
+        """El modelo de IA configurable. Sin Redis a mano sirve igual: sólo no publica la
+        copia para el worker."""
+        try:
+            r = _queue()._r
+        except Exception:  # noqa: BLE001
+            r = None
+        return ajustes_ia.AjustesIA(settings, redis=r)
 
     _policy = policy or get_policy(settings.privacy_matrix_path)
 
@@ -448,6 +457,7 @@ def create_app(
                 sobre.meta["login"] = req.login
         if req.session:
             sobre.meta["session"] = str(req.session)[:64]
+        _ajustes_ia().asegurar_copia()      # si Redis se vació, el worker la vuelve a tener
         _queue().enqueue(sobre)
 
         log.info("job encolado", extra={"job_id": job_id, "mode": mode.value, "rol": role})
@@ -850,10 +860,11 @@ def create_app(
         # El login guardado con ese nombre (se carga al arrancar y se guarda al terminar).
         session = str(body.get("session") or "").strip()[:80]
         llm = None
-        if body.get("ia") and settings.llm_api_base_url and settings.llm_api_key:
-            from .extractors.llm_extract import LLMClient
-            llm = LLMClient(settings.llm_api_base_url, settings.llm_api_key,
-                            settings.llm_model).complete
+        if body.get("ia"):
+            # El modelo vigente: lo guardado desde la pantalla o, si no hay, el entorno.
+            cfg_ia = _ajustes_ia().vigente()
+            if cfg_ia is not None:
+                llm = ajustes_ia.cliente_para(cfg_ia)
         try:
             token, ses = browser_agent.abrir(
                 url, dueno=dueno, receta=body.get("receta") or [],
