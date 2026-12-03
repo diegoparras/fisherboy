@@ -72,11 +72,19 @@ class _ColaDiferida:
     que la cola esté resuelta. Esto deja la conexión a Redis para el primer uso real, igual
     que el REST: así montar el MCP no fuerza un Redis en los tests."""
 
-    def __init__(self, resolver):
+    def __init__(self, resolver, antes_de_encolar=None):
         self._resolver = resolver
+        self._antes_de_encolar = antes_de_encolar
 
     def __getattr__(self, nombre):
         return getattr(self._resolver(), nombre)
+
+    def enqueue(self, sobre):
+        # Lo mismo que hace el REST antes de encolar (hoy: alinear la copia del modelo de IA
+        # para el worker). Así un trabajo que entra por MCP no encuentra al worker a ciegas.
+        if self._antes_de_encolar is not None:
+            self._antes_de_encolar()
+        return self._resolver().enqueue(sobre)
 
 
 class _McpSinBarra:
@@ -126,7 +134,7 @@ class _PuertaMcp:
         await self.app(scope, receive, send)
 
 
-def _app_mcp(resolver_cola, policy):
+def _app_mcp(resolver_cola, policy, antes_de_encolar=None):
     """App ASGI del servidor MCP para montar en /mcp, o None si no se monta.
 
     Se apaga con MCP_HTTP=0. Si falta `fastmcp` (es una dependencia opcional) se avisa y se
@@ -136,7 +144,8 @@ def _app_mcp(resolver_cola, policy):
         return None
     try:
         from .mcp_server import build_http_app
-        return build_http_app(queue=_ColaDiferida(resolver_cola), policy=policy, path="/")
+        return build_http_app(queue=_ColaDiferida(resolver_cola, antes_de_encolar),
+                              policy=policy, path="/")
     except Exception as e:  # noqa: BLE001 — el MCP es accesorio; que no tumbe el arranque
         log.warning("MCP por HTTP no montado (%s: %s)", type(e).__name__, e)
         return None
@@ -182,7 +191,7 @@ def create_app(
 
     # El MCP se arma ANTES de la app porque trae su propio lifespan (el gestor de sesiones
     # de streamable-http): sin engancharlo al de FastAPI el endpoint queda colgado.
-    _mcp = _app_mcp(_queue, _policy)
+    _mcp = _app_mcp(_queue, _policy, lambda: _ajustes_ia().asegurar_copia())
 
     app = FastAPI(title="Fisherboy", version=__version__,
                   lifespan=_mcp.lifespan if _mcp is not None else None)
@@ -466,7 +475,9 @@ def create_app(
                 sobre.meta["login"] = req.login
         if req.session:
             sobre.meta["session"] = str(req.session)[:64]
-        _ajustes_ia().asegurar_copia()      # si Redis se vació, el worker la vuelve a tener
+        # El worker tiene que ver lo mismo que la pantalla: si Redis se vació o quedó con
+        # una copia vieja, acá se corrige antes de que el trabajo entre a la cola.
+        _ajustes_ia().asegurar_copia()
         _queue().enqueue(sobre)
 
         log.info("job encolado", extra={"job_id": job_id, "mode": mode.value, "rol": role})

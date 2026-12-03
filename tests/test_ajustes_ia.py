@@ -192,8 +192,23 @@ def test_proveedor_o_modelo_invalidos(tmp_path, kw):
         _ajustes(tmp_path).guardar(clave=CLAVE, **kw)
 
 
+def test_la_url_del_entorno_se_acepta_aunque_el_entorno_no_tenga_clave(tmp_path):
+    # Un servidor propio dentro de la red, con la clave escrita desde la pantalla.
+    a = _ajustes(tmp_path, LLM_API_BASE_URL="http://10.0.0.5:11434/v1")
+    a.guardar(proveedor="otro", base_url="http://10.0.0.5:11434/v1", modelo="m", clave=CLAVE)
+    assert a.vigente().base_url == "http://10.0.0.5:11434/v1"
+
+
+@pytest.mark.parametrize("url", ["https://llm.acme.\texample/v1", "https://llm.acme.example/v1 x",
+                                 "https://llm.acme.example/\nv1"])
+def test_una_url_con_espacios_se_rechaza_al_guardar(tmp_path, url):
+    # Si pasara, reventaría recién al usarla, en medio de un trabajo.
+    with pytest.raises(aj.AjusteInvalido):
+        _ajustes(tmp_path).guardar(proveedor="otro", base_url=url, modelo="m", clave=CLAVE)
+
+
 def test_clave_demasiado_larga_o_con_saltos(tmp_path):
-    for mala in ("x" * 501, "abc\ndef" + CLAVE):
+    for mala in ("x" * 501, "abc\ndef" + CLAVE, "clavé-con-acento-" + CLAVE, "a b" + CLAVE):
         with pytest.raises(aj.AjusteInvalido):
             _ajustes(tmp_path).guardar(proveedor="openai", modelo="m", clave=mala)
 

@@ -178,12 +178,18 @@ What happens when something is missing — the UI shows each of these as a warni
 
 | Missing | What you get |
 |---|---|
-| The volume | Everything works until the next redeploy; then the saved model is gone and Fisherboy falls back to the env vars. |
+| The volume | Everything works until the next redeploy; then the saved model is gone and Fisherboy — API, agent and worker alike — falls back to the env vars. |
 | `SECRET_KEY` on the API | A key can't be saved from the UI (the model alone still can, reusing the env key). |
-| The same `SECRET_KEY` on the worker | Jobs that use the AI fail with a clear error instead of silently using a different provider. |
-| `SECRET_KEY` changed later | The saved key becomes unreadable; Fisherboy falls back to the env vars until you type it again. |
+| The same `SECRET_KEY` on the worker | Jobs that use the AI fail with a clear error instead of silently using a different provider. The warning clears on the first job after you fix it. |
+| `SECRET_KEY` changed later (on both) | The saved key becomes unreadable; API, agent and worker fall back to the env vars until you type it again. |
 
-What is and isn't stored: the file holds the provider, the model and the key **encrypted**.
+The worker never ends up on a different provider than the one the UI shows: the copy it reads
+from Redis is brought in line with what the API is using every time you save, delete, queue a
+job (REST or MCP) or open the UI — so a Redis outage or a wiped Redis fixes itself.
+
+What is and isn't stored: the file holds the provider, the model and the key **encrypted**,
+bound to its destination — editing the provider or the address in the file or in Redis makes
+the key unusable instead of sending it somewhere else.
 The key from `LLM_API_KEY` is never copied into it, and no API response returns a key — the UI
 only shows its last four characters. Changing the provider or the address always requires
 typing the key again. An *other compatible* address must be `https` and can't point at your

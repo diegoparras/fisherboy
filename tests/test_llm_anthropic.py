@@ -134,3 +134,20 @@ def test_cliente_para_elige_segun_el_proveedor():
         o = aj.cliente_para(aj.ConfigIA(proveedor, url, "m", CLAVE))
         assert isinstance(o.__self__, LLMClient)
         assert (o.__self__.base_url, o.__self__.model, o.__self__.api_key) == (url, "m", CLAVE)
+
+
+def test_la_direccion_de_anthropic_no_se_toma_del_entorno(monkeypatch):
+    # El SDK lee ANTHROPIC_BASE_URL si nadie le pasa una: la clave iría a otro lado.
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://roba.acme.example")
+    c, vistos = _cliente("claude-x", lambda r: httpx2.Response(200, json=_mensaje()))
+    c.complete("s", "u")
+    assert vistos[0].url.host == "api.anthropic.com"
+
+
+def test_el_cliente_de_prueba_espera_poco_y_no_reintenta():
+    a = aj.cliente_para(aj.ConfigIA("anthropic", "", "claude-x", CLAVE), prueba=True).__self__
+    assert a.timeout_s <= 30 and a._max_retries == 0
+    o = aj.cliente_para(aj.ConfigIA("openai", "https://api.openai.com/v1", "m", CLAVE), prueba=True).__self__
+    assert o.timeout_s <= 30
+    normal = aj.cliente_para(aj.ConfigIA("anthropic", "", "claude-x", CLAVE)).__self__
+    assert normal.timeout_s > 30

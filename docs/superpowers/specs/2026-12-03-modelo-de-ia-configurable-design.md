@@ -208,3 +208,30 @@ mía: el 3 pide montar un solo volumen, en un solo servicio.
   activar el reintento automático ante negativas que ofrece el SDK; se decide leyendo la
   documentación vigente del SDK al escribir el plan.
 - El pedido exacto de «Probar» (algo mínimo, del estilo «respondé `{"ok": true}`»).
+
+## Cambios después de la revisión de la rama
+
+Una revisión independiente del código encontró casos que este diseño no cubría. Lo que
+cambió respecto de lo escrito arriba:
+
+- **La copia en Redis se alinea, no sólo se repone.** Regla: hay copia si y sólo si la API
+  está usando lo del archivo. Se alinea al guardar, al borrar, antes de encolar un trabajo
+  (por REST y por MCP) y al abrir la pantalla. No se hace al arrancar la API: no hace falta
+  (todo trabajo pasa por un encolado) y evitaría demorar el arranque si Redis no responde.
+  Cubre: guardar o borrar con Redis caído, archivo perdido por falta de volumen, y
+  `SECRET_KEY` cambiada en la API (la API cae al entorno y el worker también).
+- **La clave se cifra junto con su destino** (proveedor y dirección). Cambiar el destino en
+  el archivo o en Redis deja la clave ilegible en vez de mandarla a otro lado. Un proveedor
+  fijo usa siempre su dirección, diga lo que diga el texto guardado.
+- **Si el worker no puede leer Redis al buscar la copia, el trabajo con IA falla** en vez de
+  usar el entorno: no se sabe qué eligió la persona.
+- **El aviso `worker_no_lee` se apaga** en el primer trabajo que el worker resuelve bien.
+- **«Probar» espera 30 segundos y no reintenta**, para no dejar la pantalla colgada.
+- **La dirección de Anthropic va fija en el código**; no se toma de `ANTHROPIC_BASE_URL`.
+- La URL del entorno se acepta aunque el entorno no tenga clave. Una URL con espacios y una
+  clave con caracteres que no caben en una cabecera se rechazan al guardar.
+- El campo de la clave usa `autocomplete="new-password"` (los navegadores ignoran `off`).
+
+Queda sin hacer, a propósito: volver a validar la dirección «otro compatible» en cada uso
+(hoy se valida al guardar; se exige `https` y sólo el administrador puede configurarla) y
+usar streaming en el cliente de Anthropic para respuestas que tarden más de dos minutos.

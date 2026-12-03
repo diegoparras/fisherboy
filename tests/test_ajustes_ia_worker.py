@@ -19,7 +19,7 @@ ENV = dict(LLM_API_BASE_URL="https://llm.acme.example/v1", LLM_API_KEY="env-" + 
 @pytest.fixture(autouse=True)
 def cliente_falso(monkeypatch):
     """`cliente_para` devuelve una función que cuenta con qué configuración se armó."""
-    def falso(cfg):
+    def falso(cfg, **kw):
         f = lambda system, user: f"{cfg.proveedor}|{cfg.modelo}|{cfg.clave}"  # noqa: E731
         f.cfg = cfg
         return f
@@ -97,14 +97,21 @@ def test_guardar_de_nuevo_limpia_la_marca_del_worker(tmp_path):
     assert not r.exists(aj.MARCA_WORKER)
 
 
-def test_redis_caido_usa_el_entorno():
+def test_redis_caido_al_leer_la_copia_no_cae_al_entorno():
+    # Sin poder leer Redis no se sabe qué se eligió en la pantalla: no se adivina.
     class Caido:
         def __getattr__(self, _n):
             def _f(*a, **k):
                 raise ConnectionError("redis caído")
             return _f
     f = aj.completar_para_worker(_worker_settings(**ENV), Caido())
-    assert f.cfg.modelo == "m-env"
+    assert not hasattr(f, "cfg")
+    with pytest.raises(LLMError, match="Redis"):
+        f("s", "u")
+
+
+def test_sin_redis_a_mano_usa_el_entorno():
+    assert aj.completar_para_worker(_worker_settings(**ENV), None).cfg.modelo == "m-env"
 
 
 # --- el worker lo resuelve por trabajo ----------------------------------------------------

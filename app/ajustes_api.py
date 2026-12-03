@@ -107,7 +107,7 @@ def registrar(app: FastAPI, settings, ajustes: Callable[[], ajustes_ia.AjustesIA
             if cfg is None:
                 return {"ok": False, "ms": 0, "detalle": "No hay ningún modelo de IA configurado."}
 
-        completar = ajustes_ia.cliente_para(cfg)
+        completar = ajustes_ia.cliente_para(cfg, prueba=True)
         inicio = time.monotonic()
         try:
             await run_in_threadpool(

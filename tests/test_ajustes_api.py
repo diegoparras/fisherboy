@@ -131,11 +131,16 @@ def test_me_dice_si_hay_ia(cliente):
 
 
 # --- probar -------------------------------------------------------------------------------
+modos = []      # con qué opciones se pidió el cliente en cada prueba
+
+
 def _cliente_ia(monkeypatch, responder):
     vistos = []
+    modos.clear()
 
-    def falso(cfg):
+    def falso(cfg, **kw):
         vistos.append(cfg)
+        modos.append(kw)
         return responder
     monkeypatch.setattr(aj, "cliente_para", falso)
     return vistos
@@ -195,3 +200,25 @@ def test_probar_tiene_limite_de_frecuencia(cliente, monkeypatch):
     c = cliente(**ENV)
     estados = [c.post(RUTA + "/probar", json={}).status_code for _ in range(8)]
     assert estados[:6] == [200] * 6 and 429 in estados[6:]
+
+
+def test_probar_pide_el_cliente_de_espera_corta(cliente, monkeypatch):
+    _cliente_ia(monkeypatch, lambda s, u: "x")
+    cliente(**ENV).post(RUTA + "/probar", json={})
+    assert modos == [{"prueba": True}]
+
+
+# --- con sesiones de verdad ---------------------------------------------------------------
+def test_con_cookie_real_solo_entra_dios(tmp_path, client_factory, monkeypatch):
+    """Sin reemplazar la autenticación: se entra con la clave de cada rol."""
+    monkeypatch.setattr(auth, "_PASSWORDS", {"dios": "zeus-de-prueba", "angel": "gabriel-de-prueba",
+                                             "humano": "juan-de-prueba"})
+    monkeypatch.delenv("FISHERBOY_OPEN_GOD", raising=False)
+    cuerpo = {"proveedor": "openai", "modelo": "m", "clave": CLAVE}
+    for clave_rol, esperado in (("gabriel-de-prueba", 403), ("juan-de-prueba", 403), ("zeus-de-prueba", 200)):
+        c = client_factory(DATA_DIR=str(tmp_path), SECRET_KEY=SECRETO, COOKIE_SECURE="0")
+        assert c.get(RUTA).status_code == 403                         # todavía sin sesión
+        assert c.post("/api/login", json={"key": clave_rol}).status_code == 200
+        assert c.get(RUTA).status_code == esperado
+        assert c.put(RUTA, json=cuerpo).status_code == esperado
+        assert c.delete(RUTA).status_code == esperado

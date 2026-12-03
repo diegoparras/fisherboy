@@ -22,10 +22,16 @@ Versionado semántico. Cada versión publicada tiene su sección: sin ella, el C
   muestra en qué termina. Los errores de un proveedor se muestran sin la clave adentro.
 - **La clave no se manda a otro lado sin que la escribas.** Cambiar de proveedor o de dirección
   exige escribir la clave de nuevo; la del servidor nunca se copia al archivo.
-- **Una dirección «otro compatible» pasa por los mismos frenos que cualquier pedido:** sólo
-  `https`, sin usuario ni clave en la URL, y no puede apuntar a la red interna.
-- Si el worker no puede abrir la configuración (otra `SECRET_KEY`), el trabajo con IA falla con
-  un mensaje claro en vez de usar en silencio otro proveedor, y la pantalla lo avisa.
+- **La clave queda atada a su destino.** Se cifra junto con el proveedor y la dirección: si
+  alguien cambia el destino en el archivo o en Redis, la clave no se entrega.
+- **Una dirección «otro compatible» se valida al guardarla:** sólo `https`, sin usuario ni
+  clave en la URL, sin espacios, y no puede apuntar a la red interna.
+- **La pantalla y el worker no quedan hablando con proveedores distintos.** La copia que lee
+  el worker se alinea con lo que usa la API cada vez que se guarda, se borra, se encola un
+  trabajo (por la API o por MCP) o se abre la pantalla; una caída de Redis en el medio se
+  corrige sola. Si el worker no puede abrir la configuración (otra `SECRET_KEY`) o no puede
+  leerla, el trabajo con IA falla con un mensaje claro en vez de usar en silencio otro
+  proveedor, y la pantalla lo avisa.
 
 ### Para quien despliega
 - **Montá un volumen en `/data`, sólo en el servicio de la API.** Sin volumen todo funciona,

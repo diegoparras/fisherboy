@@ -23,6 +23,7 @@ MODELOS_CON_RESPALDO = frozenset({
     "claude-sonnet-5-5",
 })
 _BETA_RESPALDO = "server-side-fallback-2026-07-01"
+_BASE_URL = "https://api.anthropic.com"
 
 
 class AnthropicClient:
@@ -42,7 +43,9 @@ class AnthropicClient:
         except ImportError:
             raise LLMError("Falta la librería `anthropic` en el servidor.") from None
 
-        kwargs = {"api_key": self.api_key, "timeout": self.timeout_s,
+        # La dirección va fija: si no, el SDK la toma de ANTHROPIC_BASE_URL del entorno y la
+        # clave terminaría en otro lado sin que nadie lo haya elegido.
+        kwargs = {"api_key": self.api_key, "base_url": _BASE_URL, "timeout": self.timeout_s,
                   "max_retries": self._max_retries}
         if self._http_client is not None:
             kwargs["http_client"] = self._http_client

@@ -1069,7 +1069,7 @@
     </div>
     <div class="field">
       <label for="ia-clave" data-i18n="ia.clave">Clave</label>
-      <input id="ia-clave" type="password" autocomplete="off" spellcheck="false" />
+      <input id="ia-clave" type="password" autocomplete="new-password" spellcheck="false" />
       <p class="help" id="ia-clave-nota"></p>
     </div>
     <p class="help ia-status" id="ia-status" role="status" aria-live="polite"></p>
@@ -1533,6 +1533,8 @@ document.getElementById("cookies-eye").addEventListener("click", () => {
   const SE_LIMPIAN = ["archivo_roto", "clave_ilegible", "sin_clave"];   // avisos que «volver» resuelve
   let E = null;            // lo último que contó el servidor
   let confirmaHasta = 0;   // «volver» pide un segundo toque antes de este instante
+  let armadoEn = 0;        // cuándo fue el primer toque (un doble clic no confirma solo)
+  let pendientes = 0;      // pedidos en vuelo: los botones vuelven cuando no queda ninguno
 
   const sinBarra = (s) => (s || "").trim().replace(/\/+$/, "");
   const nombre = (p) => NOMBRES[p] || (p === "otro" ? T("ia.prov.otro") : p);
@@ -1543,12 +1545,13 @@ document.getElementById("cookies-eye").addEventListener("click", () => {
     status.textContent = txt || "";
   }
   function habilitar() {
-    probar.disabled = guardar.disabled = !E;
-    volver.disabled = !E || !(E.origen === "pantalla" || E.avisos.some(a => SE_LIMPIAN.includes(a)));
+    const libre = !pendientes && !!E;
+    probar.disabled = guardar.disabled = !libre;
+    volver.disabled = !libre || !(E.origen === "pantalla" || E.avisos.some(a => SE_LIMPIAN.includes(a)));
   }
   function ocupado(si) {
-    if (si) [volver, probar, guardar].forEach(b => { b.disabled = true; });
-    else habilitar();
+    pendientes = Math.max(0, pendientes + (si ? 1 : -1));
+    habilitar();
   }
   function desarmar() { confirmaHasta = 0; volver.textContent = T("ia.volver"); }
 
@@ -1631,11 +1634,13 @@ document.getElementById("cookies-eye").addEventListener("click", () => {
   });
   volver.addEventListener("click", async () => {
     if (Date.now() > confirmaHasta) {            // primer toque: pedir confirmación
-      confirmaHasta = Date.now() + 5000;
+      armadoEn = Date.now();
+      confirmaHasta = armadoEn + 5000;
       volver.textContent = T("ia.volver.confirmar");
       setTimeout(() => { if (confirmaHasta && Date.now() >= confirmaHasta) desarmar(); }, 5100);
       return;
     }
+    if (Date.now() - armadoEn < 600) return;     // segundo golpe de un doble clic: no cuenta
     desarmar(); ocupado(true);
     try { pintar(await pedir("DELETE", "/api/ajustes/ia")); decir(T("ia.vuelto"), "ok"); }
     catch (e) { decir(e.message, "bad"); }

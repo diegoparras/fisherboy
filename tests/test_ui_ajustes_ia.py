@@ -62,7 +62,9 @@ def test_el_modal_arranca_oculto_y_es_un_dialogo(html):
 
 def test_el_campo_de_la_clave_no_se_ve_ni_se_autocompleta(html):
     campo = re.search(r'<input[^>]*id="ia-clave"[^>]*>', html).group(0)
-    assert 'type="password"' in campo and 'autocomplete="off"' in campo
+    # `new-password` y no `off`: los navegadores ignoran `off` en un campo de clave y
+    # ofrecerían la contraseña de inicio de sesión como clave de IA.
+    assert 'type="password"' in campo and 'autocomplete="new-password"' in campo
     assert "value=" not in campo
 
 
