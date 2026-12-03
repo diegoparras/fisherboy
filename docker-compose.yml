@@ -13,6 +13,10 @@ services:
     env_file: .env
     ports:
       - "8000:8000"   # exponé solo en standalone; en sidekick dejalo detrás de la red
+    # Lo que se configura desde la pantalla (el modelo de IA) se guarda acá. Sólo en la API:
+    # el worker recibe una copia cifrada por Redis y la abre con la misma SECRET_KEY.
+    volumes:
+      - fisherboy_data:/data
     depends_on: [fisherboy-redis]
     networks: [fisherboy, escriba_internal, pot]
     restart: unless-stopped
@@ -82,6 +86,7 @@ services:
 volumes:
   fisherboy_redisdata:
   fisherboy_pgdata:
+  fisherboy_data:
 
 networks:
   fisherboy:

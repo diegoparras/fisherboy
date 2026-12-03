@@ -82,8 +82,11 @@ image is simplest.
 6. Add a **Redis** service in the same project (EasyPanel has a Redis template) and point
    `REDIS_URL` at it.
 7. Add a **second service from the same image** for the worker, with command
-   `python -m app.worker` and the **same env**.
+   `python -m app.worker` and the **same env** — including the **same `SECRET_KEY`**.
 8. Add the **PO Token provider** — see below. Without it, YouTube downloads fail.
+9. On the **API service only**, add a **volume mounted at `/data`** — see
+   [AI model](#ai-model-env-vars-or-the-ui) below. Without it, what you set from the UI is
+   lost on the next redeploy.
 
 ### YouTube downloads: the PO Token provider (bgutil)
 
@@ -141,6 +144,50 @@ living only in memory. For personal use that's the right trade; just know it's a
 
 Sessions also expire on their own after `BROWSER_SESSION_TTL_S` (7 days by default; set it to
 `2592000` for 30).
+
+### AI model: env vars or the UI
+
+LLM extraction (`output_format=json`) and the AI agent need a model. There are two ways to
+set it, and the UI wins over the env vars:
+
+**Env vars** — set them on **both** the API and the worker:
+
+| Provider | Variables |
+|---|---|
+| OpenRouter | `LLM_API_BASE_URL=https://openrouter.ai/api/v1`, `LLM_API_KEY`, `LLM_MODEL=<vendor>/<model>` |
+| OpenAI | `LLM_API_BASE_URL=https://api.openai.com/v1`, `LLM_API_KEY`, `LLM_MODEL=<model>` |
+| Anthropic | `LLM_PROVIDER=anthropic`, `LLM_API_KEY`, `LLM_MODEL=claude-opus-5-5` (no URL) |
+| Any other OpenAI‑compatible API | its URL in `LLM_API_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` |
+
+**The UI** — menu → **AI model**, visible to the `dios` role only. Pick the provider, the
+model and the key, press **Test**, then **Save**. It applies from the next job; nothing needs
+a restart. **Back to the server settings** deletes what was saved.
+
+For the UI path to survive a redeploy, two things have to be true:
+
+1. **A volume mounted at `/data` on the API service** (not on the worker). The API writes
+   `ajustes.json` there; the key inside is encrypted with `SECRET_KEY`. The compose files
+   already declare it. **EasyPanel doesn't read the compose file**: add it by hand under the
+   API service → *Mounts* → *Add volume mount*, mount path `/data`. Use a **volume**, not a
+   bind mount to a host folder — the container runs as an unprivileged user (uid 10001) and a
+   host folder owned by root isn't writable.
+2. **The same `SECRET_KEY` on the API and on the worker.** The worker has no volume: it gets
+   an encrypted copy through Redis and opens it with `SECRET_KEY`.
+
+What happens when something is missing — the UI shows each of these as a warning:
+
+| Missing | What you get |
+|---|---|
+| The volume | Everything works until the next redeploy; then the saved model is gone and Fisherboy falls back to the env vars. |
+| `SECRET_KEY` on the API | A key can't be saved from the UI (the model alone still can, reusing the env key). |
+| The same `SECRET_KEY` on the worker | Jobs that use the AI fail with a clear error instead of silently using a different provider. |
+| `SECRET_KEY` changed later | The saved key becomes unreadable; Fisherboy falls back to the env vars until you type it again. |
+
+What is and isn't stored: the file holds the provider, the model and the key **encrypted**.
+The key from `LLM_API_KEY` is never copied into it, and no API response returns a key — the UI
+only shows its last four characters. Changing the provider or the address always requires
+typing the key again. An *other compatible* address must be `https` and can't point at your
+internal network, unless it is the one already set in `LLM_API_BASE_URL`.
 
 ### Is it working?
 
@@ -219,7 +266,7 @@ Optional add‑ons: `docker-compose.observability.yml` (Prometheus + Loki + Graf
 | Variable | Default | What it does |
 |---|---|---|
 | `APP_MODE` | `sidekick` | `standalone` (mounts the web UI) or `sidekick` (headless). |
-| `SECRET_KEY` | — | **Required with auth.** Signs the session cookie; use the same value on every replica. |
+| `SECRET_KEY` | — | **Required with auth.** Signs the session cookie and encrypts the AI key saved from the UI; use the same value on every replica **and on the worker**. |
 | `GOD_PASSWORD` / `ANGEL_PASSWORD` / `HUMAN_PASSWORD` | — | Role passwords. Set at least one to enable login. |
 | `FISHERBOY_OPEN_GOD` | off | Dev only: open access as `dios` with no login. **Never in production.** |
 | `COOKIE_SECURE` | `1` | Send the session cookie only over HTTPS. Set `0` for local http. |
@@ -231,7 +278,9 @@ Optional add‑ons: `docker-compose.observability.yml` (Prometheus + Loki + Graf
 | `PROXIES` | — | Comma/line‑separated proxy pool. |
 | `YT_POT_URL` | `http://fisherboy-bgutil:4416` | PO Token provider (bgutil). **YouTube hands out no formats without it** — mp3 is the first to go. On EasyPanel point it at your own service name. Empty = off. |
 | `YT_COOKIES` / `YT_PROXY` | — | Session cookies file + proxy for yt‑dlp. The answer to `Sign in to confirm you're not a bot` (burned datacenter IP) — a different wall than the PO token. |
-| `LLM_API_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | — | For `output_format=json` (LLM extraction). |
+| `LLM_API_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | — | The AI model, for `output_format=json` (LLM extraction) and the AI agent. Set on API **and** worker. The UI setting overrides them — see [AI model](#ai-model-env-vars-or-the-ui). |
+| `LLM_PROVIDER` | — | Empty = OpenAI format at `LLM_API_BASE_URL`. `anthropic` = the Anthropic API (no URL needed). |
+| `DATA_DIR` | `/data` | Where the API stores what is set from the UI. Mount a volume there, API only. |
 | `ALLOW_PRIVATE_TARGETS` | `0` | Dev/test only — **disables SSRF protection**. Never in prod. |
 
 Full list with comments: [`.env.example`](../.env.example).
@@ -242,7 +291,8 @@ Full list with comments: [`.env.example`](../.env.example).
 
 Before exposing Fisherboy to anyone but you:
 
-- [ ] Set `SECRET_KEY` (same on all replicas) and `GOD/ANGEL/HUMAN_PASSWORD`.
+- [ ] Set `SECRET_KEY` (same on all replicas **and the worker**) and `GOD/ANGEL/HUMAN_PASSWORD`.
+- [ ] A volume at `/data` on the API service, if you set the AI model from the UI.
 - [ ] **Do not** set `FISHERBOY_OPEN_GOD` or `HUMAN_OPEN`.
 - [ ] `COOKIE_SECURE=1` behind HTTPS (EasyPanel/your reverse proxy terminates TLS).
 - [ ] `ALLOW_PRIVATE_TARGETS=0`.

@@ -3,6 +3,38 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 Versionado semántico. Cada versión publicada tiene su sección: sin ella, el CI no publica.
 
+## [1.16.0] - 2026-12-03
+
+### Agregado
+- **El modelo de IA se elige desde la pantalla.** En el menú hay una entrada nueva, «Modelo de
+  IA», que sólo ve el rol `dios`. Ahí se elige el proveedor (OpenRouter, OpenAI, Anthropic u
+  otro compatible con OpenAI), el modelo y la clave, se prueba con un pedido mínimo y se
+  guarda. Vale desde el trabajo siguiente, sin reiniciar nada, y le gana a las variables
+  `LLM_*` del servidor. «Volver a lo del servidor» borra lo guardado.
+- **La API de Anthropic, directa.** Además del formato OpenAI, Fisherboy habla con la API de
+  Anthropic usando su SDK oficial. Se elige en la pantalla o con `LLM_PROVIDER=anthropic`.
+  Para los modelos que pueden negarse a un pedido se pide el respaldo del lado del servidor:
+  si el modelo declina, Anthropic lo reintenta en otro modelo suyo dentro de la misma llamada.
+
+### Seguridad
+- **La clave no vuelve a salir.** Se guarda cifrada con `SECRET_KEY`, en un archivo dentro de
+  `DATA_DIR` (por defecto `/data`). Ninguna respuesta de la API la devuelve: la pantalla sólo
+  muestra en qué termina. Los errores de un proveedor se muestran sin la clave adentro.
+- **La clave no se manda a otro lado sin que la escribas.** Cambiar de proveedor o de dirección
+  exige escribir la clave de nuevo; la del servidor nunca se copia al archivo.
+- **Una dirección «otro compatible» pasa por los mismos frenos que cualquier pedido:** sólo
+  `https`, sin usuario ni clave en la URL, y no puede apuntar a la red interna.
+- Si el worker no puede abrir la configuración (otra `SECRET_KEY`), el trabajo con IA falla con
+  un mensaje claro en vez de usar en silencio otro proveedor, y la pantalla lo avisa.
+
+### Para quien despliega
+- **Montá un volumen en `/data`, sólo en el servicio de la API.** Sin volumen todo funciona,
+  pero lo que guardes desde la pantalla se pierde al redesplegar (la pantalla lo avisa). Los
+  archivos de compose ya lo traen.
+- **El worker necesita la misma `SECRET_KEY` que la API.** Hasta ahora sólo la usaba la API.
+- Variables nuevas: `LLM_PROVIDER` y `DATA_DIR`. Dependencia nueva: `anthropic`.
+- Detalle en `docs/DEPLOY.md`.
+
 ## [1.15.1] - 2026-12-03
 
 ### Corregido

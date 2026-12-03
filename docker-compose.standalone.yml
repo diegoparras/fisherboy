@@ -22,9 +22,13 @@ services:
       - "8000:8000"
     # Para bajar videos de YouTube desde el server (IP de datacenter), yt-dlp necesita
     # cookies de una sesión logueada. Exportá un cookies.txt (formato Netscape), descomentá
-    # el volumen y poné YT_COOKIES=/app/cookies.txt en .env. Usá una cuenta SECUNDARIA.
+    # la línea de cookies.txt de abajo y poné YT_COOKIES=/app/cookies.txt en .env. Usá una
+    # cuenta SECUNDARIA.
     # (Alternativa: cargá las cookies por job en el panel Avanzado de la UI, sin tocar esto.)
-    # volumes:
+    # Lo que se configura desde la pantalla (el modelo de IA) se guarda acá. Sólo en la API:
+    # el worker recibe una copia cifrada por Redis y la abre con la misma SECRET_KEY.
+    volumes:
+      - fisherboy_data:/data
     #   - ./cookies.txt:/app/cookies.txt:ro
     depends_on: [fisherboy-redis]
     networks: [fisherboy, pot]
@@ -83,3 +87,4 @@ networks:
 
 volumes:
   fisherboy_redisdata:
+  fisherboy_data:

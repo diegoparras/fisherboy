@@ -72,7 +72,11 @@ COPY privacy_matrix.yaml ./privacy_matrix.yaml
 COPY CHANGELOG.md ./CHANGELOG.md
 
 # Hardening: corre como usuario sin privilegios (no root).
-RUN useradd -m -u 10001 fisher && chown -R fisher:fisher /app
+# /data guarda lo que se configura desde la pantalla (hoy: el modelo de IA). Nace con dueño
+# `fisher` para que un volumen nombrado montado ahí herede el permiso de escritura. No se
+# declara VOLUME: sólo la API lo usa, y el worker no tiene por qué arrastrar uno anónimo.
+RUN useradd -m -u 10001 fisher && chown -R fisher:fisher /app \
+    && mkdir -p /data && chown fisher:fisher /data
 USER fisher
 
 EXPOSE 8000
