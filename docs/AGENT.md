@@ -110,7 +110,9 @@ Todos los de [ACTIONS.md](ACTIONS.md) salvo `eval`, más:
 | `fetch` | `url`, `guardar?`, `name?` | GET desde la página, con su sesión; la respuesta tiene que ser JSON (ver abajo) |
 
 Cualquier paso acepta `objetivo` (lo que la IA intenta si el paso falla), `optional`,
-`timeout_s`. Tope: 60 pasos de receta y 30 acciones de IA por objetivo. 2 sesiones vivas a la
+`timeout_s`. Un paso `optional` que falla no corta la receta: queda en el registro con
+`ok: false` y su motivo, y se sigue con el siguiente. Sirve para preguntar «¿está este
+elemento?» (un `wait_for` opcional con `timeout_s` corto) y leer la respuesta en el registro. Tope: 60 pasos de receta y 30 acciones de IA por objetivo. 2 sesiones vivas a la
 vez, TTL 20 minutos.
 
 ### `fetch`: pedirle los datos al portal en vez de leer la pantalla

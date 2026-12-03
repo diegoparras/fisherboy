@@ -775,7 +775,10 @@ class _SesionAgente:
                       wait_until=str(paso.get("wait_until") or "domcontentloaded"))
         else:
             from ..fetchers.actions import run_actions
-            out = run_actions(page, [paso], allow_private=self.allow_private,
+            # `optional` lo resuelve _correr_receta, que anota la falla y sigue. Si viajara
+            # hasta run_actions, ese motor se tragaría la falla y el paso quedaría como OK.
+            sin_opcional = {k: v for k, v in paso.items() if k != "optional"}
+            out = run_actions(page, [sin_opcional], allow_private=self.allow_private,
                               default_timeout_s=_TIMEOUT_DEFAULT_S,
                               max_artifact_bytes=MAX_BYTES_ARCHIVO)
             for nombre, blob in out.artifacts.items():
