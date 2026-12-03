@@ -19,7 +19,7 @@ from fastapi import FastAPI, HTTPException, Request, Response, WebSocket
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel
 
-from . import __version__, ajustes_ia, novedades
+from . import __version__, ajustes_api, ajustes_ia, novedades
 from .config import Settings, get_settings
 from .logging import get_logger, setup_logging
 from .models import JobRequest, JobStatus, RevertRequest, Rol, Sobre
@@ -307,6 +307,14 @@ def create_app(
     # Qué cambió desde la última versión que vio este navegador (sale del CHANGELOG.md).
     # ?desde=X.Y.Z -> las posteriores hasta la actual; sin desde -> solo la actual;
     # ?todas=1 -> el historial hasta la que corre. Misma auth que el resto de la API.
+    def _redis_o_nada():
+        try:
+            return _queue()._r
+        except Exception:  # noqa: BLE001
+            return None
+
+    ajustes_api.registrar(app, settings, _ajustes_ia, _redis_o_nada)
+
     @app.get("/api/novedades")
     async def get_novedades(request: Request, desde: str | None = None, todas: str | None = None):
         if auth.role_from_request(request) is None:
@@ -338,6 +346,7 @@ def create_app(
                 "pot": media.pot_available(),   # PO Token provider: sin él YouTube esconde el audio
                 "gallery_download": gallery_ok, "instagram_data": ig_ok,
                 "comments_download": proxy_modes and can_capture,
+                "ia": _ajustes_ia().vigente() is not None,      # hay un modelo de IA configurado
                 "allowed_modes": allowed_modes, "default_mode": app.state.policy._default.value}
 
     def _effective_role(request: Request, body_rol, session: str | None = None) -> str:
