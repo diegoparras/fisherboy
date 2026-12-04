@@ -64,8 +64,10 @@ job 1 → {"actions": [...login...], "session": "mi-sitio"}   // logs in, saves
 job 2 → {"url": ".../otra-pagina", "session": "mi-sitio"}   // straight in, no login
 ```
 
-Sessions live in Redis with `BROWSER_SESSION_TTL_S` and are **namespaced by owner** — guessing
-someone else's session name gets you nothing. The owner is the person (federated login) or the
+Sessions last `BROWSER_SESSION_TTL_S` without being used (30 days by default) and survive a
+restart when the API has its `/data` volume and a fixed `SECRET_KEY` — see
+[what keeps your login](DEPLOY.md#saved-browser-sessions-what-keeps-your-login). They are
+**namespaced by owner** — guessing someone else's session name gets you nothing. The owner is the person (federated login) or the
 role (role password, `API_TOKEN`), not the login, so a session saved today still works after
 you log in again. See [who owns what](DEPLOY.md#who-owns-jobs-and-saved-sessions).
 

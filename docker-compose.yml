@@ -13,8 +13,9 @@ services:
     env_file: .env
     ports:
       - "8000:8000"   # exponé solo en standalone; en sidekick dejalo detrás de la red
-    # Lo que se configura desde la pantalla (el modelo de IA) se guarda acá. Sólo en la API:
-    # el worker recibe una copia cifrada por Redis y la abre con la misma SECRET_KEY.
+    # Lo que tiene que sobrevivir a un reinicio se guarda acá: el modelo de IA configurado
+    # desde la pantalla y las sesiones de navegador guardadas (cifradas). Sólo en la API: el
+    # worker recibe lo que necesita por Redis.
     volumes:
       - fisherboy_data:/data
     depends_on: [fisherboy-redis]
@@ -29,12 +30,11 @@ services:
     networks: [fisherboy, escriba_internal, pot]
     restart: unless-stopped
 
-  # Redis CON persistencia a disco. No es por la cola (un job perdido se reencola), sino por
-  # las SESIONES DE BROWSER: si Redis arranca vacío, el login que hiciste a mano en la ventana
-  # se perdió y hay que rehacerlo. Ojo: esto implica que las cookies de tus sesiones quedan
-  # escritas en el disco del server — para uso personal está bien, pero dejan de ser efímeras.
-  # appendonly (AOF) y no snapshots: pierde a lo sumo un segundo, y acá lo que importa es no
-  # tener que loguearse de nuevo.
+  # Redis CON persistencia a disco: si se reinicia no hay que reencolar los trabajos en curso.
+  # Las SESIONES DE BROWSER ya no dependen de esto: el original lo guarda la API, cifrado, en
+  # su volumen de datos, y lo repone acá cuando hace falta. Ojo igual: con esta persistencia
+  # la copia de trabajo de tus sesiones también queda escrita en el disco del server.
+  # appendonly (AOF) y no snapshots: pierde a lo sumo un segundo.
   fisherboy-redis:
     image: redis:8-alpine
     command: redis-server --appendonly yes --appendfsync everysec

@@ -85,6 +85,10 @@ async function checkSession() {
     IG_DATA = !!d.instagram_data;
     COMMENTS_DL = !!d.comments_download;
     applyCaps(d.role, d.caps, d.auth_enabled);
+    // Sin volumen de datos o sin SECRET_KEY las sesiones guardadas viven sólo en memoria: se
+    // le avisa a quien puede guardarlas. Un servidor que no lo informa no dispara el aviso.
+    document.getElementById("sesion-aviso").classList.toggle(
+      "hidden", !(d.sesiones_persistentes === false && d.caps && d.caps.capture));
     setUserName(d.nombre);
     applyAllowedModes(d.allowed_modes);
     setTimeout(avisarNovedades, 400);   // "Fisherboy se actualizó a la vX.Y.Z" (una vez)

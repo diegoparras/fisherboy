@@ -1,0 +1,133 @@
+"""El almacén: lo que Fisherboy guarda para que sobreviva a un reinicio.
+
+Un archivo SQLite (`fisherboy.db`, modo WAL) en `DATA_DIR`. Lo toca SÓLO la API: el worker no
+tiene ese volumen y habla con la API por Redis (el mismo reparto que el modelo de IA).
+
+Es opcional a propósito. Sin carpeta donde escribir, o con un archivo que no se puede abrir,
+`disponible()` da False, se avisa una vez en el registro y todo lo demás sigue andando como
+antes de que existiera.
+
+Para sumar una tabla: agregar una entrada al final de `MIGRACIONES`. Nunca editar una ya
+publicada: los archivos que existen ya la corrieron.
+"""
+from __future__ import annotations
+
+import os
+import sqlite3
+import threading
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+from .logging import get_logger
+
+log = get_logger("fisherboy.almacen")
+
+ARCHIVO = "fisherboy.db"
+_ESPERA_S = 5.0            # cuánto espera una conexión si otra está escribiendo
+_REINTENTO_S = 60.0        # cada cuánto se vuelve a probar un almacén que no abrió
+_INTENTOS = 5              # al preparar el archivo, si otra réplica lo está preparando a la vez
+
+# La número N deja el archivo en la versión N (PRAGMA user_version).
+MIGRACIONES: list[str] = [
+    # 1 — sesiones de navegador guardadas. `dueno` va resumido (hash) y `cifrada` es el
+    #     storage_state cifrado: ver app/sesiones_guardadas.py.
+    """
+    CREATE TABLE sesiones (
+        dueno       TEXT NOT NULL,
+        nombre      TEXT NOT NULL,
+        cifrada     TEXT NOT NULL,
+        huella      TEXT NOT NULL,
+        actualizada INTEGER NOT NULL,
+        vence       INTEGER NOT NULL,
+        PRIMARY KEY (dueno, nombre)
+    );
+    CREATE INDEX sesiones_vence ON sesiones (vence);
+    """,
+]
+
+
+class AlmacenNoDisponible(Exception):
+    """No hay dónde guardar (sin carpeta, sin permiso o archivo ilegible)."""
+
+
+class Almacen:
+    def __init__(self, data_dir: str) -> None:
+        self.ruta = os.path.join(data_dir, ARCHIVO)
+        self._candado = threading.Lock()
+        self._listo = False
+        self._fallo_en = 0.0
+
+    # --- apertura --------------------------------------------------------------------
+    def _conectar(self) -> sqlite3.Connection:
+        con = sqlite3.connect(self.ruta, timeout=_ESPERA_S)
+        con.row_factory = sqlite3.Row
+        return con
+
+    def _preparar(self) -> None:
+        """Crea el archivo si falta y corre las migraciones pendientes, cada una entera o nada."""
+        carpeta = os.path.dirname(self.ruta)
+        if not os.path.isdir(carpeta):      # no se inventa: es quien despliega el que la monta
+            raise FileNotFoundError(carpeta)
+        con = self._conectar()
+        try:
+            fallos = 0
+            while True:
+                try:
+                    con.execute("PRAGMA journal_mode=WAL")
+                    version = con.execute("PRAGMA user_version").fetchone()[0]
+                    if version >= len(MIGRACIONES):
+                        break
+                    con.executescript(f"BEGIN IMMEDIATE;\n{MIGRACIONES[version]}\n;"
+                                      f"PRAGMA user_version = {version + 1};\nCOMMIT;")
+                except sqlite3.Error:
+                    # Puede ser otra réplica de la API preparando el mismo archivo en este
+                    # instante (está ocupado, o la tabla ya la creó ella): se espera un
+                    # momento y se vuelve a mirar por dónde va.
+                    con.rollback()
+                    fallos += 1
+                    if fallos >= _INTENTOS:
+                        raise
+                    time.sleep(0.05 * fallos)
+        finally:
+            con.close()
+        try:
+            os.chmod(self.ruta, 0o600)      # adentro hay sesiones (cifradas, pero igual)
+        except OSError:
+            pass
+
+    def disponible(self) -> bool:
+        """¿Se puede guardar? Prepara el archivo la primera vez. Nunca lanza."""
+        if self._listo:
+            return True
+        with self._candado:
+            if self._listo:
+                return True
+            if self._fallo_en and time.monotonic() - self._fallo_en < _REINTENTO_S:
+                return False
+            try:
+                self._preparar()
+            except (OSError, sqlite3.Error) as e:
+                if not self._fallo_en:      # una vez: no llenar el registro en cada pedido
+                    log.warning("almacén no disponible: no se pudo abrir %s (%s). Lo que "
+                                "depende de él no se guarda.", self.ruta, type(e).__name__)
+                self._fallo_en = time.monotonic()
+                return False
+            self._listo = True
+            return True
+
+    # --- uso -------------------------------------------------------------------------
+    @contextmanager
+    def conexion(self) -> Iterator[sqlite3.Connection]:
+        """Una conexión para una operación: guarda al salir bien, deshace si algo falló."""
+        if not self.disponible():
+            raise AlmacenNoDisponible(self.ruta)
+        con = self._conectar()
+        try:
+            yield con
+            con.commit()
+        except BaseException:
+            con.rollback()
+            raise
+        finally:
+            con.close()

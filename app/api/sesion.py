@@ -146,4 +146,7 @@ def registrar_me(app: FastAPI, ctx: Contexto) -> None:
                 "gallery_download": gallery_ok, "instagram_data": ig_ok,
                 "comments_download": proxy_modes and can_capture,
                 "ia": _ajustes_ia().vigente() is not None,      # hay un modelo de IA configurado
+                # Lo que se guarda en disco: si falta, las sesiones viven sólo en Redis.
+                "almacen": ctx.almacen.disponible(),
+                "sesiones_persistentes": ctx.sesiones_persistentes(),
                 "allowed_modes": allowed_modes, "default_mode": app.state.policy._default.value}

@@ -9,6 +9,7 @@ from __future__ import annotations
 import pytest
 from fastapi import HTTPException
 
+from app.almacen import Almacen
 from app.api.contexto import Contexto
 from app.fetchers.session_store import BrowserSessionStore
 from app.models import Rol, Sobre
@@ -36,7 +37,9 @@ def cerrado(monkeypatch):
 
 
 def _ctx() -> Contexto:
-    return Contexto(settings=make_settings(), queue=lambda: None, ajustes_ia=lambda: None)
+    s = make_settings()
+    return Contexto(settings=s, queue=lambda: None, ajustes_ia=lambda: None,
+                    almacen=Almacen(s.data_dir))
 
 
 def _sobre(**meta) -> Sobre:
