@@ -419,6 +419,8 @@ PEDIDOS = [
     ("rastrear", {"paginate": True, "max_pages": 15}),
     ("rastrear", {"tarantula": True, "crawl_depth": 3, "max_pages": 12, "paginate": True}),
     ("redes", {"social": True, "max_posts": 250, "session": "mi-x"}),
+    ("una-pagina", {"tier_hint": 0}),
+    ("rastrear", {"crawl_depth": 1, "max_pages": 1}),
     ("una-pagina", {}),
 ]
 
@@ -437,6 +439,13 @@ def test_volver_a_lanzar_reproduce_el_pedido(abrir_ui, vista, opciones):
       form.spider.value = "1"; form.max_pages.value = "99"; form.crawl_scope.value = "path";
       form.max_posts.value = "7"; form.output_format.value = "llms_txt";
       document.getElementById("actions").value = '[{"do": "scroll_until"}]';
+      // Y los secretos de otro sitio: relanzar un trabajo no puede mandarlos a su dirección.
+      document.getElementById("proxy").value = "9.9.9.9:8080";
+      document.getElementById("px-host").value = "otro.proxy"; document.getElementById("px-pass").value = "x";
+      document.getElementById("proxy-fields").classList.remove("hidden");
+      form.cookies.value = "sid=de-otro-sitio"; cookiesBrowser = "chrome";
+      document.querySelector('.mini-btn.bc[data-b="chrome"]').classList.add("on");
+      form.captcha_api_url.value = "https://solver.ejemplo"; form.captcha_api_key.value = "clave";
     }""")
     _accion(p, "relanzar").click()
     assert p.evaluate("location.hash") == "#/" + vista
@@ -456,8 +465,25 @@ def test_volver_a_lanzar_avisa_que_secretos_cargar_de_nuevo(abrir_ui):
     aviso = p.locator("#relanzar-aviso").inner_text()
     assert "el proxy" in aviso and "las cookies" in aviso and "acciones" in aviso
     assert "hist.secreto" not in aviso
-    # Lo que ya estaba cargado en los campos secretos no se toca (es lo que hay que recargar).
     assert p.locator("#cookies").input_value() == ""
+
+
+@pytest.mark.browser
+def test_volver_a_lanzar_vacia_los_secretos_que_habian_quedado_cargados(abrir_ui):
+    """Las cookies de un sitio no viajan al relanzar un trabajo de otro: se cargan de nuevo."""
+    p = _abrir(abrir_ui, Falso([_fila(1)]))
+    p.evaluate("""() => {
+      form.cookies.value = "sid=de-otro-sitio"; cookiesBrowser = "firefox";
+      document.querySelector('.mini-btn.bc[data-b="firefox"]').classList.add("on");
+      document.getElementById("bc-sel").textContent = "12 cookies cargadas";
+      document.getElementById("proxy").value = "9.9.9.9:8080"; updateProxyChip();
+    }""")
+    _accion(p, "relanzar").click()
+    assert p.locator("#cookies").input_value() == "" and p.locator("#proxy").input_value() == ""
+    assert p.evaluate("cookiesBrowser") is None
+    assert p.locator(".mini-btn.bc.on").count() == 0
+    assert p.locator("#bc-sel").inner_text() == "" and p.locator("#proxy-chips").inner_text() == ""
+    assert p.evaluate("contarAvanzadas()") == 0
 
 
 @pytest.mark.browser

@@ -7,9 +7,11 @@ y se escribe cada trabajo en el historial (`app/historial.py`).
 Para no perder nada por el camino:
 - el id se mira sin sacarlo y se quita recién cuando el trabajo quedó guardado; si la API se
   cae en el medio, a la vuelta lo encuentra de nuevo (guardar dos veces no duplica);
-- sin almacén la lista no se toca: espera (con tope, lo pone quien avisa);
-- uno que falla tres veces seguidas se descarta con un aviso en el registro, para que no
-  trabe a los que vienen atrás.
+- mientras el almacén no abrió, o si Redis no contesta, la lista no se toca: espera (con
+  tope, lo pone quien avisa);
+- uno que falla tres veces seguidas (no se pudo escribir, o su sobre no se puede leer) se
+  descarta con un aviso en el registro, para que no trabe a los que vienen atrás. Si lo que
+  falla es el disco entero, se pierden los que toquen mientras dure.
 
 `pasada()` se puede llamar cuando haga falta (la ruta del historial lo hace antes de listar);
 `arrancar()` deja un hilo haciéndolo solo.
@@ -20,12 +22,16 @@ import threading
 import time
 from collections.abc import Callable
 
+from redis.exceptions import RedisError
+
 from .logging import get_logger
 from .models import JobStatus
 
 log = get_logger("fisherboy.recolector")
 
 _INTENTOS = 3
+# Redis que no contesta no es culpa del trabajo: se corta la pasada y no cuenta como falla.
+_DE_REDIS = (RedisError, OSError)
 
 
 class Recolector:
@@ -53,19 +59,15 @@ class Recolector:
                 job_id = cola.terminado_pendiente()
                 if job_id is None:
                     break
-                sobre = cola.get(job_id)
-                if (sobre is not None and sobre.meta.get("dueno")
-                        and sobre.status in (JobStatus.OK, JobStatus.ERROR)):
-                    archivos = {n: cola.artefacto(job_id, n)
-                                for n in (sobre.meta.get("artifact_names") or [])}
-                    if self._historial.guardar(sobre, archivos):
-                        hechos += 1
-                    else:
-                        self._fallas[job_id] = self._fallas.get(job_id, 0) + 1
-                        if self._fallas[job_id] < _INTENTOS:
-                            break               # queda en la lista para la próxima pasada
-                        log.warning("un trabajo terminado no se pudo guardar en el historial "
-                                    "y se descarta", extra={"job_id": job_id})
+                guardado = self._uno(cola, job_id)
+                if guardado:
+                    hechos += 1
+                elif guardado is False:
+                    self._fallas[job_id] = self._fallas.get(job_id, 0) + 1
+                    if self._fallas[job_id] < _INTENTOS:
+                        break                   # queda en la lista para la próxima pasada
+                    log.warning("un trabajo terminado no se pudo guardar en el historial "
+                                "y se descarta", extra={"job_id": job_id})
                 # Guardado, sin sobre (ya venció), sin dueño o descartado: sale de la lista.
                 self._fallas.pop(job_id, None)
                 cola.terminado_listo(job_id)
@@ -74,6 +76,23 @@ class Recolector:
         finally:
             self._candado.release()
         return hechos
+
+    def _uno(self, cola, job_id: str) -> bool | None:
+        """True: quedó guardado. None: no había nada que guardar. False: falló."""
+        try:
+            sobre = cola.get(job_id)
+            if (sobre is None or not sobre.meta.get("dueno")
+                    or sobre.status not in (JobStatus.OK, JobStatus.ERROR)):
+                return None
+            archivos = {n: cola.artefacto(job_id, n)
+                        for n in (sobre.meta.get("artifact_names") or [])}
+            return bool(self._historial.guardar(sobre, archivos))
+        except _DE_REDIS:
+            raise
+        except Exception as e:  # noqa: BLE001 — un sobre ilegible, por ejemplo: es una falla más
+            log.warning("un trabajo terminado no se pudo leer o guardar (%s)", type(e).__name__,
+                        extra={"job_id": job_id})
+            return False
 
     # --- el hilo ---------------------------------------------------------------------
     def _bucle(self, parar: threading.Event) -> None:
@@ -91,10 +110,11 @@ class Recolector:
         return self._hilo is not None and self._hilo.is_alive()
 
     def arrancar(self) -> bool:
-        """Deja el hilo recogiendo. False (y no arranca) si no hay almacén."""
+        """Deja el hilo recogiendo. False (y no arranca) si el historial está apagado.
+        Sin almacén arranca igual: si el volumen aparece después, empieza a guardar solo."""
         if self.andando():
             return True
-        if not self._historial.disponible():
+        if self._historial.apagado:
             return False
         self._parar = threading.Event()
         self._hilo = threading.Thread(target=self._bucle, args=(self._parar,),

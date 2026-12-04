@@ -24,6 +24,9 @@ Versionado semántico. Cada versión publicada tiene su sección: sin ella, el C
   del solver, ni los datos de login, ni la dirección de aviso. Queda sólo el dato de que el
   trabajo los llevaba, para que «volver a lanzar» te diga cuáles cargar de nuevo. Los textos
   marcados como secretos en las acciones de navegador se guardan tapados.
+- «Volver a lanzar» **vacía** los campos de proxy, cookies y clave del solver: lo que había
+  quedado cargado para otro sitio no viaja con el trabajo relanzado.
+- La dirección se guarda tal como se escribió: no pongas usuario, clave ni tokens en la URL.
 - **Cada uno ve sólo lo suyo**, también `dios`: no hay un «historial de todos». Un visitante
   anónimo (`HUMAN_OPEN`) no tiene historial.
 - El contenido guardado es el mismo que ya recibió la persona (si el trabajo pidió
@@ -37,8 +40,8 @@ Versionado semántico. Cada versión publicada tiene su sección: sin ella, el C
 - **Actualizá la API y el worker juntos**: es el worker el que avisa que un trabajo terminó.
   Con un worker anterior, el historial queda vacío.
 - Tres variables nuevas, sólo en la API: `HISTORIAL_DIAS` (30; **0 lo apaga y borra lo
-  guardado**), `HISTORIAL_MAX` (2000 resultados por dueño) y `HISTORIAL_MAX_MB` (20; un
-  resultado más grande queda en la lista sin su contenido).
+  guardado**), `HISTORIAL_MAX` (2000 resultados por dueño; 0 también lo apaga) y
+  `HISTORIAL_MAX_MB` (20; un resultado más grande queda en la lista sin su contenido).
 - El detalle, en `docs/DEPLOY.md` («History: what Fisherboy keeps of what you scraped»).
 
 ## [1.19.0] - 2026-12-04

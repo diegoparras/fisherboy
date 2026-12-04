@@ -173,6 +173,24 @@ def test_el_pedido_guarda_lo_que_hace_falta_para_relanzar():
                       "session": "mi-sitio"}
 
 
+def test_forzar_el_tier_cero_no_se_pierde_al_relanzar():
+    """Cero es un valor pedido (el tier estático), no «nada»: sin él, relanzar escalaría solo."""
+    pedido, _ = pedido_de(_sobre(tier_hint=0))
+    assert pedido["tier_hint"] == 0
+
+
+@pytest.mark.parametrize("meta", [{"crawl_depth": 2}, {"paginate": True}, {"tarantula": True}])
+def test_un_rastreo_de_una_sola_pagina_lo_recuerda(meta):
+    """En un rastreo, una página máxima es una elección: si no se guarda, relanzar trae más."""
+    pedido, _ = pedido_de(_sobre(max_pages=1, **meta))
+    assert pedido["max_pages"] == 1
+
+
+def test_fuera_de_un_rastreo_las_paginas_maximas_no_se_guardan():
+    pedido, _ = pedido_de(_sobre(max_pages=1, crawl_depth=0))
+    assert "max_pages" not in pedido and "crawl_depth" not in pedido
+
+
 @pytest.mark.parametrize("meta,vista", [
     ({}, "una-pagina"),
     ({"crawl_depth": 0, "max_pages": 1}, "una-pagina"),
@@ -227,6 +245,64 @@ def test_un_archivo_que_el_trabajo_no_registro_no_se_escribe(tmp_path, nombre):
     assert h.listar("angel")[0]["archivos"] == []
     assert h.archivo("angel", s.job_id, nombre) is None
     assert not (tmp_path.parent / "afuera.png").exists()
+
+
+def test_la_captura_que_no_se_guardo_no_queda_nombrada_en_el_resultado(tmp_path):
+    """Si no, pasado el día en Redis, «ver» mostraría una imagen rota."""
+    h = _armar(tmp_path)
+    s = _sobre(artifact_names=["foto.png", "mi captura.png"])
+    h.guardar(s, {"foto.png": b"uno", "mi captura.png": b"dos"})
+    assert h.listar("angel")[0]["archivos"] == ["foto.png"]
+    assert h.leer("angel", s.job_id)["meta"]["artifact_names"] == ["foto.png"]
+
+
+def test_la_captura_que_no_entra_en_el_tope_tampoco_queda_nombrada(tmp_path):
+    h = _armar(tmp_path, max_mb=0.01)                       # unos 10 KB
+    s = _sobre(artifact_names=["chica.png", "enorme.png"])
+    h.guardar(s, {"chica.png": b"x" * 100, "enorme.png": b"x" * 50_000})
+    assert h.leer("angel", s.job_id)["meta"]["artifact_names"] == ["chica.png"]
+
+
+def test_si_la_fila_no_se_pudo_escribir_no_quedan_capturas_sueltas(tmp_path, monkeypatch):
+    """Una captura sin fila no la alcanza ningún borrado: quedaría en el disco para siempre."""
+    import sqlite3
+    from contextlib import contextmanager
+
+    h = _armar(tmp_path)
+    assert h.disponible()
+
+    @contextmanager
+    def _trabada():
+        raise sqlite3.OperationalError("database is locked")
+        yield
+
+    monkeypatch.setattr(h._almacen, "conexion", _trabada)
+    s = _sobre(artifact_names=["foto.png"])
+    assert h.guardar(s, {"foto.png": b"uno"}) is False
+    assert not (tmp_path / mod.CARPETA / s.job_id).exists()
+
+
+# --------------------------------------------------------------------------- cuándo
+def test_la_fecha_es_la_del_scrapeo_no_la_de_cuando_se_guardo(tmp_path, reloj):
+    """Si la API estuvo caída y guardó más tarde, la fecha (y el plazo) no se corren."""
+    from datetime import UTC, datetime
+
+    h = _armar(tmp_path)
+    s = _sobre()
+    s.fetched_at = datetime.fromtimestamp(reloj["t"] - 3 * 3600, UTC)
+    h.guardar(s)
+    assert h.listar("angel")[0]["terminado_en"] == reloj["t"] - 3 * 3600
+
+
+def test_una_fecha_de_scrapeo_en_el_futuro_no_se_cree(tmp_path, reloj):
+    """El reloj del worker adelantado no puede estirar el plazo de guardado."""
+    from datetime import UTC, datetime
+
+    h = _armar(tmp_path)
+    s = _sobre()
+    s.fetched_at = datetime.fromtimestamp(reloj["t"] + 9 * 3600, UTC)
+    h.guardar(s)
+    assert h.listar("angel")[0]["terminado_en"] == reloj["t"]
 
 
 # --------------------------------------------------------------------------- borrar

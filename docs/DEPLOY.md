@@ -205,6 +205,7 @@ is also kept in the **history** (in `fisherboy.db`, the same file as the saved s
 How it gets there: the worker has no volume, so when a job ends it leaves a note in Redis and
 the API writes the row — within a couple of seconds, and every time someone opens the history.
 If the API was down it catches up when it comes back, as long as the job is still in Redis.
+The date shown is when the page was scraped, and the days kept count from there.
 
 What is stored:
 
@@ -213,9 +214,15 @@ What is stored:
   Screenshots and PDFs made by browser actions are copied to `/data/historial/<job id>/`.
 - **The request, to run it again**: a fixed list of options and nothing else — URL, privacy
   mode, format, crawl / pagination / social options, the *name* of the saved session, and the
-  browser actions with their secret values blanked.
-- **No secrets.** Proxy, cookies, CAPTCHA key, login data and callback URL are never written.
-  Only the fact that the job had them is kept, so the screen can tell you what to load again.
+  browser actions.
+- **The secret fields are never written**: proxy, cookies, CAPTCHA key, login data and callback
+  URL. Only the fact that the job had them is kept, so the screen can tell you what to load
+  again — and **Run again** empties those fields, so cookies or a proxy left in the form for
+  another site don't travel with it.
+- Two things are stored as they were sent, so keep secrets out of them: **the URL** (a
+  `https://user:password@…` or a `?token=…` stays in the history as typed) and **the browser
+  actions**, where only the text of a `type` step marked `"secret": true` and the body of an
+  `eval` are blanked.
 - The owner as a hash, as with saved sessions.
 
 **The history is not encrypted.** It is the scraped content, readable by whoever has the
@@ -226,10 +233,17 @@ Who sees what: each owner sees only their own (the table above says who the owne
 Once a job has left Redis, `GET /api/jobs/{id}` and its screenshots keep answering from the
 history, for its owner.
 
+With role passwords the owner is the role, so everyone who shares a password sees that role's
+list — including what came in through MCP or `API_TOKEN` under the same role. With federated
+login nobody on screen belongs to a role's pool: what MCP or the token scraped is listed only
+by `GET /api/historial` with that token (when `MCP_ROLE` and `API_TOKEN_ROLE` match), and what
+a login without a person id kept can't be reached once that login ends. Both are deleted on
+their own after `HISTORIAL_DIAS`.
+
 | Variable | Default | What it limits |
 |---|---|---|
 | `HISTORIAL_DIAS` | `30` | Days a result is kept. **`0` turns the history off.** |
-| `HISTORIAL_MAX` | `2000` | Results kept per owner; past that, the oldest go first. |
+| `HISTORIAL_MAX` | `2000` | Results kept per owner; past that, the oldest go first. `0` also turns the history off (it is not "no limit"). |
 | `HISTORIAL_MAX_MB` | `20` | Size of one result. A bigger one keeps its row (URL, date, options to run it again) without the content, and the screen says so; screenshots that don't fit in what is left are skipped. |
 
 Deleting and turning it off:
@@ -238,8 +252,11 @@ Deleting and turning it off:
   in Redis. Each person deletes only their own.
 - **`HISTORIAL_DIAS=0` (API only) turns it off and empties it**: nothing more is saved, the
   screen disappears from the menu, and what was saved — everybody's — is deleted when the API
-  starts. Set it back to a number of days to start keeping results again.
-- No volume at `/data`: nothing is saved and the screen says why. Nothing else changes.
+  starts. Set it back to a number of days to start keeping results again. `HISTORIAL_MAX=0`
+  does the same.
+- No volume at `/data`: nothing is saved and the screen says why. Nothing else changes. If the
+  volume shows up later, the API starts saving without a restart; while the disk can't be
+  written (full, read-only), the jobs that finish in the meantime are not kept.
 
 ### AI model: env vars or the UI
 

@@ -58,9 +58,13 @@ def pedido_de(sobre: Sobre) -> tuple[dict, list[str]]:
                     "output_format": sobre.output_format.value}
     for clave in _OPCIONES:
         valor = meta.get(clave)
-        if valor in (None, False, "") or valor == _POR_DEFECTO.get(clave):
+        # Ojo con el cero: `tier_hint=0` (forzar el tier estático) es un valor pedido.
+        if valor is None or valor is False or valor == "" or valor == _POR_DEFECTO.get(clave):
             continue
         pedido[clave] = valor
+    # En un rastreo, «una página» es una elección y no el valor de fábrica: se guarda.
+    if _vista(pedido) == "rastrear" and meta.get("max_pages"):
+        pedido["max_pages"] = meta["max_pages"]
     secretos = [nombre for nombre, claves in _SECRETOS if any(meta.get(c) for c in claves)]
     acciones = meta.get("actions")
     if isinstance(acciones, list) and acciones:
@@ -98,7 +102,8 @@ class Historial:
 
     @property
     def apagado(self) -> bool:
-        """Quien despliega lo apagó (`HISTORIAL_DIAS=0`): no se guarda ni se muestra nada."""
+        """Quien despliega lo apagó (`HISTORIAL_DIAS=0` o `HISTORIAL_MAX=0`): no se guarda ni
+        se muestra nada."""
         return self.dias <= 0 or self.maximo <= 0
 
     def disponible(self) -> bool:
@@ -142,13 +147,20 @@ class Historial:
             publico = {**publico, "content_md": None, "content_json": None,
                        "meta": {"sin_contenido": True}}
             crudo = json.dumps(publico, ensure_ascii=False).encode("utf-8")
-        resultado = zlib.compress(crudo, 6)
         pedido, secretos = pedido_de(sobre)
         ahora = int(time.time())
+        # Cuándo se scrapeó, no cuándo llegó acá (la API pudo estar caída un rato). Una hora
+        # del futuro —el reloj del worker adelantado— no se cree: estiraría el plazo.
+        cuando = min(_segundos(sobre.fetched_at) or ahora, ahora)
         try:
             self._quitar_archivos(sobre.job_id)         # si ya estaba, se rehace entero
             nombres, peso = ([], 0) if sin_contenido else self._copiar_archivos(
-                sobre, archivos, self._max_bytes - len(resultado))
+                sobre, archivos, self._max_bytes - len(zlib.compress(crudo, 6)))
+            if not sin_contenido and publico.get("meta", {}).get("artifact_names"):
+                # El resultado nombra sólo las capturas que de verdad quedaron guardadas.
+                publico = {**publico, "meta": {**publico["meta"], "artifact_names": nombres}}
+                crudo = json.dumps(publico, ensure_ascii=False).encode("utf-8")
+            resultado = zlib.compress(crudo, 6)
             with self._almacen.conexion() as con:
                 con.execute(
                     "INSERT OR REPLACE INTO historial (id, dueno, rol, url, pedido_en, "
@@ -156,13 +168,14 @@ class Historial:
                     "resultado, archivos, bytes, sin_contenido) "
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (sobre.job_id, resumen_dueno(dueno), sobre.rol.value, pedido["url"],
-                     _segundos(sobre.created_at) or ahora, ahora, sobre.status.value,
+                     _segundos(sobre.created_at) or ahora, cuando, sobre.status.value,
                      None if sobre.tier_usado is None else int(sobre.tier_usado),
                      sobre.privacy_mode.value, sobre.output_format.value,
                      str(sobre.meta.get("origen") or "")[:20], _vista(pedido),
                      json.dumps(pedido, ensure_ascii=False), json.dumps(secretos),
                      resultado, json.dumps(nombres), len(resultado) + peso, int(sin_contenido)))
         except _ERRORES as e:
+            self._quitar_archivos(sobre.job_id)         # sin fila, nadie podría borrarlos
             log.warning("un trabajo no se pudo guardar en el historial (%s)", type(e).__name__)
             return False
         return True

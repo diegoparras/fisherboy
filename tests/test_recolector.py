@@ -158,6 +158,8 @@ class _HistorialQueFalla:
     def __init__(self, real, veces):
         self._real, self.veces, self.intentos = real, veces, 0
 
+    apagado = False
+
     def disponible(self):
         return True
 
@@ -193,6 +195,62 @@ def test_uno_que_nunca_se_puede_guardar_no_traba_la_lista_para_siempre(cola, tmp
     assert [f["id"] for f in h.listar("angel")] == [bueno.job_id]
     assert malo.job_id not in {f["id"] for f in h.listar("angel")}
     assert cola.terminado_pendiente() is None
+
+
+def test_un_sobre_ilegible_no_traba_a_los_que_vienen_atras(cola, tmp_path):
+    """Un sobre que la API no sabe leer (un worker más nuevo, por ejemplo) cuenta como una
+    falla más: a la tercera se descarta, no deja a todos esperando hasta que venza."""
+    h = _historial(tmp_path)
+    cola._r.set("fisherboy:sobre:ilegible", "{esto no es un sobre")
+    cola.avisar_terminado("ilegible")
+    bueno = _terminar(cola, _sobre())
+    r = Recolector(lambda: cola, h)
+    for _ in range(4):
+        r.pasada()
+    assert [f["id"] for f in h.listar("angel")] == [bueno.job_id]
+    assert cola.terminado_pendiente() is None
+
+
+def test_si_guardar_revienta_tampoco_se_traba(cola, tmp_path):
+    class _Revienta(_HistorialQueFalla):
+        def guardar(self, sobre, archivos=None):
+            if sobre.job_id == malo.job_id:
+                raise RuntimeError("algo que nadie previó")
+            return self._real.guardar(sobre, archivos)
+
+    h = _historial(tmp_path)
+    malo = _terminar(cola, _sobre())
+    bueno = _terminar(cola, _sobre())
+    r = Recolector(lambda: cola, _Revienta(h, veces=0))
+    for _ in range(4):
+        r.pasada()
+    assert [f["id"] for f in h.listar("angel")] == [bueno.job_id]
+    assert cola.terminado_pendiente() is None
+
+
+def test_redis_caido_en_el_medio_no_descarta_nada(cola, tmp_path):
+    """Que Redis no conteste no es culpa del trabajo: por más pasadas que falle, el aviso queda."""
+    h = _historial(tmp_path)
+    s = _terminar(cola, _sobre())
+
+    class _SeCae:
+        caida = True
+
+        def __getattr__(self, nombre):
+            return getattr(cola, nombre)
+
+        def get(self, job_id):
+            if self.caida:
+                raise ConnectionError("redis no contestó")
+            return cola.get(job_id)
+
+    floja = _SeCae()
+    r = Recolector(lambda: floja, h)
+    for _ in range(5):
+        assert r.pasada() == 0
+    assert cola.terminado_pendiente() == s.job_id
+    floja.caida = False
+    assert r.pasada() == 1
 
 
 def test_redis_caido_no_tumba_la_pasada(tmp_path):
@@ -233,10 +291,31 @@ def test_el_hilo_recoge_solo(cola, tmp_path):
     assert len(h.listar("angel")) == 1
 
 
-def test_sin_almacen_el_hilo_no_arranca(cola, tmp_path):
-    sin = Historial(Almacen(str(tmp_path / "no-existe")), str(tmp_path / "no-existe"),
-                    dias=30, maximo=2000, max_mb=20)
-    r = Recolector(lambda: cola, sin, cada_s=0.05)
+def test_si_el_almacen_aparece_despues_el_hilo_lo_aprovecha(cola, tmp_path):
+    """El volumen puede tardar en estar: el hilo arranca igual y recoge cuando haya dónde."""
+    class _Tarda(_HistorialQueFalla):
+        hay = False
+
+        def disponible(self):
+            return self.hay
+
+    h = _historial(tmp_path)
+    tarda = _Tarda(h, veces=0)
+    r = Recolector(lambda: cola, tarda, cada_s=0.05)
+    assert r.arrancar() is True and r.andando() is True
+    try:
+        s = _terminar(cola, _sobre())
+        time.sleep(0.2)
+        assert h.listar("angel") == [] and cola.terminado_pendiente() == s.job_id
+        tarda.hay = True
+        assert _esperar(lambda: [f["id"] for f in h.listar("angel")] == [s.job_id])
+    finally:
+        r.detener()
+
+
+def test_apagado_el_hilo_no_arranca(cola, tmp_path):
+    apagado = Historial(Almacen(str(tmp_path)), str(tmp_path), dias=0, maximo=2000, max_mb=20)
+    r = Recolector(lambda: cola, apagado, cada_s=0.05)
     assert r.arrancar() is False and r.andando() is False
     r.detener()                                         # no lanza
 
@@ -295,12 +374,14 @@ def test_la_app_arranca_el_recolector_y_lo_detiene_al_salir(client_factory, tmp_
     assert recolector.andando() is False
 
 
-def test_sin_almacen_la_app_arranca_igual_y_no_recoge(client_factory, tmp_path):
+def test_sin_almacen_la_app_arranca_igual_y_los_avisos_esperan(client_factory, fake_queue, tmp_path):
     c = client_factory(DATA_DIR=str(tmp_path / "no-existe"))
+    s = _terminar(fake_queue, _sobre())
     with c:
-        assert c.app.state.ctx.recolector.andando() is False
         assert c.get("/healthz").status_code == 200
+        assert c.app.state.ctx.recolector.pasada() == 0
     assert c.app.state.ctx.historial.disponible() is False
+    assert fake_queue.terminado_pendiente() == s.job_id
 
 
 def test_lo_que_termina_llega_al_historial_de_la_app(client_factory, fake_queue, tmp_path):

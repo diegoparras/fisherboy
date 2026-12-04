@@ -135,7 +135,18 @@ function armarTrabajo(vista) {
 }
 
 // Lo inverso de `armarTrabajo`: carga en el formulario un pedido guardado en el historial.
-// Los secretos (proxy, cookies, claves) no se guardan, así que esos campos no se tocan.
+// Los secretos (proxy, cookies, claves) no se guardan: esos campos quedan VACÍOS, para que
+// las cookies o el proxy que habían quedado cargados para otro sitio no viajen a este.
+function vaciarSecretos() {
+  ["proxy", "px-host", "px-port", "px-user", "px-pass"].forEach((id) => { document.getElementById(id).value = ""; });
+  updateProxyChip();
+  form.captcha_api_url.value = "";
+  form.captcha_api_key.value = "";
+  form.cookies.value = "";
+  cookiesBrowser = null;
+  document.querySelectorAll(".mini-btn.bc").forEach((b) => b.classList.remove("on"));
+  document.getElementById("bc-sel").textContent = "";
+}
 function cargarPedido(p) {
   // Un valor que el rol no puede usar (opción deshabilitada o inexistente) no se elige.
   const elegir = (sel, valor, porDefecto) => {
@@ -144,6 +155,7 @@ function cargarPedido(p) {
   };
   const marcar = (caja, si) => { caja.checked = !!si && !caja.disabled; };
   form.url.value = p.url || "";
+  vaciarSecretos();
   elegir(form.privacy_mode, p.privacy_mode, form.privacy_mode.value);
   elegir(form.output_format, p.output_format, "markdown");
   elegir(form.tier, p.tier_hint != null ? p.tier_hint : "", "");
