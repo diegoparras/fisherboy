@@ -14,8 +14,6 @@ function applyCaps(role, caps, authEnabled) {
   CAPS = caps;
   setRoleBadge(role);
   logoutBtn.classList.toggle("hidden", !authEnabled);
-  // «Modelo de IA» sólo lo ve quien puede cambiarlo (la API responde 403 al resto).
-  document.getElementById("iaBtn").classList.toggle("hidden", role !== "dios");
   // Gating visual: deshabilitar lo que el rol no puede (Jobs: no ofrecer lo prohibido).
   const cap = caps || {};
   const lock = (id, ok, why) => {
@@ -41,6 +39,9 @@ function applyCaps(role, caps, authEnabled) {
   [...document.getElementById("tier").options].forEach(o => {
     if (o.value !== "" && parseInt(o.value, 10) > cap.max_tier) o.disabled = true;
   });
+  // Qué vistas ve este rol en este servidor: el menú lateral muestra sólo esas, y la ruta
+  // se vuelve a mirar (un enlace a una vista prohibida cae en la inicial).
+  permitirVistas({ rol: role, caps: cap, media: VIDEO_DL || GALLERY_DL || COMMENTS_DL || IG_DATA });
 }
 
 // Modos de privacidad permitidos por el rol: deshabilita los prohibidos y, si el
@@ -115,5 +116,6 @@ loginForm.addEventListener("submit", async (ev) => {
 
 logoutBtn.addEventListener("click", async () => {
   try { await fetch("/api/logout", { method: "POST" }); } catch (e) {}
+  permitirVistas(null);      // sin sesión no queda a la vista nada que dependa del rol
   showLogin();
 });

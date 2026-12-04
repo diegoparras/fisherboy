@@ -1,0 +1,147 @@
+/* Navegación: el menú lateral, las vistas y la ruta (location.hash). */
+
+// Cada vista: su grupo del menú, la clave de sus textos (`nav.v.<clave>`, `vista.<clave>.sub`)
+// y, si no es para todos, quién la ve: `solo` un rol, o `puede(sesion)`.
+// `form: true` = es una cara del formulario de scraping (las cuatro comparten una sección).
+const VISTA_INICIAL = "una-pagina";
+const VISTAS = {
+  "una-pagina": { grupo: "scrapear", clave: "unaPagina", form: true },
+  "rastrear": { grupo: "scrapear", clave: "rastrear", form: true, puede: (s) => !!(s.caps.crawl || s.caps.paginate || s.caps.tarantula) },
+  "redes": { grupo: "scrapear", clave: "redes", form: true },
+  "video-y-audio": { grupo: "scrapear", clave: "video", form: true, puede: (s) => !!s.media },
+  "modelo-de-ia": { grupo: "sistema", clave: "ia", solo: "dios" },
+  "navegador-en-la-nube": { grupo: "sistema", clave: "nube", solo: "dios" },
+  "novedades": { grupo: "sistema", clave: "novedades" },
+};
+// El texto del botón de enviar, según la vista del formulario.
+const ENVIAR = { "una-pagina": "form.submit", "rastrear": "enviar.rastrear", "redes": "enviar.redes", "video-y-audio": "enviar.video" };
+
+let SESION = null;        // { rol, caps, media } — lo que dijo /api/me. null = todavía no se sabe.
+let vistaVisible = null;
+const ganchos = { entrar: {}, salir: {} };
+
+function alEntrar(id, fn) { (ganchos.entrar[id] = ganchos.entrar[id] || []).push(fn); }
+function alSalir(id, fn) { (ganchos.salir[id] = ganchos.salir[id] || []).push(fn); }
+function vistaActual() { return vistaVisible || VISTA_INICIAL; }
+function etiquetaEnviar() { return T(ENVIAR[vistaActual()] || ENVIAR[VISTA_INICIAL]); }
+
+function vistaPermitida(id) {
+  const v = VISTAS[id];
+  if (!v) return false;
+  if (!v.solo && !v.puede) return true;
+  if (!SESION) return false;
+  return v.solo ? SESION.rol === v.solo : !!v.puede(SESION);
+}
+
+function vistaDelHash() {
+  const m = /^#\/([\w-]+)$/.exec(location.hash);
+  return m ? m[1] : "";
+}
+
+// Cambia de vista por la ruta, así el botón Atrás y los enlaces directos funcionan.
+// La vista cambia en el momento (no espera al evento `hashchange`), para que quien llama
+// pueda seguir con lo suyo ya parado en la vista nueva.
+function irA(id) {
+  if (vistaDelHash() !== id) location.hash = "#/" + id;
+  aplicarRuta();
+}
+
+function pintarMenu() {
+  const actual = vistaActual();
+  let grupo = null, visibles = 0;
+  const cerrarGrupo = () => { if (grupo) grupo.classList.toggle("hidden", !visibles); };
+  [...document.getElementById("nav").children].forEach((el) => {
+    if (el.classList.contains("nav-g")) { cerrarGrupo(); grupo = el; visibles = 0; return; }
+    const id = el.dataset.vista;
+    if (!VISTAS[id]) return;
+    const ve = vistaPermitida(id);
+    el.classList.toggle("hidden", !ve);
+    el.classList.toggle("active", id === actual);
+    if (id === actual) el.setAttribute("aria-current", "page"); else el.removeAttribute("aria-current");
+    el.title = T("nav.v." + VISTAS[id].clave);     // con el menú plegado sólo queda el icono
+    if (ve) visibles++;
+  });
+  cerrarGrupo();                                   // un grupo sin ítems visibles no muestra su título
+}
+
+function pintarCabecera() {
+  const v = VISTAS[vistaActual()];
+  const nombre = T("nav.v." + v.clave);
+  document.getElementById("crumb").textContent = T("nav.g." + v.grupo) + " / " + nombre;
+  document.getElementById("vista-tit").textContent = nombre;
+  document.getElementById("vista-sub").textContent = T("vista." + v.clave + ".sub");
+  const bl = document.getElementById("btn-label");
+  if (bl && !btn.disabled) bl.textContent = etiquetaEnviar();
+}
+
+function mostrarVista(id) {
+  const anterior = vistaVisible;
+  if (anterior === id) { pintarMenu(); return; }
+  if (anterior) (ganchos.salir[anterior] || []).forEach((f) => f(id));
+  vistaVisible = id;
+  const esta = (lista) => lista.split(" ").includes(id);
+  document.querySelectorAll("section.vista").forEach((s) => s.classList.toggle("hidden", !esta(s.dataset.vistas)));
+  document.querySelectorAll("[data-solo-vista]").forEach((el) => el.classList.toggle("hidden", !esta(el.dataset.soloVista)));
+  document.querySelectorAll("[data-oculto-en]").forEach((el) => el.classList.toggle("hidden", esta(el.dataset.ocultoEn)));
+  pintarCabecera();
+  pintarMenu();
+  (ganchos.entrar[id] || []).forEach((f) => f(anterior));
+  cerrarNavMovil();
+  if (anterior) window.scrollTo(0, 0);
+}
+
+// Decide qué mostrar según la ruta. Una vista que no existe, o que este rol no puede ver,
+// lleva a la inicial. Mientras no se sabe quién entró no se decide nada: se muestra la inicial
+// sin tocar la ruta, y cuando llega /api/me se vuelve a mirar.
+function aplicarRuta() {
+  const pedida = vistaDelHash();
+  if (VISTAS[pedida] && vistaPermitida(pedida)) { mostrarVista(pedida); return; }
+  if (!(VISTAS[pedida] && !SESION)) {
+    try { history.replaceState(null, "", "#/" + VISTA_INICIAL); } catch (e) {}
+  }
+  mostrarVista(VISTA_INICIAL);
+}
+
+// La llama la sesión cuando sabe quién entró (o `null` al salir).
+function permitirVistas(sesion) {
+  SESION = sesion;
+  pintarMenu();
+  aplicarRuta();
+}
+
+/* ---------- el panel: plegado a iconos en escritorio, cajón en pantallas angostas ---------- */
+const navBtn = document.getElementById("navBtn");
+const navMovil = () => matchMedia("(max-width: 760px)").matches;
+function syncNavBtn() {
+  const raiz = document.documentElement;
+  const abierto = navMovil() ? raiz.getAttribute("data-nav-movil") === "abierto" : raiz.getAttribute("data-nav") !== "min";
+  navBtn.setAttribute("aria-expanded", String(abierto));
+}
+function alternarNav() {
+  const raiz = document.documentElement;
+  if (navMovil()) {
+    if (raiz.getAttribute("data-nav-movil") === "abierto") raiz.removeAttribute("data-nav-movil");
+    else raiz.setAttribute("data-nav-movil", "abierto");
+  } else {
+    const plegar = raiz.getAttribute("data-nav") !== "min";
+    if (plegar) raiz.setAttribute("data-nav", "min"); else raiz.removeAttribute("data-nav");
+    try { localStorage.setItem("fb-nav", plegar ? "min" : "full"); } catch (e) {}
+  }
+  syncNavBtn();
+}
+function cerrarNavMovil() { document.documentElement.removeAttribute("data-nav-movil"); syncNavBtn(); }
+// El panel pegajoso y la esquina curva dependen del alto real de la barra superior.
+function medirTopbar() {
+  const h = document.getElementById("topbar");
+  if (h && h.offsetHeight) document.documentElement.style.setProperty("--top-h", h.offsetHeight + "px");
+}
+
+navBtn.addEventListener("click", alternarNav);
+document.getElementById("scrim").addEventListener("click", cerrarNavMovil);
+window.addEventListener("resize", () => { medirTopbar(); if (!navMovil()) cerrarNavMovil(); else syncNavBtn(); });
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && document.documentElement.getAttribute("data-nav-movil") === "abierto") cerrarNavMovil();
+});
+window.addEventListener("hashchange", aplicarRuta);
+medirTopbar();
+syncNavBtn();

@@ -98,5 +98,10 @@ function openMediaModal(d) {
 }
 dlModal.addEventListener("click", (e) => { if (e.target === dlModal) closeDlModal(); });
 document.getElementById("dl-close").addEventListener("click", closeDlModal);
-document.getElementById("dl-scrape").addEventListener("click", () => { closeDlModal(); runScrape(); });
+// «o scrapear la página como texto»: desde «Video y audio» eso es ir a «Una página».
+document.getElementById("dl-scrape").addEventListener("click", () => {
+  closeDlModal();
+  if (vistaActual() === "video-y-audio") irA("una-pagina");
+  runScrape();
+});
 window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !dlModal.classList.contains("hidden")) closeDlModal(); });

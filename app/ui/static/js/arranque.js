@@ -28,4 +28,5 @@ eyeify();
 
 // Recién acá, con todas las funciones ya definidas, arranca lo que pide datos al servidor.
 ping();
+aplicarRuta();        // la vista que pide la ruta, con lo que se puede ver sin saber quién entró
 checkSession();

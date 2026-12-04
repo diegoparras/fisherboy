@@ -45,13 +45,6 @@ document.addEventListener("click", (e) => {
   if (!headerMenu.classList.contains("hidden") && !headerMenu.contains(e.target) && e.target !== menuBtn) closeMenu();
 });
 window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !headerMenu.classList.contains("hidden")) closeMenu(); });
-// Configuración → abre las opciones avanzadas y baja hasta ahí.
-document.getElementById("settingsBtn").addEventListener("click", () => {
-  closeMenu();
-  const advPanelEl = document.getElementById("adv-panel");
-  if (advPanelEl.classList.contains("hidden")) document.getElementById("adv-toggle").click();
-  advPanelEl.scrollIntoView({ behavior: "smooth", block: "center" });
-});
 // Acerca de → modal.
 const aboutModal = document.getElementById("aboutModal");
 function closeAbout() { aboutModal.classList.add("hidden"); }
@@ -62,8 +55,9 @@ window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !aboutModa
 try { applyTheme(localStorage.getItem("fb-theme") || "light"); } catch (e) { applyTheme("light"); }
 
 /* ---------- Novedades: qué cambió en cada versión (sale del CHANGELOG.md) ---------- */
-// Se avisa UNA vez por navegador después de cada actualización: localStorage guarda la
-// última versión vista. Las notas vienen de /api/novedades (misma sesión que el resto).
+// Se avisa UNA vez por navegador después de cada actualización, con esta ventana:
+// localStorage guarda la última versión vista. Las notas vienen de /api/novedades (misma
+// sesión que el resto). La lista completa es la vista «Novedades» (ajustes.js).
 const NOV_KEY = "fb-version-vista";
 const novModal = document.getElementById("novModal");
 const novT = (k, v) => (window.I18N ? window.I18N.t(k, v) : k);
@@ -100,15 +94,8 @@ async function avisarNovedades() {
   if (vista === r.version || !r.versiones.length) return;
   verNovedades(r, novT("news.updated", { v: novEsc(r.version) }));
 }
-async function novedadesTodas() {
-  closeMenu(); closeAbout();
-  try {
-    const r = await novPedir("?todas=1");
-    verNovedades({ ...r, versiones: r.versiones.slice(0, 15) }, novT("news.installed", { v: novEsc(r.version) }));
-  } catch (e) { /* sin sesión o sin red: no hay nada que mostrar */ }
-}
-document.getElementById("newsBtn").addEventListener("click", novedadesTodas);
-document.getElementById("about-news").addEventListener("click", novedadesTodas);
+// «Qué cambió», en Acerca de, lleva a la vista con todas las versiones.
+document.getElementById("about-news").addEventListener("click", () => { closeAbout(); irA("novedades"); });
 document.getElementById("nov-close").addEventListener("click", closeNov);
 document.getElementById("nov-ok").addEventListener("click", closeNov);
 novModal.addEventListener("click", (e) => { if (e.target === novModal) closeNov(); });
@@ -143,8 +130,9 @@ function reapplyI18n() {
   I18N.apply(document);
   syncHelps();
   syncFooter();
-  const bl = document.getElementById("btn-label");
-  if (bl && !btn.disabled) bl.textContent = T("form.submit");
+  pintarCabecera();      // migas, título de la vista y texto del botón
+  pintarMenu();
+  repintarTablas();
   if (typeof currentSobre !== "undefined" && currentSobre) { try { render(currentSobre); } catch (e) {} }
 }
 (function initI18n() {

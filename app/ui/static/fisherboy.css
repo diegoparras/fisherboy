@@ -20,14 +20,29 @@ body {
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
   letter-spacing: -.011em; transition: background .4s, color .4s;
 }
-.wrap { max-width: 940px; margin: 0 auto; padding: 22px clamp(20px, 6vw, 84px) 100px; }
-
-/* topbar */
-.topbar { display: flex; align-items: center; gap: 12px; margin-bottom: 30px; }
-.logo { display: inline-flex; align-items: center; gap: 11px; font-weight: 600; font-size: 19px; letter-spacing: -.02em; flex-shrink: 0; }
-.logomark { width: 30px; height: 30px; border-radius: 8px; display: block; }
-.spacer { flex: 1; }
-.topbar-actions { display: flex; align-items: center; gap: 8px; }
+/* ===== Armazón: barra superior + menú lateral (.sidenav, del CSS de la suite) + vista ===== */
+/* Barra y panel comparten fondo y no llevan línea divisoria: el contenido se lee como un
+   panel encastrado. El alto real de la barra lo mide navegacion.js y lo deja en --top-h. */
+header.esc-topbar { border-bottom: 0; padding: 12px 18px 12px 12px; gap: 10px; }
+.esc-topbar .logo-link { margin-left: 2px; }
+.esc-topbar .crumb { margin-left: 4px; min-width: 0; }
+.logomark { width: 30px; height: 30px; border-radius: 8px; display: block; flex: 0 0 auto; }
+a.nav-it { text-decoration: none; }
+.sidenav nav { display: block; }
+.wrap { max-width: 980px; margin: 0 auto; padding: 26px clamp(18px, 4vw, 44px) 80px; }
+.vista-cab { margin: 0 0 20px; }
+.vista-tit { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -.02em; }
+.vista-sub { margin: 6px 0 0; color: var(--muted); font-size: 14.5px; line-height: 1.5; max-width: 64ch; }
+/* Lo propio de una vista del formulario: mismo marco que una sección de las avanzadas. */
+.vista-bloque { margin-top: 18px; }
+.vista-bloque > .help { margin: 0; }
+.vista-bloque > .help + .field { margin-top: 14px; }
+#bloque-sesion > label { display: block; font-size: 12.5px; font-weight: 500; color: var(--muted-2); margin: 0 0 7px; }
+#sesion-en-redes:not(:empty) { margin-top: 16px; }
+.vista-aviso { margin: 12px 0 0; padding: 9px 12px; border-radius: 9px; font-size: 13px; line-height: 1.45;
+  color: var(--text); background: color-mix(in srgb, var(--warn) 10%, var(--card-2));
+  border: 1px solid color-mix(in srgb, var(--warn) 34%, var(--border)); }
+@media (max-width: 760px) { .esc-topbar .crumb { display: none; } }
 .badge { font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border); text-transform: capitalize; }
 .badge.dios { background: rgba(240,169,140,.16); color: #f0a98c; border-color: rgba(240,169,140,.35); }
 .badge.angel { background: rgba(127,178,240,.14); color: #7fb2f0; border-color: rgba(127,178,240,.32); }
@@ -38,11 +53,6 @@ body {
 .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transition: background .3s, box-shadow .3s; }
 .status-dot.ok { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
 .status-dot.crit { background: var(--err); box-shadow: 0 0 0 3px color-mix(in srgb, var(--err) 22%, transparent); }
-
-/* hero */
-header.hero { text-align: center; margin: 14px 0 34px; }
-h1 { font-size: clamp(34px, 6vw, 60px); line-height: 1.05; margin: 6px 0 14px; font-weight: 600; letter-spacing: -.03em; }
-.sub { color: var(--muted); font-size: clamp(16px, 2.2vw, 20px); max-width: 600px; margin: 0 auto; line-height: 1.45; }
 
 /* panel */
 .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 22px; box-shadow: var(--shadow); }
@@ -266,7 +276,8 @@ button.linkbtn:hover { background: none; text-decoration: underline; }
 .cf-status.ok { color: var(--ok, #2e9e5b); }
 .cf-status.bad { color: var(--err); }
 /* Modal «Modelo de IA» (sólo dios) */
-.ia-card { width: min(480px, 94vw); max-height: 92vh; overflow-y: auto; }
+.ia-card { max-width: 560px; }
+.ia-card .ia-estado { margin-top: 0; }
 .ia-card .field { margin-top: 14px; }
 .ia-card input[type="password"] { width: 100%; background: var(--card-2); border: 1px solid var(--border); color: var(--text);
   border-radius: 9px; padding: 12px 14px; font: inherit; font-size: 14.5px; outline: none; }
@@ -281,7 +292,8 @@ button.linkbtn:hover { background: none; text-decoration: underline; }
 .ia-status { min-height: 17px; margin-top: 12px; word-break: break-word; }
 .ia-status.ok { color: var(--ok); }
 .ia-status.bad { color: var(--err); }
-.ia-acciones { align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.ia-acciones { display: flex; justify-content: flex-end; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+.ia-acciones button { border-radius: 999px; padding: 9px 18px; }
 .ia-acciones button.linkbtn { margin-right: auto; padding: 0; border-radius: 0; font-size: 13px; text-align: left; }
 .ia-acciones button:disabled { opacity: .45; cursor: not-allowed; text-decoration: none; }
 .dl-scrape { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 16px 20px 0; padding: 9px; width: calc(100% - 40px);
@@ -567,3 +579,38 @@ footer a:hover { text-decoration: underline; }
 .send-escriba:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
 .send-escriba:active { transform: scale(.97); }
 .send-escriba .ico { width: 15px; height: 15px; }
+
+/* ===== Tabla común: filtro, orden por columna y paginador (.paginador, del CSS de la suite) ===== */
+.tabla { margin: 8px 0 18px; }
+.tabla-barra { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.tabla-filtro { width: min(320px, 100%); padding: 8px 12px; font-size: 13.5px; }
+.tabla-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-2); }
+.tabla-t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.tabla-t th { padding: 0; text-align: left; white-space: nowrap; background: var(--card-2); border-bottom: 1px solid var(--border);
+  font-size: 11.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.tabla-th, button.tabla-orden { display: inline-flex; align-items: center; gap: 6px; padding: 9px 12px; }
+button.tabla-orden { width: 100%; background: none; border: 0; border-radius: 0; color: inherit; cursor: pointer;
+  font: inherit; letter-spacing: inherit; text-transform: inherit; }
+button.tabla-orden:hover { background: var(--card); color: var(--text); }
+button.tabla-orden:active { transform: none; }
+button.tabla-orden:focus-visible { outline: none; box-shadow: inset var(--ring); }
+.tabla-orden svg { width: 12px; height: 12px; opacity: .3; transition: transform .15s, opacity .15s; }
+th[aria-sort="ascending"] .tabla-orden, th[aria-sort="descending"] .tabla-orden { color: var(--text); }
+th[aria-sort="ascending"] .tabla-orden svg, th[aria-sort="descending"] .tabla-orden svg { opacity: 1; color: var(--accent); }
+th[aria-sort="descending"] .tabla-orden svg { transform: rotate(180deg); }
+.tabla-t td { padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
+.tabla-t tbody tr:last-child td { border-bottom: 0; }
+.tabla-t tbody tr:hover td { background: var(--card-2); }
+.tabla-t th.num .tabla-th, .tabla-t th.num .tabla-orden { justify-content: flex-end; }
+.tabla-t td.num { text-align: right; white-space: nowrap; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.tabla-t td.mono { font-family: var(--mono); font-size: 12.5px; }
+.tabla-t td.tabla-vacio { padding: 20px 12px; text-align: center; color: var(--muted); }
+.tabla-t tbody tr:hover td.tabla-vacio { background: none; }
+.tabla .facts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ftipo { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; color: var(--muted-2); }
+.ftipo .ico { width: 15px; height: 15px; }
+/* Novedades como tabla: versión y fecha angostas, las notas ocupan el resto. */
+.nov-instalada { margin: 0 0 4px; font-size: 13px; }
+.nov-num { font-family: var(--mono); font-size: 13.5px; white-space: nowrap; }
+.nov-fecha { font-family: var(--mono); font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.tabla .nov-sec:first-child { margin-top: 0; }

@@ -1,5 +1,17 @@
 /* El resultado de un trabajo: resumen, registros, enlaces, archivos y descargas. */
 
+// Los listados del resultado se arman como texto (innerHTML) y la tabla necesita un nodo:
+// cada uno deja un hueco `data-tabla` y anota acá con qué montarlo cuando el HTML ya está.
+const tablasPendientes = [];
+function huecoTabla(opts) {
+  tablasPendientes.push(opts);
+  return `<div data-tabla="${opts.id}"></div>`;
+}
+function montarPendientes(raiz) {
+  tablasPendientes.splice(0).forEach((opts) => montarTabla(raiz.querySelector(`[data-tabla="${opts.id}"]`), opts));
+}
+const enlaceHttp = (u) => (/^https?:/.test(u) ? u : "https://" + u);
+
 function render(sobre) {
   currentSobre = sobre;
   wrap.classList.remove("hidden");
@@ -36,6 +48,7 @@ function render(sobre) {
   }
 
   let html = "";
+  tablasPendientes.length = 0;
 
   // Capturas que dejaron las acciones. Son bytes: no vienen en el sobre, se piden por su
   // endpoint (con la cookie de sesión, por eso alcanza con un <img src>).
@@ -63,20 +76,24 @@ function render(sobre) {
   // Registros aplanados (productos/resultados) — lo más útil
   const recs = m.records || [];
   if (recs.length) {
-    html += `<div class="flabel">${recs.length} registros extraídos</div><div class="recs">` +
-      recs.slice(0, 100).map(r => {
-        const t = escapeHtml(r.title || r.id || "—");
-        const p = r.price != null ? `<span class="rp">${escapeHtml(String(r.price))}</span>` : "";
-        const inner = `${t} ${p}`;
-        return r.url
-          ? `<a class="rec" href="${escapeHtml(/^https?:/.test(r.url) ? r.url : "https://" + r.url)}" target="_blank" rel="noopener">${inner}</a>`
-          : `<div class="rec">${inner}</div>`;
-      }).join("") + `</div>`;
+    // La columna de precio sólo aparece si algún registro lo trae.
+    const columnas = [{ clave: "titulo", titulo: "tabla.col.titulo", orden: "texto" }];
+    if (recs.some(r => r.price != null)) columnas.push({ clave: "precio", titulo: "tabla.col.precio", orden: "numero", clase: "num" });
+    if (recs.some(r => r.url)) columnas.push({ clave: "enlace", titulo: "tabla.col.enlace", orden: "texto" });
+    html += `<div class="flabel">${recs.length} registros extraídos</div>` + huecoTabla({
+      id: "registros", columnas,
+      filas: recs.map(r => ({ titulo: r.title || r.id || "—", precio: r.price != null ? String(r.price) : "", enlace: r.url || "" })),
+      celda: (f, col) => col === "enlace" && f.enlace
+        ? `<a class="link" href="${escapeHtml(enlaceHttp(f.enlace))}" target="_blank" rel="noopener">${escapeHtml(f.enlace)}</a>`
+        : escapeHtml(f[col]),
+    });
   }
   // Endpoints capturados (capture_api)
   if (Array.isArray(m.api_urls) && m.api_urls.length) {
-    html += `<div class="flabel">Endpoints JSON capturados</div><div class="eplist">` +
-      m.api_urls.map(u => `<div class="ep">${escapeHtml(u)}</div>`).join("") + `</div>`;
+    html += `<div class="flabel">Endpoints JSON capturados</div>` + huecoTabla({
+      id: "endpoints", columnas: [{ clave: "url", titulo: "tabla.col.direccion", orden: "texto", clase: "mono" }],
+      filas: m.api_urls.map(u => ({ url: u })),
+    });
   }
   // Cuerpo: JSON capturado (pre) o markdown RENDERIZADO
   if (sobre.content_json) {
@@ -94,12 +111,16 @@ function render(sobre) {
   // Hipervínculos del barrido
   const links = m.hyperlinks || [];
   if (links.length) {
-    html += `<details class="links"><summary>${m.hyperlinks_total} hipervínculos recuperados</summary>` +
-      `<div class="eplist">` + links.slice(0, 200).map(u => `<a class="ep" href="${escapeHtml(u)}" target="_blank" rel="noopener">${escapeHtml(u)}</a>`).join("") + `</div></details>`;
+    html += `<details class="links"><summary>${m.hyperlinks_total} hipervínculos recuperados</summary>` + huecoTabla({
+      id: "enlaces", columnas: [{ clave: "url", titulo: "tabla.col.direccion", orden: "texto", clase: "mono" }],
+      filas: links.map(u => ({ url: u })),
+      celda: (f) => `<a class="link" href="${escapeHtml(f.url)}" target="_blank" rel="noopener">${escapeHtml(f.url)}</a>`,
+    }) + `</details>`;
   }
   // Archivos y media descargables
   html += renderFiles(m.files);
   bodyEl.innerHTML = html;
+  montarPendientes(bodyEl);
 }
 
 /* ---------- Archivos y media (manifiesto descargable) ---------- */
@@ -126,39 +147,51 @@ function renderFiles(files) {
   const direct = (DLMODE === "both" || DLMODE === "direct") && !masked;
   const viaFb = (DLMODE === "both" || DLMODE === "proxy") && !masked;
 
-  let body = "";
+  // Una fila por archivo, con su categoría como columna (se puede filtrar y ordenar por ella).
+  const filas = [];
   const zipUrls = [];
   for (const [key, label, ico] of FILE_CATS) {
-    const items = files[key] || [];
-    if (!items.length) continue;
     const isEmbed = key === "embed";
-    const collapsed = key === "image" || items.length > 12;   // imágenes y listas largas: plegadas
-    const rows = items.map(it => {
-      const nm = escapeHtml(it.name || it.url);
-      const ext = it.ext ? `<span class="fx">${escapeHtml(it.ext)}</span>` : "";
-      const via = it.via ? `<span class="fvia" title="origen">${escapeHtml(it.via)}</span>` : "";
-      if (masked) return `<div class="frow"><span class="fname">${nm}</span>${ext}${via}<span class="fmask">${T("files.masked.tag")}</span></div>`;
-      const safeUrl = escapeHtml(it.url);
-      let actions = `<a class="fbtn ghost" href="${safeUrl}" target="_blank" rel="noopener" title="Abrir en pestaña">${EXT_ICO}</a>`;
-      if (isEmbed && VIDEO_DL && it.dl_video) {
-        const u = encodeURIComponent(it.url);
-        const hd = FFMPEG_OK ? "" : " title=\"Sin ffmpeg en el server: el video baja en ~360p\"";
-        actions += `<select class="qsel"${hd}><option value="best">Mejor</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option></select>`;
-        actions += `<button class="fbtn alt" onclick="dlMedia('${u}', this, false)" title="Descargar el video (mp4)">${DL_ICO}<span>Video</span></button>`;
-        const mp3t = FFMPEG_OK ? "Bajar solo el audio (mp3)" : "Sin ffmpeg: baja el audio en formato nativo (m4a)";
-        actions += `<button class="fbtn" onclick="dlMedia('${u}', this, true)" title="${mp3t}">${MUSIC_ICO}<span>MP3</span></button>`;
+    for (const it of (files[key] || [])) {
+      let actions = "";
+      if (masked) actions = `<span class="fmask">${T("files.masked.tag")}</span>`;
+      else {
+        const safeUrl = escapeHtml(it.url);
+        actions = `<a class="fbtn ghost" href="${safeUrl}" target="_blank" rel="noopener" title="Abrir en pestaña">${EXT_ICO}</a>`;
+        if (isEmbed && VIDEO_DL && it.dl_video) {
+          const u = encodeURIComponent(it.url);
+          const hd = FFMPEG_OK ? "" : " title=\"Sin ffmpeg en el server: el video baja en ~360p\"";
+          actions += `<select class="qsel"${hd}><option value="best">Mejor</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option></select>`;
+          actions += `<button class="fbtn alt" onclick="dlMedia('${u}', this, false)" title="Descargar el video (mp4)">${DL_ICO}<span>Video</span></button>`;
+          const mp3t = FFMPEG_OK ? "Bajar solo el audio (mp3)" : "Sin ffmpeg: baja el audio en formato nativo (m4a)";
+          actions += `<button class="fbtn" onclick="dlMedia('${u}', this, true)" title="${mp3t}">${MUSIC_ICO}<span>MP3</span></button>`;
+        }
+        if (isEmbed && GALLERY_DL && it.dl_gallery)
+          actions += `<button class="fbtn alt" onclick="dlGallery('${encodeURIComponent(it.url)}', this)" title="Descargar las imágenes (ZIP)">${GAL_ICO}<span>Descargar galería</span></button>`;
+        if (!isEmbed && direct) actions += `<a class="fbtn" href="${safeUrl}" download="${escapeHtml(it.name || '')}" title="Descarga directa">${DL_ICO}<span>${T("files.btn.direct")}</span></a>`;
+        if (!isEmbed && viaFb) {
+          actions += `<button class="fbtn alt" onclick="dlVia('${encodeURIComponent(it.url)}')" title="Bajar a través de Fisherboy">${DL_ICO}<span>${T("files.btn.fisherboy")}</span></button>`;
+          zipUrls.push(it.url);
+        }
       }
-      if (isEmbed && GALLERY_DL && it.dl_gallery)
-        actions += `<button class="fbtn alt" onclick="dlGallery('${encodeURIComponent(it.url)}', this)" title="Descargar las imágenes (ZIP)">${GAL_ICO}<span>Descargar galería</span></button>`;
-      if (!isEmbed && direct) actions += `<a class="fbtn" href="${safeUrl}" download="${escapeHtml(it.name || '')}" title="Descarga directa">${DL_ICO}<span>${T("files.btn.direct")}</span></a>`;
-      if (!isEmbed && viaFb) {
-        actions += `<button class="fbtn alt" onclick="dlVia('${encodeURIComponent(it.url)}')" title="Bajar a través de Fisherboy">${DL_ICO}<span>${T("files.btn.fisherboy")}</span></button>`;
-        zipUrls.push(it.url);
-      }
-      return `<div class="frow"><span class="fname">${nm}</span>${ext}${via}<span class="facts">${actions}</span></div>`;
-    }).join("");
-    body += `<details class="fcat"${collapsed ? "" : " open"}><summary>${ico}<b>${T(label)}</b><span class="fcount">${items.length}</span></summary><div class="flist">${rows}</div></details>`;
+      filas.push({ nombre: it.name || it.url || "", tipo: T(label), ext: it.ext || "", origen: it.via || "", _ico: ico, _acciones: actions });
+    }
   }
+  const body = huecoTabla({
+    id: "archivos",
+    columnas: [
+      { clave: "nombre", titulo: "tabla.col.nombre", orden: "texto" },
+      { clave: "tipo", titulo: "tabla.col.tipo", orden: "texto" },
+      { clave: "ext", titulo: "tabla.col.ext", orden: "texto" },
+      { clave: "origen", titulo: "tabla.col.origen", orden: "texto" },
+      { clave: "acciones", titulo: "tabla.col.acciones", orden: false, filtro: false },
+    ],
+    filas,
+    celda: (f, col) => col === "acciones" ? `<span class="facts">${f._acciones}</span>`
+      : col === "tipo" ? `<span class="ftipo">${f._ico}${escapeHtml(f.tipo)}</span>`
+      : col === "ext" && f.ext ? `<span class="fx">${escapeHtml(f.ext)}</span>`
+      : escapeHtml(f[col]),
+  });
 
   let head = `<div class="flabel">${T("files.label")}${masked ? ' · <span class="fmask">' + T("files.masked") + '</span>' : ""}</div>`;
   let zipBtn = "";
@@ -397,11 +430,11 @@ async function poll(jobId) {
     render(sobre);
     if (sobre.status === "ok" || sobre.status === "error") {
       clearInterval(polling); polling = null;
-      btn.disabled = false; document.getElementById("btn-label").textContent = T("form.submit");
+      btn.disabled = false; document.getElementById("btn-label").textContent = etiquetaEnviar();
     }
   } catch (e) {
     clearInterval(polling); polling = null;
-    btn.disabled = false; document.getElementById("btn-label").textContent = T("form.submit");
+    btn.disabled = false; document.getElementById("btn-label").textContent = etiquetaEnviar();
     wrap.classList.remove("hidden");
     bodyEl.innerHTML = `<div class="err-box">${escapeHtml(e.message)}</div>`;
   }

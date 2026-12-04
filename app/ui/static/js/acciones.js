@@ -62,10 +62,3 @@ if (actsEl) {
   });
 }
 
-/* Redes sociales: el tope de posts solo tiene sentido con el modo prendido. */
-(() => {
-  const sw = document.getElementById("social"), opts = document.getElementById("social-opts");
-  if (!sw || !opts) return;
-  const sync = () => opts.classList.toggle("hidden", !sw.checked);
-  sw.addEventListener("change", sync); sync();
-})();

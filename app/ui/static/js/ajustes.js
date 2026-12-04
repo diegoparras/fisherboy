@@ -1,4 +1,33 @@
-/* Ajustes del servidor que sólo ve dios: navegador en la nube y modelo de IA. */
+/* Las vistas de «Sistema»: novedades, y lo que sólo ve dios (navegador en la nube y
+   modelo de IA). */
+
+/* ---------- Novedades: todas las versiones, en una tabla ---------- */
+(function initVistaNovedades() {
+  const caja = document.getElementById("nov-tabla");
+  const instalada = document.getElementById("nov-instalada");
+  if (!caja) return;
+  // Una fila por versión; el filtro busca también adentro de las notas.
+  const cambios = (v) => v.secciones.map((s) => s.titulo + " " + s.items.join(" ")).join(" ");
+  alEntrar("novedades", async () => {
+    let r;
+    try { r = await novPedir("?todas=1"); } catch (e) { return; }   // sin sesión o sin red
+    instalada.innerHTML = novT("news.installed", { v: novEsc(r.version) });
+    montarTabla(caja, {
+      id: "novedades",
+      columnas: [
+        { clave: "version", titulo: "tabla.col.version", orden: "version" },
+        { clave: "fecha", titulo: "tabla.col.fecha", orden: "texto" },
+        { clave: "cambios", titulo: "tabla.col.cambios", orden: false },
+      ],
+      filas: r.versiones.map((v) => ({ version: v.version, fecha: v.fecha || "", cambios: cambios(v), _v: v })),
+      celda: (fila, col) => {
+        if (col === "version") return `<b class="nov-num">v${novEsc(fila.version)}</b>`;
+        if (col === "fecha") return `<span class="nov-fecha">${novEsc(fila.fecha)}</span>`;
+        return fila._v.secciones.map((s) => `<div class="nov-sec">${novMd(s.titulo)}</div><ul class="nov-list">${s.items.map((i) => `<li>${novMd(i)}</li>`).join("")}</ul>`).join("");
+      },
+    });
+  });
+})();
 
 /* ---------- Browser en la nube (Cloudflare) — solo dios ---------- */
 (async function initCloudflare() {
@@ -46,9 +75,7 @@
 
 /* ---------- Modelo de IA — solo dios ---------- */
 (function initModeloIA() {
-  const modal = document.getElementById("iaModal");
-  const abrirBtn = document.getElementById("iaBtn");
-  if (!modal || !abrirBtn) return;
+  if (!document.getElementById("vista-modelo-de-ia")) return;
   const el = (id) => document.getElementById(id);
   const prov = el("ia-proveedor"), url = el("ia-url"), modelo = el("ia-modelo"), clave = el("ia-clave");
   const estadoEl = el("ia-estado"), avisosEl = el("ia-avisos"), nota = el("ia-clave-nota"), status = el("ia-status");
@@ -133,15 +160,14 @@
   const cuerpo = () => ({ proveedor: prov.value, base_url: prov.value === "otro" ? url.value.trim() : "",
                           modelo: modelo.value.trim(), clave: clave.value.trim() });
 
+  // Al entrar a la vista se lee lo vigente; al salir no queda ninguna clave escrita.
   async function abrir() {
-    closeMenu();
-    modal.classList.remove("hidden");
     ocupado(true); decir(T("ia.cargando"));
     try { pintar(await pedir("GET", "/api/ajustes/ia")); decir(""); }
     catch (e) { decir(e.message, "bad"); }
     ocupado(false);
   }
-  function cerrar() { modal.classList.add("hidden"); clave.value = ""; desarmar(); }
+  function cerrar() { clave.value = ""; desarmar(); decir(""); }
 
   probar.addEventListener("click", async () => {
     ocupado(true); decir(T("ia.probando"));
@@ -175,9 +201,6 @@
   prov.addEventListener("change", alElegirProveedor);
   url.addEventListener("input", pintarNota);
   clave.addEventListener("input", pintarNota);
-  abrirBtn.addEventListener("click", abrir);
-  el("ia-close").addEventListener("click", cerrar);
-  // No se cierra tocando afuera: es un formulario, y soltar el mouse fuera de la tarjeta
-  // al seleccionar un texto lo cerraría con lo escrito adentro.
-  window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !modal.classList.contains("hidden")) cerrar(); });
+  alEntrar("modelo-de-ia", abrir);
+  alSalir("modelo-de-ia", cerrar);
 })();
