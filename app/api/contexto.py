@@ -14,7 +14,9 @@ from fastapi import HTTPException, Request
 from ..ajustes_ia import AjustesIA
 from ..almacen import Almacen
 from ..config import Settings
+from ..historial import Historial
 from ..queue import JobQueue
+from ..recolector import Recolector
 from ..security import auth
 from ..security.ssrf import SSRFError, validate_proxy_url
 
@@ -26,6 +28,8 @@ class Contexto:
     queue: Callable[[], JobQueue]
     ajustes_ia: Callable[[], AjustesIA]
     almacen: Almacen        # lo que sobrevive a un reinicio (opcional: ver app/almacen.py)
+    historial: Historial    # lo scrapeado que queda guardado (vive en el almacén)
+    recolector: Recolector  # pasa al historial lo que el worker avisa que terminó
 
     def download_enabled(self) -> None:
         """Corta con 403 si la descarga vía Fisherboy está apagada. La usan descargas y redes."""

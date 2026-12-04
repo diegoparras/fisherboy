@@ -120,6 +120,7 @@ def registrar(app: FastAPI, ctx: Contexto, reversible: Callable[[], object]) -> 
             output_format=req.output_format,
         )
         sobre.meta["max_tier"] = caps["max_tier"]   # cap del escalado automático por rol
+        sobre.meta["origen"] = "api" if auth.entra_con_token(request) else "pantalla"
         if dueno:
             sobre.meta["dueno"] = dueno              # ownership en lectura (ver _es_suyo)
         if owner_jti:

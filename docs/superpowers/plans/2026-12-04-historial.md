@@ -67,8 +67,8 @@ test `tests/test_historial.py`.
   valida contra los que registró el trabajo (nada de rutas).
 - Config: `HISTORIAL_DIAS` (30), `HISTORIAL_MAX` (2000), `HISTORIAL_MAX_MB` (20).
 
-- [ ] Tests (ver «Qué puede salir mal» 1, 3, 4, 5) + migrar desde la versión 1 con datos.
-- [ ] Implementar, verde, commit.
+- [x] Tests (ver «Qué puede salir mal» 1, 3, 4, 5) + migrar desde la versión 1 con datos.
+- [x] Implementar, verde, commit.
 
 ### Tarea 2: del worker a la API
 
@@ -77,17 +77,18 @@ test `tests/test_historial.py`.
 tests `tests/test_recolector.py`.
 
 - `JobQueue.avisar_terminado(job_id)` (LPUSH a `fisherboy:terminados`) y
-  `JobQueue.terminados_pendiente() -> str | None` / `terminado_listo(job_id)`: se mira el
+  `JobQueue.terminado_pendiente() -> str | None` / `terminado_listo(job_id)`: se mira el
   más viejo sin sacarlo y se quita recién cuando quedó guardado.
 - El worker avisa después de `queue.save(sobre)`, sólo si el sobre tiene dueño.
 - `sobre.meta["origen"]`: `pantalla` (cookie de sesión), `api` (`API_TOKEN`), `mcp`.
 - `Recolector(queue, historial)`: `pasada() -> int` (vacía la lista; un id sin sobre se
-  descarta; si guardar falla, el id queda y se corta la pasada) y `arrancar()`/`detener()`
+  descarta; si guardar falla, el id queda y se corta la pasada; a la tercera falla del
+  mismo id se descarta, para que no trabe a los demás) y `arrancar()`/`detener()`
   (hilo que hace una pasada cada 2 s y purga una vez por hora). El hilo se arranca en el
   arranque de la app sólo si el almacén está disponible; los tests llaman a `pasada()`.
 
-- [ ] Tests: «Qué puede salir mal» 2; un trabajo sin dueño no se avisa; el origen.
-- [ ] Implementar, verde, commit.
+- [x] Tests: «Qué puede salir mal» 2; un trabajo sin dueño no se avisa; el origen.
+- [x] Implementar, verde, commit.
 
 ### Tarea 3: rutas y permisos
 

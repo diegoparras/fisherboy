@@ -150,6 +150,7 @@ def build_server(*, queue=None, policy=None):
         )
         sobre.meta["max_tier"] = caps["max_tier"]   # cap del escalado automático por rol
         sobre.meta["dueno"] = ceiling               # lo que entra por MCP es del rol del servidor
+        sobre.meta["origen"] = "mcp"
         if req.callback_url is not None:
             sobre.meta["callback_url"] = str(req.callback_url)
         if req.tier_hint is not None:

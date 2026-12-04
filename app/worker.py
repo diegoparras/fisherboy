@@ -37,6 +37,13 @@ def handle_one(queue: JobQueue, deps: PipelineDeps, settings, job_id: str) -> So
     deps.llm_complete = completar_para_worker(settings, queue._r)
     sobre = process_job(sobre, deps)
     queue.save(sobre)
+    # Camino al historial: la API lo recoge de esta lista (el worker no tiene el volumen de
+    # datos). Lo que no tiene dueño no se guarda. Si el aviso falla, el trabajo igual terminó.
+    if sobre.meta.get("dueno"):
+        try:
+            queue.avisar_terminado(sobre.job_id)
+        except Exception:  # noqa: BLE001
+            log.warning("no se pudo avisar el trabajo terminado", extra={"job_id": job_id})
 
     # El callback_url viaja en meta (el Sobre del contrato no lo incluye).
     callback_url = sobre.meta.get("callback_url")

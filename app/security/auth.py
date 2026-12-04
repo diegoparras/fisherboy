@@ -208,6 +208,11 @@ def _api_role(headers) -> str | None:
     return None
 
 
+def entra_con_token(request) -> bool:
+    """¿El pedido viene con `API_TOKEN` (un programa) y no desde la pantalla?"""
+    return _api_role(request.headers) is not None
+
+
 def _sesion_firmada(request) -> dict | None:
     """El payload de la sesión firmada que trae el pedido (cookie o Bearer), o None."""
     token = request.cookies.get(COOKIE_NAME)
