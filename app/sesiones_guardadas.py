@@ -34,7 +34,7 @@ import json
 import sqlite3
 import time
 
-from .almacen import Almacen, AlmacenNoDisponible
+from .almacen import Almacen, AlmacenNoDisponible, resumen_dueno
 from .fetchers.session_store import MAX_STATE_BYTES, BrowserSessionStore, _slug
 from .logging import get_logger
 
@@ -45,8 +45,7 @@ _RENOVAR_SI_FALTA_S = 24 * 3600     # no reescribir el vencimiento por diferenci
 _ERRORES = (AlmacenNoDisponible, sqlite3.Error)
 
 
-def _dueno_h(owner: str) -> str:
-    return hashlib.sha256((owner or "anon").encode("utf-8")).hexdigest()
+_dueno_h = resumen_dueno
 
 
 def hay_donde_guardar(almacen: Almacen | None, secreto: str) -> bool:
