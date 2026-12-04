@@ -181,8 +181,8 @@ def test_api_novedades_desde_la_ultima_vista(client_factory, monkeypatch, tmp_pa
     assert [x["version"] for x in d["versiones"]] == [__version__, "0.0.2", "0.0.1"], "nunca las futuras"
 
 
-def test_ui_tiene_novedades_en_el_menu_y_en_acerca_de(client_factory):
-    html = client_factory(APP_MODE="standalone").get("/").text
+def test_ui_tiene_novedades_en_el_menu_y_en_acerca_de(client_factory, interfaz_servida):
+    html = interfaz_servida(client_factory(APP_MODE="standalone"))
     assert 'id="newsBtn"' in html, "ítem Novedades en el menú kebab"
     assert 'id="about-news"' in html, "enlace Qué cambió en Acerca de"
     assert 'id="novModal"' in html, "modal Novedades"

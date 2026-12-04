@@ -3,6 +3,50 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 Versionado semántico. Cada versión publicada tiene su sección: sin ella, el CI no publica.
 
+## [1.17.0] - 2026-12-04
+
+### Agregado
+- **Menú lateral.** La interfaz deja de ser una sola página larga: a la izquierda hay un menú
+  con una pantalla por cada cosa. En «Scrapear»: Una página, Rastrear un sitio, Redes sociales
+  y Video y audio. En «Sistema»: Modelo de IA, Navegador en la nube y Novedades. Se pliega a
+  iconos (y lo recuerda), y en el celular es un cajón que se abre con el botón de arriba.
+- **Cada pantalla tiene su dirección.** `#/rastrear`, `#/redes`, `#/novedades`…: se pueden
+  guardar o compartir, y el botón Atrás del navegador vuelve a la pantalla anterior.
+- **Las opciones avanzadas, en un panel a la derecha.** Se abre con el botón que está junto al
+  de enviar y queda al costado del formulario, así se ven la dirección y las opciones a la
+  vez; abierto se recuerda. En pantallas angostas es un cajón. Cerrado, el botón dice cuántas
+  opciones hay cargadas, para no lanzar un trabajo con un proxy o unas cookies olvidadas.
+- **Cada rol ve sólo lo suyo.** Las pantallas que un rol no puede usar no aparecen en el menú,
+  y entrar por la dirección lleva a «Una página».
+- **Tablas con filtro, orden y páginas.** Los registros extraídos, los endpoints capturados,
+  los hipervínculos, los archivos y las novedades se muestran en la misma tabla: se filtra
+  escribiendo, se ordena tocando el encabezado y abajo se elige cuántas filas ver (10, 25, 50,
+  todas o una cantidad a mano, de 1 a 1000). La elección se recuerda por tabla. Antes las
+  listas largas se cortaban a las primeras 100 o 200 filas.
+
+### Cambiado
+- **Las opciones están donde se usan.** El recorrido (araña, páginas máximas, alcance,
+  paginado, tarántula) está en «Rastrear un sitio»; el máximo de publicaciones y la sesión de
+  navegador, en «Redes sociales». Lo elegido en una pantalla no viaja en un trabajo lanzado
+  desde otra.
+- **«Redes sociales» y «Rastrear un sitio» van derecho al trabajo.** La ventana que ofrece
+  bajar el video o la galería de una dirección queda para «Una página» y «Video y audio».
+- **«Modelo de IA», «Navegador en la nube» y «Novedades» son pantallas**, no ventanas ni
+  bloques dentro de las opciones avanzadas. El menú de los tres puntos queda para el tema, el
+  idioma, «Acerca de» y salir.
+
+### Corregido
+- **El alcance del recorrido no se enviaba.** Elegir «sólo esta sección» no hacía nada: la
+  pantalla mostraba la opción pero no la mandaba, y la araña recorría todo el dominio.
+- **Una imagen construida con las bibliotecas de hoy respondía error a todo.** La telemetría
+  interna de FastAPI se activaba sola con `opentelemetry-api` 1.46.0 y fallaba en cada
+  pedido. Fisherboy no la usa: queda apagada, y lo que cambie esa biblioteca ya no lo afecta.
+
+### Interno
+- La página se partió en un armazón, una hoja de estilos y scripts servidos bajo `/ui/`, sin
+  paso de build. Tests nuevos con un Chromium de verdad para el menú, los permisos por rol, el
+  trabajo que sale de cada pantalla y la tabla.
+
 ## [1.16.0] - 2026-12-03
 
 ### Agregado

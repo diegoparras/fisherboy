@@ -193,8 +193,13 @@ def create_app(
     # de streamable-http): sin engancharlo al de FastAPI el endpoint queda colgado.
     _mcp = _app_mcp(_queue, _policy, lambda: _ajustes_ia().asegurar_copia())
 
+    # La telemetría nativa de FastAPI (OpenTelemetry) va apagada: Fisherboy no exporta trazas
+    # (las métricas salen por /metrics, con prometheus-client). Prendida, se activa sola según
+    # qué versión de `opentelemetry-api` haya instalada, y una incompatible tumba cada pedido.
+    # Un FastAPI anterior, que no la tiene, ignora el argumento.
     app = FastAPI(title="Fisherboy", version=__version__,
-                  lifespan=_mcp.lifespan if _mcp is not None else None)
+                  lifespan=_mcp.lifespan if _mcp is not None else None,
+                  telemetry={"tracing": False, "metrics": False, "logs": False})
     app.state.settings = settings
     app.state.queue = queue
     app.state.policy = _policy
