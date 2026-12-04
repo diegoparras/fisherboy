@@ -70,6 +70,43 @@ MIGRACIONES: list[str] = [
     );
     CREATE INDEX historial_dueno ON historial (dueno, terminado_en);
     """,
+    # 3 — programados: un pedido sin secretos que se repite solo, y sus corridas. `webhook`
+    #     va cifrado y `huella` son resúmenes, nunca contenido. Ver app/programados.py.
+    """
+    CREATE TABLE programados (
+        id               TEXT PRIMARY KEY,
+        dueno            TEXT NOT NULL,
+        rol              TEXT NOT NULL,
+        nombre           TEXT NOT NULL,
+        pedido           TEXT NOT NULL,
+        cada             TEXT NOT NULL,
+        avisar           TEXT NOT NULL DEFAULT 'cambio',
+        webhook          TEXT NOT NULL DEFAULT '',
+        ignorar          TEXT NOT NULL DEFAULT '[]',
+        activo           INTEGER NOT NULL DEFAULT 1,
+        creado_en        INTEGER NOT NULL,
+        proxima          INTEGER NOT NULL,
+        en_curso         TEXT NOT NULL DEFAULT '',
+        en_curso_desde   INTEGER NOT NULL DEFAULT 0,
+        fallas           INTEGER NOT NULL DEFAULT 0,
+        huella           TEXT NOT NULL DEFAULT '',
+        ultima_en        INTEGER,
+        ultimo_estado    TEXT,
+        ultimo_cambio_en INTEGER,
+        sin_ver          INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX programados_dueno ON programados (dueno, creado_en);
+    CREATE INDEX programados_proxima ON programados (activo, proxima);
+    CREATE TABLE corridas (
+        job_id     TEXT PRIMARY KEY,
+        programado TEXT NOT NULL,
+        cuando     INTEGER NOT NULL,
+        estado     TEXT NOT NULL,
+        cambio     INTEGER NOT NULL DEFAULT 0,
+        resumen    TEXT NOT NULL DEFAULT '{}'
+    );
+    CREATE INDEX corridas_programado ON corridas (programado, cuando);
+    """,
 ]
 
 
