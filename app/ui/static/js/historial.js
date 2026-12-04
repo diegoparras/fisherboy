@@ -18,21 +18,12 @@
   let filas = [], topes = { dias: 0, maximo: 0 }, hayTabla = false;
 
   /* ---------- cómo se muestra cada dato ---------- */
-  // Fecha y hora locales, en un formato que además ordena y se filtra bien como texto.
-  function cuando(segundos) {
-    const d = new Date((segundos || 0) * 1000), dos = (n) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())} ${dos(d.getHours())}:${dos(d.getMinutes())}`;
-  }
-  function tamano(bytes) {
-    const n = Number(bytes) || 0;
-    if (n < 1024) return n + " B";
-    const [valor, unidad] = n < 1024 * 1024 ? [n / 1024, "KB"] : [n / (1024 * 1024), "MB"];
-    return valor.toLocaleString(window.I18N ? I18N.lang : "es", { maximumFractionDigits: 1 }) + " " + unidad;
-  }
+  const cuando = tablaFecha, tamano = tablaTamano;
   // Los textos que dependen del idioma viven en la fila: así el filtro busca lo que se lee.
   function traducir() {
     filas.forEach((f) => {
-      f.tipo = T("nav.v." + (TIPOS[f.vista] || TIPOS["una-pagina"]));
+      // Lo que vino de un lote lo dice: fue una página, pero no se pidió suelta.
+      f.tipo = T("nav.v." + (f.origen === "lote" ? "lote" : TIPOS[f.vista] || TIPOS["una-pagina"]));
       f.estadoTxt = T("status." + f.estado) + (f.sin_contenido ? " " + T("hist.sinContenido.corto") : "");
     });
     pintarResumen();
@@ -120,15 +111,7 @@
     if (!r.ok) throw new Error(T(r.status === 404 ? "hist.noEsta" : "hist.error"));
     return r.json();
   }
-  async function ver(f) {
-    const sobre = await pedir(f.id);
-    // Si había un trabajo en curso se deja de seguir (termina igual y queda en el historial).
-    if (polling) { clearInterval(polling); polling = null; }
-    btn.disabled = false;
-    irA(VISTA_INICIAL);
-    render(sobre);
-    wrap.scrollIntoView({ block: "start" });
-  }
+  async function ver(f) { abrirResultado(await pedir(f.id)); }
   async function bajar(f) {
     const sobre = await pedir(f.id);
     _downloadBlob(JSON.stringify(sobre, null, 2), "application/json", `fisherboy-${f.id.slice(0, 12)}-completo.json`);

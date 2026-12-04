@@ -11,12 +11,12 @@ JS = UI / "static" / "js"
 IDIOMAS = ["es", "en", "fr", "pt", "it", "zh", "ja"]
 
 # En el orden en que aparecen en el menú.
-VISTAS = ["una-pagina", "rastrear", "redes", "video-y-audio", "historial",
+VISTAS = ["una-pagina", "rastrear", "redes", "video-y-audio", "lote", "historial",
           "modelo-de-ia", "navegador-en-la-nube", "novedades"]
 SOLO_DIOS = {"modelo-de-ia", "navegador-en-la-nube"}
 # Las que dependen del rol o del servidor salen ocultas y el script las muestra con /api/me.
-CON_PERMISO = SOLO_DIOS | {"rastrear", "video-y-audio", "historial"}
-DEL_FORMULARIO = ["una-pagina", "rastrear", "redes", "video-y-audio"]
+CON_PERMISO = SOLO_DIOS | {"rastrear", "video-y-audio", "lote", "historial"}
+DEL_FORMULARIO = ["una-pagina", "rastrear", "redes", "video-y-audio", "lote"]
 
 
 @pytest.fixture(scope="module")
@@ -125,7 +125,7 @@ def test_el_menu_de_usuario_ya_no_trae_lo_que_paso_al_lateral(html):
     assert "nav-it" not in menu
 
 
-# --- el formulario, uno solo para las cuatro vistas de Scrapear ---------------------------
+# --- el formulario, uno solo para las cinco vistas de Scrapear - ---------------------------
 def test_el_formulario_es_uno_solo(html):
     assert html.count('<form id="job-form"') == 1
     assert html.count('id="url"') == 1

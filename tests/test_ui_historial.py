@@ -237,6 +237,14 @@ def test_la_tabla_lista_lo_guardado(abrir_ui):
 
 
 @pytest.mark.browser
+def test_lo_que_vino_de_un_lote_lo_dice_en_el_tipo(abrir_ui):
+    p = _abrir(abrir_ui, Falso([_fila(2, origen="lote"), _fila(1, origen="api")]))
+    assert _celdas(p, 3) == ["Lote", "Una página"]
+    p.locator("#hist-tabla .tabla-filtro").fill("lote")
+    assert _celdas(p, 2) == ["https://ejemplo.com/nota-2"]
+
+
+@pytest.mark.browser
 def test_cada_accion_tiene_nombre_para_quien_no_ve_el_icono(abrir_ui):
     p = _abrir(abrir_ui, Falso([_fila(1)]))
     nombres = p.locator("#hist-tabla tbody tr [data-hist]").evaluate_all(

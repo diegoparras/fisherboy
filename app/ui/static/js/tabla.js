@@ -114,6 +114,18 @@ function tablaEsc(s) {
   return tablaTexto(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+// Fecha y hora locales, en un formato que además ordena y se filtra bien como texto.
+function tablaFecha(segundos) {
+  const d = new Date((segundos || 0) * 1000), dos = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())} ${dos(d.getHours())}:${dos(d.getMinutes())}`;
+}
+function tablaTamano(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return n + " B";
+  const [valor, unidad] = n < 1024 * 1024 ? [n / 1024, "KB"] : [n / (1024 * 1024), "MB"];
+  return valor.toLocaleString(window.I18N ? I18N.lang : "es", { maximumFractionDigits: 1 }) + " " + unidad;
+}
+
 // opts: { id, columnas: [{clave, titulo, orden?, filtro?, clase?}], filas: [objeto], celda?(fila, clave) }
 //   id       nombra la preferencia guardada (filas por página).
 //   titulo   clave de i18n del encabezado.
@@ -230,6 +242,12 @@ function montarTabla(contenedor, opts) {
 
   tablasVivas.set(contenedor, pintar);
   pintar();
+}
+
+// Una sola, cuando cambiaron sus filas: el filtro, el orden y la página quedan como estaban.
+function repintarTabla(contenedor) {
+  const pintar = tablasVivas.get(contenedor);
+  if (pintar) pintar();
 }
 
 // Al cambiar de idioma: se vuelven a pintar las que siguen en la página.

@@ -17,6 +17,7 @@ let GALLERY_DL = false; // ¿hay gallery-dl + rol con permiso? → botón "Desca
 let IG_DATA = false;    // ¿hay instaloader + IG_SESSIONID + dios? → datos de Instagram
 let COMMENTS_DL = false; // ¿rol con permiso? → comentarios (Reddit/YouTube/X/TikTok)
 let HISTORIAL = false;   // ¿tiene historial? (lo tiene quien es dueño de lo que scrapea)
+let LOTES = 0;           // cuántas direcciones admite un lote para este rol (0 = no tiene lotes)
 
 /* ---------- tema (íconos SVG, claro por defecto · ecosistema) ---------- */
 const themeBtn = document.getElementById("themeBtn");
@@ -126,6 +127,7 @@ function reapplyI18n() {
   pintarCabecera();      // migas, título de la vista y texto del botón
   pintarMenu();
   if (window.histTraducir) window.histTraducir();   // los textos de sus filas, antes de repintarlas
+  if (window.loteTraducir) window.loteTraducir();
   repintarTablas();
   pintarAvanzadas();     // el aviso de cuántas opciones avanzadas hay cargadas
   if (typeof currentSobre !== "undefined" && currentSobre) { try { render(currentSobre); } catch (e) {} }

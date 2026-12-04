@@ -2,22 +2,23 @@
 
 // Cada vista: su grupo del menú, la clave de sus textos (`nav.v.<clave>`, `vista.<clave>.sub`)
 // y, si no es para todos, quién la ve: `solo` un rol, o `puede(sesion)`.
-// `form: true` = es una cara del formulario de scraping (las cuatro comparten una sección).
+// `form: true` = es una cara del formulario de scraping (las cinco comparten una sección).
 const VISTA_INICIAL = "una-pagina";
 const VISTAS = {
   "una-pagina": { grupo: "scrapear", clave: "unaPagina", form: true },
   "rastrear": { grupo: "scrapear", clave: "rastrear", form: true, puede: (s) => !!(s.caps.crawl || s.caps.paginate || s.caps.tarantula) },
   "redes": { grupo: "scrapear", clave: "redes", form: true },
   "video-y-audio": { grupo: "scrapear", clave: "video", form: true, puede: (s) => !!s.media },
+  "lote": { grupo: "scrapear", clave: "lote", form: true, puede: (s) => s.lotes > 0 },
   "historial": { grupo: "scrapear", clave: "historial", puede: (s) => !!s.historial },
   "modelo-de-ia": { grupo: "sistema", clave: "ia", solo: "dios" },
   "navegador-en-la-nube": { grupo: "sistema", clave: "nube", solo: "dios" },
   "novedades": { grupo: "sistema", clave: "novedades" },
 };
-// El texto del botón de enviar, según la vista del formulario.
+// El texto del botón de enviar, según la vista del formulario («Lote» tiene su propio botón).
 const ENVIAR = { "una-pagina": "form.submit", "rastrear": "enviar.rastrear", "redes": "enviar.redes", "video-y-audio": "enviar.video" };
 
-let SESION = null;        // { rol, caps, media, historial } — lo que dijo /api/me. null = todavía no se sabe.
+let SESION = null;        // { rol, caps, media, historial, lotes } — lo que dijo /api/me. null = todavía no se sabe.
 let vistaVisible = null;
 const ganchos = { entrar: {}, salir: {} };
 
