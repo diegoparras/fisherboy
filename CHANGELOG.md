@@ -5,6 +5,13 @@ Versionado semántico. Cada versión publicada tiene su sección: sin ella, el C
 
 ## [1.17.1] - 2026-12-04
 
+### Seguridad
+- **El proxy de un pedido se revisa en todas las rutas.** La descarga de video, los
+  comentarios y el login por VNC aceptaban un proxy sin pasarlo por el control que ya tienen
+  los trabajos: un rol con permiso para usarlas (ángel o dios) podía apuntarlo a la red
+  interna del servidor. Ahora las cuatro rutas que reciben un proxy lo rechazan con un 400
+  si resuelve a una dirección interna.
+
 ### Interno
 - **Las rutas de la API, repartidas por tema.** `app/main.py` tenía todas las rutas en un solo
   archivo de 1700 líneas; ahora arma la app y las rutas viven en `app/api/`, un módulo por

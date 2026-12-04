@@ -360,10 +360,10 @@ def test_video_endpoint_passes_ui_cookies_and_proxy(client_factory, monkeypatch)
     c = client_factory(FILE_DOWNLOAD_MODE="both")
     r = c.post("/api/download/video", json={
         "url": "https://www.youtube.com/watch?v=x",
-        "cookies": "SID=abc; HSID=def", "proxy": "http://u:p@host:8080"})
+        "cookies": "SID=abc; HSID=def", "proxy": "http://u:p@1.1.1.1:8080"})
     assert r.status_code == 200
     _poll_dl(c, r.json()["token"])
-    assert seen["proxy"] == "http://u:p@host:8080"
+    assert seen["proxy"] == "http://u:p@1.1.1.1:8080"
     assert "SID" in seen["cookie_text"] and "abc" in seen["cookie_text"]
 
 

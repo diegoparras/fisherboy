@@ -272,7 +272,7 @@ def registrar_medios(app: FastAPI, ctx: Contexto) -> None:
         quality = body.get("quality") or "best"
         audio = bool(body.get("audio"))
         raw_cookies = body.get("cookies") or ""
-        req_proxy = (body.get("proxy") or "").strip()
+        req_proxy = ctx.proxy_valido(body.get("proxy"))
         from ..net import media
         if not url:
             raise HTTPException(status_code=400, detail="Falta la URL.")

@@ -24,7 +24,6 @@ from fastapi import FastAPI, HTTPException, Request, Response, WebSocket
 
 from ..logging import get_logger
 from ..security import auth
-from ..security.ssrf import SSRFError, validate_proxy_url
 from .contexto import Contexto
 
 # El mismo nombre de siempre: todo lo que registra la API sale como `fisherboy.api`.
@@ -53,14 +52,11 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
         nombre = (body.get("session") or "").strip()[:64]
         if not url or not nombre:
             raise HTTPException(status_code=400, detail="Faltan `url` y `session` (el nombre).")
-        try:
-            validate_proxy_url(body.get("proxy") or "") if body.get("proxy") else None
-        except SSRFError as e:
-            raise HTTPException(status_code=400, detail=str(e)) from e
+        proxy = ctx.proxy_valido(body.get("proxy"))
         try:
             token, ses = browser_login.abrir(
                 url, nombre=nombre, dueno=dueno, store=_login_store(),
-                proxy=(body.get("proxy") or "").strip() or settings.yt_proxy,
+                proxy=proxy or settings.yt_proxy,
                 allow_private=settings.allow_private_targets,
                 locale=settings.browser_locale, user_agent=settings.browser_user_agent,
             )
@@ -171,10 +167,11 @@ def registrar_vnc(app: FastAPI, ctx: Contexto) -> None:
         nombre = (body.get("session") or "").strip()[:64]
         if not url or not nombre:
             raise HTTPException(status_code=400, detail="Faltan `url` y `session` (el nombre).")
+        proxy = ctx.proxy_valido(body.get("proxy"))
         try:
             token, ses = browser_vnc.abrir(
                 url, nombre=nombre, dueno=dueno, store=_login_store(),
-                proxy=(body.get("proxy") or "").strip() or settings.yt_proxy,
+                proxy=proxy or settings.yt_proxy,
                 allow_private=settings.allow_private_targets, locale=settings.browser_locale,
             )
         except browser_vnc.VncError as e:

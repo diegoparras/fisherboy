@@ -81,7 +81,7 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
             body = {}
         url = (body.get("url") or "").strip()
         raw_cookies = body.get("cookies") or ""
-        req_proxy = (body.get("proxy") or "").strip()   # proxy de la UI (este job) > YT_PROXY del server
+        req_proxy = ctx.proxy_valido(body.get("proxy"))   # proxy de la UI (este job) > YT_PROXY del server
         if not url:
             raise HTTPException(status_code=400, detail="Falta la URL.")
         from ..net import comments as cmod

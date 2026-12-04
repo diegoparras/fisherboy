@@ -14,6 +14,7 @@ from ..ajustes_ia import AjustesIA
 from ..config import Settings
 from ..queue import JobQueue
 from ..security import auth
+from ..security.ssrf import SSRFError, validate_proxy_url
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,21 @@ class Contexto:
         if self.settings.file_download_mode in ("off", "direct"):
             raise HTTPException(status_code=403,
                                 detail="La descarga vía Fisherboy está deshabilitada (FILE_DOWNLOAD_MODE).")
+
+    def proxy_valido(self, proxy) -> str:
+        """El proxy que vino en el pedido, ya revisado; "" si no vino ninguno.
+
+        El tráfico sale POR el proxy, así que uno que apunte a la red interna serviría para
+        alcanzarla esquivando la denylist del destino. Toda ruta que acepte un proxy del
+        pedido lo pasa por acá (los trabajos encolados hacen lo mismo al admitirse)."""
+        proxy = str(proxy or "").strip()
+        if not proxy:
+            return ""
+        try:
+            validate_proxy_url(proxy, allow_private=self.settings.allow_private_targets)
+        except SSRFError as e:
+            raise HTTPException(status_code=400, detail=f"proxy inválido: {e}") from e
+        return proxy
 
     def login_store(self):
         """El mismo store de sesiones que usan los jobs, para que lo guardado sirva allá."""
