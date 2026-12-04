@@ -53,6 +53,9 @@ Versionado semántico. Cada versión publicada tiene su sección: sin ella, el C
 ### Corregido
 - **El alcance del recorrido no se enviaba.** Elegir «sólo esta sección» no hacía nada: la
   pantalla mostraba la opción pero no la mandaba, y la araña recorría todo el dominio.
+- **Una imagen construida con las bibliotecas de hoy respondía error a todo.** La telemetría
+  interna de FastAPI se activaba sola con `opentelemetry-api` 1.46.0 y fallaba en cada
+  pedido. Fisherboy no la usa: queda apagada, y lo que cambie esa biblioteca ya no lo afecta.
 
 ### Interno
 - La página se partió en un armazón, una hoja de estilos y scripts servidos bajo `/ui/`, sin
