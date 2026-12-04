@@ -137,5 +137,5 @@ class Sobre(BaseModel):
 # `actions_log`, que el motor genera ya redactado (ver fetchers/actions.py::redact).
 _SENSITIVE_META = frozenset({
     "proxy", "captcha_api_url", "captcha_api_key", "cookies", "cookies_browser",
-    "callback_url", "owner_jti", "actions", "login", "artifacts",
+    "callback_url", "owner_jti", "dueno", "actions", "login", "artifacts",
 })
