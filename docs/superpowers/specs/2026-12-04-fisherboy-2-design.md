@@ -1,6 +1,6 @@
 # Fisherboy 2.0 — diseño
 
-Fecha: 2026-12-04 · Estado: propuesto, a aprobar
+Fecha: 2026-12-04 · Estado: aprobado
 
 ## Para qué
 
@@ -104,9 +104,8 @@ nada se guarda. Con `FISHERBOY_OPEN_GOD` (sólo desarrollo) el dueño es `dios`.
 
 En modo local eso significa que quienes comparten la contraseña de un rol comparten el
 historial, los programados, las recetas **y las sesiones guardadas** de ese rol. Se dice en
-la documentación de despliegue: quien quiera separar personas usa Lockatus. *(Decisión 1, a
-confirmar: cambia lo aprobado en el diseño anterior, donde las sesiones guardadas en modo
-local seguían siendo del login.)*
+la documentación de despliegue: quien quiera separar personas usa Lockatus. *(Decisión 1: reemplaza lo
+del diseño anterior, donde las sesiones guardadas en modo local seguían siendo del login.)*
 
 Para que valga lo mismo en todos lados, el trabajo en vuelo también pasa a ser del dueño
 estable: el sobre lleva `dueno` además de `owner_jti`, y `GET /api/jobs/{id}` compara por
@@ -124,7 +123,7 @@ modelo de IA), con vencimiento (`BROWSER_SESSION_TTL_S`, que pasa de 7 a 30 día
 cada vez que la sesión se usa bien). El almacén es el original; Redis lleva la copia que usa
 el worker: la API la repone al encolar y recoge la actualizada al terminar. Sin `SECRET_KEY`
 o sin volumen, las sesiones siguen como hoy, sólo en Redis, y la pantalla lo avisa.
-*(Decisión 2, a confirmar: es dejar cookies de cuentas en el disco, cifradas.)*
+*(Decisión 2.)*
 
 Las sesiones que ya existen (del login) no se migran: vencen solas en 7 días.
 
@@ -383,16 +382,14 @@ SCRAPEAR                 AGENTE              SISTEMA
 - Pantallas: cada tabla con filtro, orden y paginación; cada vista por su ruta y por rol,
   como las de la 1.17.
 
-## Decisiones a confirmar
+## Decisiones tomadas
 
 1. **En modo local, el dueño es el rol.** Quienes comparten la contraseña de un rol comparten
-   historial, programados, recetas y sesiones guardadas. Sin esto, en modo local todo se
-   perdería de vista al volver a entrar (la sesión dura 12 horas) y un programado no podría
-   usar una sesión guardada. La otra opción es dejar las sesiones atadas al login, y que
-   programados y extensión con sesión funcionen sólo con Lockatus.
-2. **Las sesiones guardadas van al disco, cifradas.** Hoy nunca tocan el disco. La otra
-   opción es dejarlas en Redis y aceptar que un reinicio las borra (y rompe los programados
-   que las usan hasta volver a iniciar sesión).
+   historial, programados, recetas y sesiones guardadas. Se descartó dejar las sesiones atadas
+   al login: todo se perdería de vista al volver a entrar, y programados y extensión con
+   sesión sólo funcionarían con Lockatus.
+2. **Las sesiones guardadas van al disco, cifradas.** Se descartó dejarlas sólo en Redis: un
+   reinicio las borraría y rompería los programados que las usan.
 
 ## Orden de entrega
 
