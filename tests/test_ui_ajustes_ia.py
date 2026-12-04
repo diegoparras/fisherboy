@@ -14,7 +14,9 @@ IDIOMAS = ["es", "en", "fr", "pt", "it", "zh", "ja"]
 
 @pytest.fixture(scope="module")
 def html():
-    return (UI / "index.html").read_text(encoding="utf-8")
+    """La página y sus scripts, tal como están en disco."""
+    partes = [UI / "index.html", *sorted((UI / "static" / "js").glob("*.js"))]
+    return "\n".join(p.read_text(encoding="utf-8") for p in partes)
 
 
 @pytest.fixture(scope="module")
@@ -31,16 +33,17 @@ def textos():
     return out
 
 
-def _bloque_js(html):
-    """El script de la pantalla, de su comentario de cabecera al siguiente."""
-    m = re.search(r"/\* -{5,} Modelo de IA.*?\*/(.*?)\n/\* -{5,} ", html, re.S)
+def _bloque_js(_html=None):
+    """El script de la pantalla: en `ajustes.js`, de su comentario de cabecera al final."""
+    fuente = (UI / "static" / "js" / "ajustes.js").read_text(encoding="utf-8")
+    m = re.search(r"/\* -{5,} Modelo de IA.*?\*/(.*)\Z", fuente, re.S)
     assert m, "falta el bloque de script «Modelo de IA»"
     return m.group(1)
 
 
 # --- el HTML ------------------------------------------------------------------------------
-def test_la_pagina_servida_trae_la_entrada_del_menu_y_el_modal(client_factory):
-    servido = client_factory(APP_MODE="standalone").get("/").text
+def test_la_pagina_servida_trae_la_entrada_del_menu_y_el_modal(client_factory, interfaz_servida):
+    servido = interfaz_servida(client_factory(APP_MODE="standalone"))
     for trozo in ('id="iaBtn"', 'id="iaModal"', 'id="ia-proveedor"', 'id="ia-url"', 'id="ia-modelo"',
                   'id="ia-clave"', 'id="ia-probar"', 'id="ia-guardar"', 'id="ia-volver"',
                   "/api/ajustes/ia"):

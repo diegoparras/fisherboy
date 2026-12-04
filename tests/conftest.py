@@ -62,3 +62,17 @@ def client_factory(fake_queue):
         return TestClient(app)
 
     return _factory
+
+
+@pytest.fixture
+def interfaz_servida():
+    """La página y todo lo que enlaza bajo `/ui/` (más el CSS de la suite y los textos), en un
+    solo texto: lo que el navegador termina cargando."""
+    import re
+
+    def _junta(client) -> str:
+        pagina = client.get("/").text
+        rutas = re.findall(r'(?:src|href)="(/ui/[^"]+|/i18n\.js|/escriba-ui\.css)"', pagina)
+        return pagina + "".join("\n" + client.get(r).text for r in rutas)
+
+    return _junta

@@ -1,0 +1,408 @@
+/* El resultado de un trabajo: resumen, registros, enlaces, archivos y descargas. */
+
+function render(sobre) {
+  currentSobre = sobre;
+  wrap.classList.remove("hidden");
+  pill.innerHTML = statusPill(sobre.status);
+  jobChip.textContent = sobre.job_id.slice(0, 12) + "…";
+  document.getElementById("dlcard").classList.toggle("hidden", sobre.status !== "ok");
+  const canSend = sobre.status === "ok" && !!(sobre.content_md && sobre.content_md.trim());
+  document.getElementById("send-escriba").classList.toggle("hidden", !canSend);
+
+  const m = sobre.meta || {};
+  const chips = [];
+  if (sobre.tier_usado != null) chips.push(`tier ${sobre.tier_usado}${m.tier_name ? " · " + m.tier_name : ""}`);
+  if (m.proxied) chips.push("vía proxy");
+  if (Array.isArray(m.escalation) && m.escalation.length) chips.push(`escaló ${m.escalation.length}×`);
+  if (sobre.anonimizado) chips.push("anonimizado");
+  if (m.entidades_anonimizadas != null) chips.push(`${m.entidades_anonimizadas} entidades`);
+  if (m.http_status) chips.push(`HTTP ${m.http_status}`);
+  if (m.paginas) chips.push(`${m.paginas} páginas`);
+  if (m.paginas_barridas) chips.push(`${m.paginas_barridas} págs barridas`);
+  if (m.api_endpoints != null) chips.push(`${m.api_endpoints} endpoints`);
+  if (m.records && m.records.length) chips.push(`${m.records.length} registros`);
+  if (m.nodos) chips.push(`${m.nodos} nodos`);
+  if (m.hyperlinks_total != null) chips.push(`${m.hyperlinks_total} links`);
+  if (m.bytes) chips.push(`${(m.bytes / 1024).toFixed(1)} KB`);
+  metaEl.innerHTML = chips.map(c => `<span class="chip">${c}</span>`).join("");
+
+  if (sobre.status === "error") {
+    bodyEl.innerHTML = `<div class="err-box">${escapeHtml(sobre.error || "Error desconocido")}</div>`;
+    return;
+  }
+  if (sobre.status !== "ok") {
+    bodyEl.innerHTML = renderProgress(m.progress);
+    return;
+  }
+
+  let html = "";
+
+  // Capturas que dejaron las acciones. Son bytes: no vienen en el sobre, se piden por su
+  // endpoint (con la cookie de sesión, por eso alcanza con un <img src>).
+  const shots = m.artifact_names || [];
+  if (shots.length) {
+    html += `<div class="flabel">${shots.length} captura${shots.length === 1 ? "" : "s"}</div><div class="shots">` +
+      shots.map(n => {
+        const u = `/api/jobs/${encodeURIComponent(sobre.job_id)}/artifacts/${encodeURIComponent(n)}`;
+        const prev = n.endsWith(".pdf") ? "" : `<img src="${u}" alt="${escapeHtml(n)}" loading="lazy">`;
+        return `<a class="shot" href="${u}" target="_blank" rel="noopener">${prev}<span class="shot-name">${escapeHtml(n)}</span></a>`;
+      }).join("") + `</div>`;
+  }
+
+  // Qué hizo cada acción. Sirve para depurar selectores; los secretos ya vienen redactados.
+  const alog = m.actions_log || [];
+  if (alog.length) {
+    html += `<details class="fcat"><summary>${CHAT_ICO}<b>Acciones ejecutadas</b><span class="fcount">${alog.length}</span></summary><div class="actlog">` +
+      alog.map(st => {
+        const extra = st.error ? " · " + escapeHtml(st.error)
+          : (st.rounds != null ? ` · ${st.rounds} vueltas` : (st.bytes != null ? ` · ${(st.bytes / 1024).toFixed(0)} KB` : ""));
+        return `<span class="st${st.ok ? "" : " bad"}">${st.ok ? "✓" : "✗"} <b>${escapeHtml(st.do || "")}</b>${st.sel ? " " + escapeHtml(st.sel) : ""}${extra}</span>`;
+      }).join("") + `</div></details>`;
+  }
+
+  // Registros aplanados (productos/resultados) — lo más útil
+  const recs = m.records || [];
+  if (recs.length) {
+    html += `<div class="flabel">${recs.length} registros extraídos</div><div class="recs">` +
+      recs.slice(0, 100).map(r => {
+        const t = escapeHtml(r.title || r.id || "—");
+        const p = r.price != null ? `<span class="rp">${escapeHtml(String(r.price))}</span>` : "";
+        const inner = `${t} ${p}`;
+        return r.url
+          ? `<a class="rec" href="${escapeHtml(/^https?:/.test(r.url) ? r.url : "https://" + r.url)}" target="_blank" rel="noopener">${inner}</a>`
+          : `<div class="rec">${inner}</div>`;
+      }).join("") + `</div>`;
+  }
+  // Endpoints capturados (capture_api)
+  if (Array.isArray(m.api_urls) && m.api_urls.length) {
+    html += `<div class="flabel">Endpoints JSON capturados</div><div class="eplist">` +
+      m.api_urls.map(u => `<div class="ep">${escapeHtml(u)}</div>`).join("") + `</div>`;
+  }
+  // Cuerpo: JSON capturado (pre) o markdown RENDERIZADO
+  if (sobre.content_json) {
+    html += `<div class="preview"><pre>${escapeHtml(JSON.stringify(sobre.content_json, null, 2).slice(0, 12000))}</pre></div>`;
+  } else if (sobre.output_format === "json") {
+    html += `<div class="preview"><pre>${highlightTokens(sobre.content_md || "(sin contenido)")}</pre></div>`;
+  } else {
+    html += `<div class="md">${renderMarkdown(sobre.content_md || "_(sin contenido)_")}</div>`;
+  }
+  // Árbol del spider (jerarquía padre→hijos)
+  if (m.tree) {
+    html += `<details class="links" open><summary>Mapa del sitio (árbol de la araña)</summary>` +
+      `<div class="tree">${renderTree(m.tree)}</div></details>`;
+  }
+  // Hipervínculos del barrido
+  const links = m.hyperlinks || [];
+  if (links.length) {
+    html += `<details class="links"><summary>${m.hyperlinks_total} hipervínculos recuperados</summary>` +
+      `<div class="eplist">` + links.slice(0, 200).map(u => `<a class="ep" href="${escapeHtml(u)}" target="_blank" rel="noopener">${escapeHtml(u)}</a>`).join("") + `</div></details>`;
+  }
+  // Archivos y media descargables
+  html += renderFiles(m.files);
+  bodyEl.innerHTML = html;
+}
+
+/* ---------- Archivos y media (manifiesto descargable) ---------- */
+const FILE_CATS = [
+  ["document", "files.cat.document", `<svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>`],
+  ["archive",  "files.cat.archive", `<svg class="ico" viewBox="0 0 24 24"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/></svg>`],
+  ["audio",    "files.cat.audio", `<svg class="ico" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`],
+  ["video",    "files.cat.video", `<svg class="ico" viewBox="0 0 24 24"><path d="m23 7-7 5 7 5zM1 5h15v14H1z"/></svg>`],
+  ["image",    "files.cat.image", `<svg class="ico" viewBox="0 0 24 24"><path d="M3 3h18v18H3z"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>`],
+  ["embed",    "files.cat.embed", `<svg class="ico" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>`],
+];
+const DL_ICO = `<svg class="ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>`;
+const EXT_ICO = `<svg class="ico" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14 21 3"/></svg>`;
+const MUSIC_ICO = `<svg class="ico" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`;
+const GAL_ICO = `<svg class="ico" viewBox="0 0 24 24"><path d="M3 3h18v18H3z"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>`;
+const CHAT_ICO = `<svg class="ico" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
+const USERS_ICO = `<svg class="ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>`;
+
+function renderFiles(files) {
+  if (!files || DLMODE === "off") return "";
+  const total = files.total || 0;
+  if (!total) return "";
+  const masked = !!files.masked;
+  const direct = (DLMODE === "both" || DLMODE === "direct") && !masked;
+  const viaFb = (DLMODE === "both" || DLMODE === "proxy") && !masked;
+
+  let body = "";
+  const zipUrls = [];
+  for (const [key, label, ico] of FILE_CATS) {
+    const items = files[key] || [];
+    if (!items.length) continue;
+    const isEmbed = key === "embed";
+    const collapsed = key === "image" || items.length > 12;   // imágenes y listas largas: plegadas
+    const rows = items.map(it => {
+      const nm = escapeHtml(it.name || it.url);
+      const ext = it.ext ? `<span class="fx">${escapeHtml(it.ext)}</span>` : "";
+      const via = it.via ? `<span class="fvia" title="origen">${escapeHtml(it.via)}</span>` : "";
+      if (masked) return `<div class="frow"><span class="fname">${nm}</span>${ext}${via}<span class="fmask">${T("files.masked.tag")}</span></div>`;
+      const safeUrl = escapeHtml(it.url);
+      let actions = `<a class="fbtn ghost" href="${safeUrl}" target="_blank" rel="noopener" title="Abrir en pestaña">${EXT_ICO}</a>`;
+      if (isEmbed && VIDEO_DL && it.dl_video) {
+        const u = encodeURIComponent(it.url);
+        const hd = FFMPEG_OK ? "" : " title=\"Sin ffmpeg en el server: el video baja en ~360p\"";
+        actions += `<select class="qsel"${hd}><option value="best">Mejor</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option></select>`;
+        actions += `<button class="fbtn alt" onclick="dlMedia('${u}', this, false)" title="Descargar el video (mp4)">${DL_ICO}<span>Video</span></button>`;
+        const mp3t = FFMPEG_OK ? "Bajar solo el audio (mp3)" : "Sin ffmpeg: baja el audio en formato nativo (m4a)";
+        actions += `<button class="fbtn" onclick="dlMedia('${u}', this, true)" title="${mp3t}">${MUSIC_ICO}<span>MP3</span></button>`;
+      }
+      if (isEmbed && GALLERY_DL && it.dl_gallery)
+        actions += `<button class="fbtn alt" onclick="dlGallery('${encodeURIComponent(it.url)}', this)" title="Descargar las imágenes (ZIP)">${GAL_ICO}<span>Descargar galería</span></button>`;
+      if (!isEmbed && direct) actions += `<a class="fbtn" href="${safeUrl}" download="${escapeHtml(it.name || '')}" title="Descarga directa">${DL_ICO}<span>${T("files.btn.direct")}</span></a>`;
+      if (!isEmbed && viaFb) {
+        actions += `<button class="fbtn alt" onclick="dlVia('${encodeURIComponent(it.url)}')" title="Bajar a través de Fisherboy">${DL_ICO}<span>${T("files.btn.fisherboy")}</span></button>`;
+        zipUrls.push(it.url);
+      }
+      return `<div class="frow"><span class="fname">${nm}</span>${ext}${via}<span class="facts">${actions}</span></div>`;
+    }).join("");
+    body += `<details class="fcat"${collapsed ? "" : " open"}><summary>${ico}<b>${T(label)}</b><span class="fcount">${items.length}</span></summary><div class="flist">${rows}</div></details>`;
+  }
+
+  let head = `<div class="flabel">${T("files.label")}${masked ? ' · <span class="fmask">' + T("files.masked") + '</span>' : ""}</div>`;
+  let zipBtn = "";
+  if (viaFb && zipUrls.length > 1) {
+    window.__zipUrls = zipUrls;
+    zipBtn = `<button class="fbtn alt zipall" onclick="dlZipAll()">${DL_ICO}<span>${T("msg.zipAll",{n:zipUrls.length})}</span></button>`;
+  }
+  return `<div class="files-panel">${head}${zipBtn}${body}</div>`;
+}
+
+function dlVia(encodedUrl) {
+  const a = document.createElement("a");
+  a.href = "/api/download?url=" + encodedUrl;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+/* Modal de error reutilizable (reemplaza alert para los errores del server). */
+const SAD_SVG = `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="24" r="20"/><path d="M16 32 Q24 25 32 32"/><line x1="16.5" y1="20" x2="20.5" y2="20"/><line x1="27.5" y1="20" x2="31.5" y2="20"/></svg>`;
+function showError(msg, title) {
+  let m = document.getElementById("err-modal");
+  if (!m) {
+    m = document.createElement("div");
+    m.id = "err-modal"; m.className = "err-back hidden";
+    m.innerHTML = `<div class="err-card" role="alertdialog" aria-modal="true">
+      <div class="err-face">${SAD_SVG}</div>
+      <h3 class="err-title" id="err-title"></h3>
+      <p class="err-msg" id="err-msg"></p>
+      <button type="button" class="btn-pill err-ok" id="err-ok">Aceptar</button></div>`;
+    document.body.appendChild(m);
+    const close = () => m.classList.add("hidden");
+    m.querySelector("#err-ok").addEventListener("click", close);
+    m.addEventListener("click", (e) => { if (e.target === m) close(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !m.classList.contains("hidden")) close(); });
+  }
+  m.querySelector("#err-title").textContent = title || "Tu servidor muestra este error:";
+  m.querySelector("#err-msg").textContent = msg || "";
+  m.classList.remove("hidden");
+  m.querySelector("#err-ok").focus();
+}
+
+function sesionActual() {
+  const el = document.getElementById("session");
+  return el ? (el.value || "").trim() : "";
+}
+
+async function dlMedia(encodedUrl, btn, audio) {
+  const prev = btn ? btn.innerHTML : "";
+  const ico = audio ? MUSIC_ICO : DL_ICO;
+  const setBtn = (txt) => { if (btn) btn.innerHTML = `${ico}<span>${txt}</span>`; };
+  // Barra de progreso inyectada debajo del botón (en el modal y en los resultados inline).
+  const ensureBar = () => {
+    if (!btn || !btn.parentElement) return null;
+    let b = btn.parentElement.querySelector(".dlprog");
+    if (!b) { b = document.createElement("div"); b.className = "dlprog"; b.innerHTML = "<i></i>"; btn.parentElement.appendChild(b); }
+    return b;
+  };
+  const setBar = (pct) => { const b = ensureBar(); if (b) b.firstChild.style.width = (pct || 0) + "%"; };
+  const killBar = () => { if (btn && btn.parentElement) { const b = btn.parentElement.querySelector(".dlprog"); if (b) b.remove(); } };
+  if (btn) btn.disabled = true;
+  setBtn(audio ? T("msg.dlAudio") : T("msg.dlVideo"));
+  try {
+    let q = "best";
+    const sel = btn && btn.parentElement && btn.parentElement.querySelector(".qsel");
+    if (sel) q = sel.value || "best";
+    // Cookies y proxy del panel Avanzado (este job) — el server los prioriza sobre su env.
+    const cookies = ((document.getElementById("cookies") || {}).value || "").trim();
+    let proxy = ""; try { proxy = proxyCanonical() || ""; } catch (e) {}
+    const r = await fetch("/api/download/video", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      // `session`: si te logueaste con el navegador en pantalla, esas cookies sirven tambien
+      // para bajar video. Las pegadas a mano ganan; la sesion es el fallback comodo.
+      body: JSON.stringify({ url: decodeURIComponent(encodedUrl), quality: q, audio: !!audio,
+                             cookies, proxy, session: sesionActual() }),
+    });
+    if (!r.ok) { let d = {}; try { d = await r.json(); } catch (e) {} throw new Error(d.detail || "no se pudo bajar"); }
+    const { token } = await r.json();
+    // Seguir el avance hasta done/error. El server baja a disco; al terminar, descarga nativa.
+    for (;;) {
+      await new Promise((res) => setTimeout(res, 500));
+      let p;
+      try { p = await (await fetch(`/api/download/video/progress/${token}`)).json(); }
+      catch (e) { continue; }
+      if (p.status === "downloading") { setBtn(`${p.percent || 0}%`); setBar(p.percent); }
+      else if (p.status === "procesando") { setBtn("procesando…"); setBar(99); }
+      else if (p.status === "error") {
+        if (p.needs_cookies) { showError(p.had_cookies ? T("err.cookiesStale") : T("err.cookiesNeeded"), "Cookies de YouTube"); return; }
+        throw new Error(p.error || "no se pudo bajar");
+      } else if (p.status === "done") {
+        setBtn("100%"); setBar(100);
+        const a = document.createElement("a");           // descarga nativa (lleva la cookie de sesión)
+        a.href = `/api/download/video/file/${token}`;
+        document.body.appendChild(a); a.click(); a.remove();
+        return;
+      }
+    }
+  } catch (e) {
+    showError(e.message);
+  } finally {
+    killBar();
+    if (btn) { btn.disabled = false; btn.innerHTML = prev; }
+  }
+}
+
+function _toCsv(items) {
+  if (!items.length) return "";
+  const cols = Object.keys(items[0]);
+  const esc = v => { const s = String(v == null ? "" : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  return cols.join(",") + "\n" + items.map(r => cols.map(c => esc(r[c])).join(",")).join("\n");
+}
+function _downloadBlob(content, type, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([content], { type })); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+async function dlInstagram(encodedUrl, btn, kind) {
+  const prev = btn ? btn.innerHTML : "";
+  const ico = kind === "comments" ? CHAT_ICO : USERS_ICO;
+  if (btn) { btn.disabled = true; btn.innerHTML = `${ico}<span>Trayendo…</span>`; }
+  try {
+    const ep = kind === "comments" ? "/api/instagram/comments?url=" + encodedUrl
+      : "/api/instagram/follows?which=" + kind + "&url=" + encodedUrl;
+    const r = await fetch(ep);
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || "no se pudo traer");
+    const items = d.items || [];
+    if (!items.length) { alert(T("msg.noData")); return; }
+    const base = "instagram-" + kind + "-" + items.length;
+    _downloadBlob(_toCsv(items), "text/csv", base + ".csv");
+    _downloadBlob(JSON.stringify(items, null, 2), "application/json", base + ".json");
+  } catch (e) {
+    alert(T("err.instagram") + e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = prev; }
+  }
+}
+
+// Modal de aviso genérico (confirmar antes de algo frágil/riesgoso).
+const warnModalEl = document.getElementById("warnmodal");
+let _warnOk = null;
+function warnModal(title, body, onOk) {
+  document.getElementById("warn-title").textContent = title;
+  document.getElementById("warn-body").textContent = body;
+  _warnOk = onOk; warnModalEl.classList.remove("hidden");
+}
+function closeWarn() { warnModalEl.classList.add("hidden"); _warnOk = null; }
+document.getElementById("warn-cancel").addEventListener("click", closeWarn);
+document.getElementById("warn-ok").addEventListener("click", () => { const f = _warnOk; closeWarn(); if (f) f(); });
+warnModalEl.addEventListener("click", (e) => { if (e.target === warnModalEl) closeWarn(); });
+window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !warnModalEl.classList.contains("hidden")) closeWarn(); });
+
+// Seguidores/seguidos de IG: confirma primero (riesgo de cuenta).
+function igFollows(u, btn, which) {
+  warnModal(T("warn.followTitle", { which: which === "followees" ? T("modal.followees") : T("modal.followers") }),
+    T("warn.followBody"), () => dlInstagram(u, btn, which));
+}
+
+// Comentarios: si la plataforma es experimental, avisa antes.
+function dlComments(u, btn, experimental) {
+  const run = () => _fetchComments(u, btn);
+  if (experimental) warnModal(T("warn.commentsTitle"), T("warn.commentsBody"), run);
+  else run();
+}
+async function _fetchComments(encodedUrl, btn) {
+  const prev = btn ? btn.innerHTML : "";
+  if (btn) { btn.disabled = true; btn.innerHTML = `${CHAT_ICO}<span>${T("msg.fetching")}</span>`; }
+  try {
+    const cookies = ((document.getElementById("cookies") || {}).value || "").trim();
+    let proxy = ""; try { proxy = proxyCanonical() || ""; } catch (e) {}
+    const r = await fetch("/api/comments", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: decodeURIComponent(encodedUrl), cookies, proxy }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 422 && d.needs_cookies) {
+      alert(d.had_cookies ? T("err.cookiesStale") : T("err.cookiesNeeded"));
+      return;
+    }
+    if (!r.ok) throw new Error(d.detail || "no se pudo traer");
+    const items = d.items || [];
+    if (!items.length) { alert(T("msg.noComments")); return; }
+    const base = "comentarios-" + (d.platform || "x") + "-" + items.length;
+    _downloadBlob(_toCsv(items), "text/csv", base + ".csv");
+    _downloadBlob(JSON.stringify(items, null, 2), "application/json", base + ".json");
+  } catch (e) { alert(T("err.comments") + e.message); }
+  finally { if (btn) { btn.disabled = false; btn.innerHTML = prev; } }
+}
+
+async function dlGallery(encodedUrl, btn) {
+  const prev = btn ? btn.innerHTML : "";
+  if (btn) { btn.disabled = true; btn.innerHTML = `${GAL_ICO}<span>${T("msg.dlGallery")}</span>`; }
+  try {
+    const r = await fetch("/api/download/gallery?url=" + encodedUrl);
+    if (!r.ok) { let d = {}; try { d = await r.json(); } catch (e) {} throw new Error(d.detail || "no se pudo bajar"); }
+    const blob = await r.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "fisherboy-galeria.zip";
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  } catch (e) {
+    alert(T("err.gallery") + e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = prev; }
+  }
+}
+
+async function dlZipAll() {
+  const urls = window.__zipUrls || [];
+  if (!urls.length) return;
+  const btn = document.querySelector(".zipall");
+  const prev = btn ? btn.innerHTML : "";
+  if (btn) { btn.disabled = true; btn.innerHTML = `${DL_ICO}<span>${T("msg.zipping")}</span>`; }
+  try {
+    const r = await fetch("/api/download/zip", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ urls }),
+    });
+    if (!r.ok) { let d = {}; try { d = await r.json(); } catch (e) {} throw new Error(d.detail || "no se pudo armar el ZIP"); }
+    const blob = await r.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "fisherboy-archivos.zip";
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  } catch (e) {
+    alert(T("err.zip") + e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = prev; }
+  }
+}
+
+async function poll(jobId) {
+  try {
+    const r = await fetch(`/api/jobs/${jobId}`);
+    if (!r.ok) throw new Error("no se pudo consultar el job");
+    const sobre = await r.json();
+    render(sobre);
+    if (sobre.status === "ok" || sobre.status === "error") {
+      clearInterval(polling); polling = null;
+      btn.disabled = false; document.getElementById("btn-label").textContent = T("form.submit");
+    }
+  } catch (e) {
+    clearInterval(polling); polling = null;
+    btn.disabled = false; document.getElementById("btn-label").textContent = T("form.submit");
+    wrap.classList.remove("hidden");
+    bodyEl.innerHTML = `<div class="err-box">${escapeHtml(e.message)}</div>`;
+  }
+}
