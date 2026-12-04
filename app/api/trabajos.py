@@ -10,10 +10,10 @@ Orden de validación en POST /api/jobs (no negociable, ADR-004):
   2. rol × modo (privacy_policy; 403 si el rol no habilita el modo)
   3. callback_url contra bloques SSRF (400 si apunta a destino prohibido)
   4. recién entonces se encola
+Los pasos 2 a 4 viven en `admision.armar_sobre`, que también usa cada dirección de un lote.
 """
 from __future__ import annotations
 
-import uuid
 from collections.abc import Callable
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -21,9 +21,8 @@ from fastapi.responses import JSONResponse
 
 from ..logging import get_logger
 from ..models import JobRequest, JobStatus, RevertRequest, Rol, Sobre
-from ..privacy_policy import PolicyDenied
 from ..security import auth, ratelimit
-from ..security.ssrf import SSRFError, validate_callback_url, validate_proxy_url
+from .admision import Rechazo, armar_sobre
 from .contexto import Contexto
 
 # El mismo nombre de siempre: todo lo que registra la API sale como `fisherboy.api`.
@@ -79,110 +78,15 @@ def registrar(app: FastAPI, ctx: Contexto, reversible: Callable[[], object]) -> 
         client_ip = request.client.host if request.client else "?"
         if not ratelimit.allow(_queue()._r, f"jobs:{client_ip}", limit=settings.max_jobs_per_min):
             raise HTTPException(status_code=429, detail="Demasiados jobs; probá en un minuto.")
-        rol_enum = Rol(role)
-        caps = auth.caps_for(role)
-
-        # 2. rol × modo de privacidad (matriz)
+        # 2 a 4. la puerta de admisión (la misma que usa cada dirección de un lote)
         try:
-            mode = app.state.policy.resolve_mode(rol_enum, req.privacy_mode)
-        except PolicyDenied as e:
-            raise HTTPException(status_code=403, detail=str(e))
-
-        # 2b. gating de capacidades (mismo helper que el MCP; incluye veto por sidekick)
-        try:
-            auth.enforce_job_caps(role, req, is_sidekick=settings.is_sidekick)
-        except auth.CapDenied as e:
-            raise HTTPException(status_code=403, detail=str(e))
-
-        # 3. callback_url + proxy contra bloques SSRF
-        if req.callback_url is not None:
-            try:
-                validate_callback_url(
-                    str(req.callback_url),
-                    allowlist=settings.callback_allowlist,
-                    allow_private=settings.allow_private_targets,
-                )
-            except SSRFError as e:
-                raise HTTPException(status_code=400, detail=f"callback_url inválido: {e}")
-        if req.proxy:
-            try:
-                validate_proxy_url(req.proxy, allow_private=settings.allow_private_targets)
-            except SSRFError as e:
-                raise HTTPException(status_code=400, detail=f"proxy inválido: {e}")
-
-        # 4. encolar
-        job_id = uuid.uuid4().hex
-        sobre = Sobre(
-            job_id=job_id,
-            source_url=req.url,
-            privacy_mode=mode,
-            rol=rol_enum,
-            output_format=req.output_format,
-        )
-        sobre.meta["max_tier"] = caps["max_tier"]   # cap del escalado automático por rol
-        sobre.meta["origen"] = "api" if auth.entra_con_token(request) else "pantalla"
-        if dueno:
-            sobre.meta["dueno"] = dueno              # ownership en lectura (ver _es_suyo)
-        if owner_jti:
-            sobre.meta["owner_jti"] = owner_jti      # el login; lo que mira un worker anterior
-        if req.callback_url is not None:
-            sobre.meta["callback_url"] = str(req.callback_url)
-        if req.tier_hint is not None:
-            sobre.meta["tier_hint"] = int(req.tier_hint)
-        sobre.meta["crawl_depth"] = int(req.crawl_depth)
-        sobre.meta["max_pages"] = min(int(req.max_pages), settings.crawl_max_pages)  # tope duro
-        if req.paginate:
-            sobre.meta["paginate"] = True
-        if req.crawl_scope == "path":
-            sobre.meta["crawl_scope"] = "path"
-        if req.capture_api:
-            sobre.meta["capture_api"] = True
-        # Redes sociales (ADR-012). Se autodetecta por dominio: si pediste x.com/usuario con
-        # social=true no hace falta que digas cuál es. Necesita browser, así que el tier lo
-        # sube el propio branch al capturar.
-        if req.social:
-            from ..net.social import social_platform
-            sobre.meta["social"] = True
-            sobre.meta["max_posts"] = int(req.max_posts)
-            plat = social_platform(str(req.url))
-            if plat:
-                sobre.meta["social_platform"] = plat
-            if req.social_debug:
-                sobre.meta["social_debug"] = True
-        if req.tarantula:
-            sobre.meta["tarantula"] = True
-        if req.extract_schema is not None:
-            sobre.meta["extract_schema"] = req.extract_schema
-        if req.proxy:
-            sobre.meta["proxy"] = req.proxy
-        if req.captcha_api_url and req.captcha_api_key:
-            sobre.meta["captcha_api_url"] = req.captcha_api_url
-            sobre.meta["captcha_api_key"] = req.captcha_api_key
-        if req.cookies:
-            sobre.meta["cookies"] = req.cookies
-        if req.cookies_browser:
-            sobre.meta["cookies_browser"] = req.cookies_browser
-        # Acciones de browser (ADR-011). Se validan ACÁ, no en el worker: un selector mal
-        # escrito tiene que ser un 400 inmediato con el motivo, no un job que falla 30s después.
-        # `eval` (JS arbitrario) exige las dos llaves: la config del server y el rol dios.
-        if req.actions or req.login:
-            from ..fetchers.actions import from_login, validate
-            allow_eval = bool(settings.browser_allow_eval) and role == "dios"
-            try:
-                acts = validate(req.actions, allow_eval=allow_eval)
-                from_login(req.login)      # valida el azúcar; se expande en el worker
-            except ValueError as e:
-                raise HTTPException(status_code=400, detail=str(e)) from e
-            if acts:
-                sobre.meta["actions"] = acts
-            if req.login:
-                sobre.meta["login"] = req.login
-        if req.session:
-            if not dueno:      # visitante anónimo: sin dueño no hay «mis sesiones»
-                raise HTTPException(
-                    status_code=403,
-                    detail="Para usar una sesión guardada necesitás iniciar sesión.")
-            sobre.meta["session"] = str(req.session)[:64]
+            sobre = armar_sobre(
+                settings, app.state.policy, req, role=role, dueno=dueno, owner_jti=owner_jti,
+                origen="api" if auth.entra_con_token(request) else "pantalla")
+        except Rechazo as e:
+            raise HTTPException(status_code=e.status, detail=e.detalle) from e
+        job_id, mode = sobre.job_id, sobre.privacy_mode
+        if sobre.meta.get("session"):
             # Si Redis la perdió (un reinicio), se repone desde el almacén; y si el worker la
             # renovó, eso pasa al almacén. El worker sólo mira Redis.
             ctx.login_store().conciliar(dueno, sobre.meta["session"])

@@ -134,6 +134,11 @@ class Settings:
         self.historial_dias = int(e.get("HISTORIAL_DIAS", "30"))
         self.historial_max = int(e.get("HISTORIAL_MAX", "2000"))
         self.historial_max_mb = float(e.get("HISTORIAL_MAX_MB", "20"))
+        # Lotes: cuántos trabajos de un mismo lote puede haber a la vez en la cola o
+        # corriendo (así no tapa a quien pide una sola página), y cuántos lotes por hora
+        # admite la API desde una misma dirección (0 = sin límite).
+        self.lote_tanda = max(1, int(e.get("LOTE_TANDA", "3")))
+        self.max_lotes_per_hour = int(e.get("MAX_LOTES_PER_HOUR", "20"))
         # La acción `eval` corre JS ARBITRARIO en la página. Apagada por defecto a propósito:
         # un script puede pedirle cosas a la red interna desde el browser del server (un SSRF
         # que esquiva el chequeo de la URL). Encenderla es una decisión consciente, y aun
