@@ -56,7 +56,9 @@ class BrowserSessionStore:
         except (ValueError, TypeError):
             return None
 
-    def save(self, owner: str, name: str, state: dict) -> bool:
+    def save(self, owner: str, name: str, state: dict, ttl_s: int | None = None) -> bool:
+        """`ttl_s`: cuánto dura esta copia, si no es el plazo de siempre (lo usa la API al
+        reponer una sesión desde el almacén, con el tiempo que le quedaba)."""
         if not (self._r and name and isinstance(state, dict)):
             return False
         try:
@@ -66,7 +68,7 @@ class BrowserSessionStore:
         if len(blob) > MAX_STATE_BYTES:
             return False
         try:
-            self._r.set(_key(owner, name), blob, ex=self._ttl)
+            self._r.set(_key(owner, name), blob, ex=max(1, int(ttl_s)) if ttl_s else self._ttl)
             return True
         except Exception:  # noqa: BLE001
             return False
