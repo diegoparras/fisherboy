@@ -127,7 +127,7 @@ class Settings:
         ]
         # Acciones de browser (ADR-011): operar la página antes de extraerla.
         # TTL de las sesiones guardadas (cookies+localStorage de un login, en Redis).
-        self.browser_session_ttl_s = int(e.get("BROWSER_SESSION_TTL_S", str(7 * 24 * 3600)))
+        self.browser_session_ttl_s = int(e.get("BROWSER_SESSION_TTL_S", str(30 * 24 * 3600)))
         # La acción `eval` corre JS ARBITRARIO en la página. Apagada por defecto a propósito:
         # un script puede pedirle cosas a la red interna desde el browser del server (un SSRF
         # que esquiva el chequeo de la URL). Encenderla es una decisión consciente, y aun

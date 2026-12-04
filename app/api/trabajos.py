@@ -182,6 +182,9 @@ def registrar(app: FastAPI, ctx: Contexto, reversible: Callable[[], object]) -> 
                     status_code=403,
                     detail="Para usar una sesión guardada necesitás iniciar sesión.")
             sobre.meta["session"] = str(req.session)[:64]
+            # Si Redis la perdió (un reinicio), se repone desde el almacén; y si el worker la
+            # renovó, eso pasa al almacén. El worker sólo mira Redis.
+            ctx.login_store().conciliar(dueno, sobre.meta["session"])
         # El worker tiene que ver lo mismo que la pantalla: si Redis se vació o quedó con
         # una copia vieja, acá se corrige antes de que el trabajo entre a la cola.
         _ajustes_ia().asegurar_copia()
@@ -201,6 +204,11 @@ def registrar(app: FastAPI, ctx: Contexto, reversible: Callable[[], object]) -> 
         # Ownership: si el job tiene dueño y no sos vos (ni dios), 404 (no filtra existencia).
         if not _es_suyo(sobre, request):
             raise HTTPException(status_code=404, detail="job no encontrado")
+        # El worker pudo dejar la sesión renovada en Redis: al ver el trabajo terminado se
+        # pasa al almacén (es de quien encoló el trabajo, lo mire quien lo mire).
+        if (sobre.status in (JobStatus.OK, JobStatus.ERROR) and sobre.meta.get("session")
+                and sobre.meta.get("dueno")):
+            ctx.login_store().conciliar(sobre.meta["dueno"], sobre.meta["session"])
         # Nunca devolver los secretos por-job (proxy/captcha/cookies). Ver public_dump.
         return JSONResponse(sobre.public_dump(mode="json"))
 

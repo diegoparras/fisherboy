@@ -46,6 +46,18 @@ def _dueno_h(owner: str) -> str:
     return hashlib.sha256((owner or "anon").encode("utf-8")).hexdigest()
 
 
+def hay_donde_guardar(almacen: Almacen | None, secreto: str) -> bool:
+    """¿Se puede dejar un original en el disco? Hace falta el almacén, una `SECRET_KEY` para
+    cifrar y la biblioteca de cifrado. No toca Redis."""
+    if almacen is None or not secreto:
+        return False
+    try:
+        import cryptography.fernet  # noqa: F401 — sin ella no se escribe a disco
+    except Exception:  # noqa: BLE001
+        return False
+    return almacen.disponible()
+
+
 class SesionesGuardadas:
     def __init__(self, redis_store: BrowserSessionStore, almacen: Almacen | None,
                  secreto: str, ttl_s: int) -> None:
@@ -88,13 +100,7 @@ class SesionesGuardadas:
     # --- el almacén ------------------------------------------------------------------
     def persistentes(self) -> bool:
         """¿Lo guardado sobrevive a un reinicio de Redis?"""
-        if self._almacen is None or not self._secreto:
-            return False
-        try:
-            self._f()
-        except Exception:  # noqa: BLE001 — sin la biblioteca de cifrado no se escribe a disco
-            return False
-        return self._almacen.disponible()
+        return hay_donde_guardar(self._almacen, self._secreto)
 
     def _fila(self, dueno: str, nombre: str):
         with self._almacen.conexion() as con:

@@ -5,12 +5,14 @@ globales de módulo: cada app tiene el suyo (los tests arman muchas apps distint
 """
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from fastapi import HTTPException, Request
 
 from ..ajustes_ia import AjustesIA
+from ..almacen import Almacen
 from ..config import Settings
 from ..queue import JobQueue
 from ..security import auth
@@ -23,6 +25,7 @@ class Contexto:
     # Perezosas las dos: la cola (y con ella Redis) se resuelve recién cuando una ruta la usa.
     queue: Callable[[], JobQueue]
     ajustes_ia: Callable[[], AjustesIA]
+    almacen: Almacen        # lo que sobrevive a un reinicio (opcional: ver app/almacen.py)
 
     def download_enabled(self) -> None:
         """Corta con 403 si la descarga vía Fisherboy está apagada. La usan descargas y redes."""
@@ -46,9 +49,21 @@ class Contexto:
         return proxy
 
     def login_store(self):
-        """El mismo store de sesiones que usan los jobs, para que lo guardado sirva allá."""
+        """Las sesiones guardadas: la copia de trabajo en Redis (la que ve el worker) y, si
+        hay dónde, el original cifrado en el almacén. Misma interfaz que el store de Redis."""
         from ..fetchers.session_store import BrowserSessionStore
-        return BrowserSessionStore(self.queue()._r, ttl_s=self.settings.browser_session_ttl_s)
+        from ..sesiones_guardadas import SesionesGuardadas
+        ttl = self.settings.browser_session_ttl_s
+        return SesionesGuardadas(BrowserSessionStore(self.queue()._r, ttl_s=ttl),
+                                 self.almacen, self.settings.secret_key, ttl)
+
+    def sesiones_persistentes(self) -> bool:
+        """¿Una sesión guardada sobrevive a un reinicio? Hace falta el almacén, una
+        `SECRET_KEY` para cifrar y que `DATA_DIR` sea un volumen de verdad: una carpeta de
+        adentro del contenedor se va con él. No toca Redis."""
+        from ..sesiones_guardadas import hay_donde_guardar
+        return (hay_donde_guardar(self.almacen, self.settings.secret_key)
+                and os.path.ismount(self.settings.data_dir))
 
     def login_ident(self, request: Request) -> str:
         """Dueño de una ventana de navegador (login en pantalla, VNC, agente) y de la sesión

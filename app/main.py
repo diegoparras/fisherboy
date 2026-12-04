@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
 from . import __version__, ajustes_api, ajustes_ia, novedades
+from .almacen import Almacen
 from .api import agente, cloudflare, descargas, login_pantalla, redes, sesion, sistema, trabajos
 from .api.contexto import Contexto
 from .config import Settings, get_settings
@@ -201,7 +202,9 @@ def create_app(
         except Exception:  # noqa: BLE001
             return None
 
-    ctx = Contexto(settings=settings, queue=_queue, ajustes_ia=_ajustes_ia)
+    ctx = Contexto(settings=settings, queue=_queue, ajustes_ia=_ajustes_ia,
+                   almacen=Almacen(settings.data_dir))
+    app.state.ctx = ctx
 
     # El orden de registro es el de siempre y no se toca: es el orden en que se prueban las rutas
     # (define cuál gana si dos coinciden) y el orden en que salen en /docs y en el OpenAPI. Por

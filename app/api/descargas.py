@@ -309,10 +309,8 @@ def registrar_medios(app: FastAPI, ctx: Contexto) -> None:
         if not netscape:
             _sess = (body.get("session") or "").strip()[:64]
             if _sess:
-                from ..fetchers.session_store import BrowserSessionStore
                 _dueno = auth.dueno_de(request)      # el mismo que la guardó en pantalla
-                _estado = BrowserSessionStore(
-                    _queue()._r, ttl_s=settings.browser_session_ttl_s).load(_dueno, _sess)                     if _dueno else None
+                _estado = ctx.login_store().load(_dueno, _sess) if _dueno else None
                 netscape = cookmod.storage_state_to_netscape(_estado)
         tmp_cookiefile = ""
         if netscape:
