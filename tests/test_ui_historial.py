@@ -336,6 +336,21 @@ def test_en_una_pantalla_angosta_la_pagina_no_se_desborda(abrir_ui):
 
 
 @pytest.mark.browser
+def test_en_una_pantalla_comun_las_acciones_entran_sin_correr_la_tabla(abrir_ui):
+    """Con direcciones largas el borrar quedaba fuera de la vista y el tipo se partía en renglones."""
+    larga = "https://ejemplo.com/blog/" + "una-direccion-bien-larga-" * 6
+    filas = [_fila(i, url=larga + str(i), vista="rastrear") for i in range(1, 4)]
+    p = _abrir(abrir_ui, Falso(filas), ancho=1280)
+    assert p.evaluate("""(() => { const s = document.querySelector('#hist-tabla .tabla-scroll');
+                         return s.scrollWidth <= s.clientWidth; })()""")
+    assert _accion(p, "borrar").is_visible()
+    # El tipo va en un solo renglón (un texto partido en dos tiene dos cajas).
+    renglones = p.evaluate(
+        "document.querySelector('#hist-tabla tbody td:nth-child(3) span').getClientRects().length")
+    assert renglones == 1
+
+
+@pytest.mark.browser
 def test_cambiar_de_idioma_traduce_la_tabla_y_el_resumen(abrir_ui):
     p = _abrir(abrir_ui, Falso([_fila(1, vista="rastrear")]))
     p.locator("#hist-tabla .tabla-filtro").fill("nota")

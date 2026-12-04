@@ -58,7 +58,7 @@
         ? `<a class="link hist-url" href="${u}" target="_blank" rel="noopener noreferrer" title="${u}">${u}</a>`
         : `<span class="hist-url" title="${u}">${u}</span>`;
     }
-    if (col === "tipo") return tablaEsc(f.tipo);
+    if (col === "tipo") return `<span class="hist-tipo">${tablaEsc(f.tipo)}</span>`;
     if (col === "estadoTxt") {
       const nota = f.sin_contenido ? ` <span class="hist-nota">${tablaEsc(T("hist.sinContenido.corto"))}</span>` : "";
       return `<span class="hist-estado ${f.estado === "ok" ? "ok" : "error"}">${tablaEsc(T("status." + f.estado))}</span>${nota}`;
@@ -96,7 +96,7 @@
       id: "historial",
       columnas: [
         { clave: "cuando", titulo: "tabla.col.cuando", orden: "texto" },
-        { clave: "url", titulo: "tabla.col.direccion", orden: "texto", clase: "mono" },
+        { clave: "url", titulo: "tabla.col.direccion", orden: "texto", clase: "mono hist-dir" },
         { clave: "tipo", titulo: "tabla.col.tipo", orden: "texto" },
         { clave: "estadoTxt", titulo: "tabla.col.estado", orden: "texto" },
         { clave: "bytes", titulo: "tabla.col.tamano", orden: "numero", filtro: false, clase: "num" },
