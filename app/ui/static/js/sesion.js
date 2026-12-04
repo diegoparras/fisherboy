@@ -131,6 +131,7 @@ loginForm.addEventListener("submit", async (ev) => {
 logoutBtn.addEventListener("click", async () => {
   try { await fetch("/api/logout", { method: "POST" }); } catch (e) {}
   permitirVistas(null);      // sin sesión no queda a la vista nada que dependa del rol
+  if (window.loteOlvidar) window.loteOlvidar();
   setUserName("");
   showLogin();
 });

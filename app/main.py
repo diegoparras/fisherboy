@@ -174,7 +174,7 @@ def create_app(
                            maximo=settings.historial_max, max_mb=settings.historial_max_mb)
     _recolector = Recolector(_queue, _historial)
     # Los lotes viven en Redis; el hilo los va metiendo en la cola de a tandas.
-    _lotes = Lotes(_queue, tanda=settings.lote_tanda)
+    _lotes = Lotes(_queue, tanda=settings.lote_tanda, corte_s=settings.lote_corte_s)
 
     @asynccontextmanager
     async def _vida(app_):

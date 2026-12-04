@@ -20,6 +20,7 @@ import tempfile
 import uuid
 
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
@@ -119,7 +120,8 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
             ctx.login_store().conciliar(dueno, primero.meta["session"])
         ctx.ajustes_ia().asegurar_copia()
         publicas = {k: v for k, v in pedido_de(primero)[0].items() if k not in ("url", "actions")}
-        lote = lotes.crear(dueno, role, publicas, sobres, descartadas)
+        # Guardar cientos de sobres tarda: en un hilo aparte, para no frenar a los demás pedidos.
+        lote = await run_in_threadpool(lotes.crear, dueno, role, publicas, sobres, descartadas)
         log.info("lote encolado", extra={"lote": lote["id"], "total": lote["total"], "rol": role})
         return {"lote_id": lote["id"], "total": lote["total"], "descartadas": descartadas}
 
@@ -138,8 +140,10 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
             raise HTTPException(status_code=404, detail="ese lote no es tuyo o ya no está")
         return lote
 
+    # Sin `async`: armar el ZIP o el CSV de un lote grande tarda, y así corre en un hilo aparte
+    # en vez de frenar a los demás pedidos.
     @app.get("/api/lotes/{lote_id}/descarga")
-    async def descarga(lote_id: str, request: Request, formato: str = "zip"):
+    def descarga(lote_id: str, request: Request, formato: str = "zip"):
         _, dueno = _dueno(request)
         if formato not in ("zip", "csv"):
             raise HTTPException(status_code=400, detail="formato: zip o csv")
@@ -185,8 +189,9 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
             _trozos(), media_type="application/zip",
             headers={"Content-Disposition": f'attachment; filename="{nombre}.zip"'})
 
+    # Sin `async`: borrar espera a que termine la pasada del hilo que alimenta.
     @app.delete("/api/lotes/{lote_id}")
-    async def borrar(lote_id: str, request: Request):
+    def borrar(lote_id: str, request: Request):
         _, dueno = _dueno(request)
         if not lotes.borrar(dueno, lote_id):
             raise HTTPException(status_code=404, detail="ese lote no es tuyo o ya no está")

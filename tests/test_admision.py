@@ -94,6 +94,7 @@ def test_cada_rol_tiene_su_tope_de_direcciones_por_lote(rol, tope):
 
 def test_las_opciones_de_los_lotes_tienen_sus_valores_por_defecto():
     s = make_settings()
-    assert (s.lote_tanda, s.max_lotes_per_hour) == (3, 20)
-    s = make_settings(LOTE_TANDA=8, MAX_LOTES_PER_HOUR=0)
-    assert (s.lote_tanda, s.max_lotes_per_hour) == (8, 0)
+    assert (s.lote_tanda, s.max_lotes_per_hour, s.lote_corte_s) == (3, 20, 1800)
+    s = make_settings(LOTE_TANDA=8, MAX_LOTES_PER_HOUR=0, LOTE_CORTE_S=0)
+    assert (s.lote_tanda, s.max_lotes_per_hour, s.lote_corte_s) == (8, 0, 0)
+    assert make_settings(LOTE_CORTE_S=-5).lote_corte_s == 0

@@ -6,6 +6,7 @@ fórmulas en la planilla de quien lo abre.
 """
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import json
@@ -39,6 +40,11 @@ def test_el_nombre_no_se_sale_de_la_carpeta_ni_trae_caracteres_raros(url):
     assert "/" not in nombre and "\\" not in nombre and ".." not in nombre
     assert all(c.isalnum() or c in "-._" for c in nombre) and nombre.isascii()
     assert len(nombre) <= 120 and nombre.startswith("001-") and nombre.endswith(".md")
+
+
+def test_el_nombre_no_lleva_el_usuario_ni_la_clave_de_la_direccion():
+    nombre = nombre_archivo(3, "https://ana:secreto@ejemplo.com:8443/informe", "md", set())
+    assert nombre == "003-ejemplo.com-8443-informe.md"
 
 
 def test_dos_direcciones_no_se_pisan():
@@ -187,6 +193,15 @@ def test_el_csv_no_mete_formulas_en_la_planilla():
     assert fila["d"] == "-5"                               # un número de verdad no se toca
 
 
+def test_los_encabezados_del_csv_tampoco_son_formulas():
+    """Los nombres de las columnas salen del sitio scrapeado, igual que los valores."""
+    lote = _lote(("https://ejemplo.com/a", "ok", None))
+    registro = {'=HYPERLINK("http://malo")': "x", "+1": "y", "@z": "w", "normal": "z"}
+    (fila,) = _csv(lote, {"j1": {"meta": {"records": [registro]}}})
+    assert list(fila) == ["origen", '\'=HYPERLINK("http://malo")', "'+1", "'@z", "normal"]
+    assert fila["'+1"] == "y" and fila["normal"] == "z"
+
+
 # --------------------------------------------------------------------------- por la API
 @pytest.fixture
 def cerrado(monkeypatch):
@@ -253,6 +268,31 @@ def test_bajar_el_csv_de_registros(c, fake_queue):
     filas = list(csv.DictReader(io.StringIO(r.content.decode("utf-8-sig"))))
     assert [f["origen"] for f in filas] == [f"https://ejemplo.com/p{i}" for i in range(3)]
     assert [f["titulo"] for f in filas] == ["Item 0", "Item 1", "Item 2"]
+
+
+def _fuera_del_bucle() -> bool:
+    """¿Esto corre en un hilo aparte, y no en el bucle que atiende todos los pedidos?"""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return True
+    return False
+
+
+@pytest.mark.parametrize("formato,funcion", [("zip", "escribir_zip"), ("csv", "armar_csv")])
+def test_armar_la_descarga_no_frena_a_los_demas_pedidos(c, fake_queue, monkeypatch, formato, funcion):
+    from app.api import lotes as rutas
+    donde = []
+    de_verdad = getattr(rutas, funcion)
+
+    def espiada(*a, **kw):
+        donde.append(_fuera_del_bucle())
+        return de_verdad(*a, **kw)
+
+    monkeypatch.setattr(rutas, funcion, espiada)
+    lote_id, _ = _lote_hecho(_como(c, ANA), fake_queue, records=True)
+    assert c.get(f"/api/lotes/{lote_id}/descarga?formato={formato}").status_code == 200
+    assert donde == [True]
 
 
 def test_sin_registros_el_csv_es_404(c, fake_queue):

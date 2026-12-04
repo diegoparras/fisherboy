@@ -13,11 +13,17 @@ Claves (`<id>` es el del lote):
 - `fisherboy:lote:<id>:espera`    ids que todavía no entraron a la cola
 - `fisherboy:lote:<id>:vuelo`     ids que entraron y no terminaron
 - `fisherboy:lote:<id>:filas`     cómo terminó cada uno (estado, tier, tamaño, error)
+- `fisherboy:lote:<id>:fuera`     desde cuándo salió de la cola cada uno que no terminó
 - `fisherboy:lotes:activos`       lotes con algo pendiente
 - `fisherboy:lotes:de:<dueño>`    los lotes de un dueño, por fecha
 
 El registro no lleva los secretos del pedido (viven en cada sobre, como siempre) y el dueño
 va resumido.
+
+Si el worker se cae con un trabajo en la mano, ese trabajo no termina nunca. Para que no le
+ocupe un lugar de la tanda al lote hasta que venza, al que salió de la cola hace más de
+`corte_s` y sigue sin terminar se lo da por perdido (`sin_respuesta`) y entra el siguiente.
+Si al final termina, la fila se corrige sola.
 """
 from __future__ import annotations
 
@@ -29,6 +35,8 @@ import uuid
 from collections.abc import Callable
 
 from pydantic import HttpUrl, TypeAdapter, ValidationError
+from redis.exceptions import ConnectionError as RedisCaido
+from redis.exceptions import TimeoutError as RedisLento
 
 from .almacen import resumen_dueno
 from .logging import get_logger
@@ -44,6 +52,10 @@ _ID_RE = re.compile(r"^[0-9a-f]{32}$")
 _URL = TypeAdapter(HttpUrl)
 _URL_MAX = 2048                 # una línea más larga que esto no es una dirección
 _FINAL = (JobStatus.OK, JobStatus.ERROR)
+_ESQUEMA = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+_CON_PUERTO = re.compile(r"^[^/:@\s]+:\d{1,5}(?:[/?#]|$)")     # «sitio.com:8080/x», sin esquema
+_DESCARTADAS_MAX = 100          # las que se guardan con el lote (se cuentan todas)
+_SIN_RESPUESTA = "sin_respuesta"
 
 
 def _ahora() -> int:
@@ -59,7 +71,9 @@ def _direccion(cruda: str) -> str | None:
     """La dirección como se va a pedir, o None si no es una dirección web."""
     if len(cruda) > _URL_MAX or any(c.isspace() for c in cruda):
         return None
-    con_esquema = cruda if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", cruda) else "https://" + cruda
+    # «sitio.com:8080» empieza como un esquema, pero lo que sigue a los dos puntos es un puerto.
+    tiene_esquema = _ESQUEMA.match(cruda) and not _CON_PUERTO.match(cruda)
+    con_esquema = cruda if tiene_esquema else "https://" + cruda
     try:
         url = _URL.validate_python(con_esquema)
     except ValidationError:
@@ -115,9 +129,10 @@ def _fila_de(sobre: Sobre | None) -> dict | None:
 
 class Lotes:
     def __init__(self, cola: Callable[[], object], *, tanda: int = 3, cada_s: float = 2.0,
-                 ttl_s: int = _SOBRE_TTL_S) -> None:
+                 ttl_s: int = _SOBRE_TTL_S, corte_s: int = 1800) -> None:
         self._cola = cola               # perezosa: Redis se resuelve recién al usarla
         self._tanda = max(1, int(tanda))
+        self._corte = max(0, int(corte_s))      # 0: no se da a nadie por perdido
         self._cada_s = cada_s
         self._ttl = ttl_s
         self._candado = threading.Lock()
@@ -152,7 +167,7 @@ class Lotes:
     def _renovar(self, r, registro: dict) -> None:
         """Mientras el lote avanza, lo suyo no vence."""
         p = r.pipeline()
-        for parte in ("", "espera", "vuelo", "filas"):
+        for parte in ("", "espera", "vuelo", "filas", "fuera"):
             p.expire(self._k(registro["id"], parte), self._ttl)
         p.expire(f"{_DE}{registro['dueno']}", self._ttl)
         p.execute()
@@ -167,7 +182,8 @@ class Lotes:
         registro = {"id": lote_id, "dueno": resumen_dueno(dueno), "rol": rol,
                     "creado_en": _ahora(), "opciones": opciones, "total": len(sobres),
                     "trabajos": [{"job_id": s.job_id, "url": str(s.source_url)} for s in sobres],
-                    "descartadas": descartadas}
+                    "descartadas": descartadas[:_DESCARTADAS_MAX],
+                    "descartadas_n": len(descartadas)}
         for sobre in sobres:
             sobre.meta["lote"] = lote_id
             cola.save(sobre)
@@ -181,25 +197,45 @@ class Lotes:
         p.zadd(f"{_DE}{registro['dueno']}", {lote_id: registro["creado_en"]})
         p.expire(f"{_DE}{registro['dueno']}", self._ttl)
         p.execute()
-        self._alimentar_uno(cola, lote_id)
+        with self._candado:                     # que no se cruce con una pasada del hilo
+            self._alimentar_uno(cola, lote_id)
         return {"id": lote_id, "total": len(sobres), "descartadas": descartadas}
 
     # --- las tandas ------------------------------------------------------------------
+    def _perdido(self, r, fuera: str, job_id: str, en_cola: set[str]) -> bool:
+        """¿Salió de la cola hace más que el corte y sigue sin terminar? Mientras espera en
+        la cola el reloj no corre: sólo cuenta el tiempo desde que el worker lo sacó."""
+        if job_id in en_cola:
+            return False
+        ahora = _ahora()
+        r.hsetnx(fuera, job_id, ahora)
+        desde = r.hget(fuera, job_id)
+        return desde is not None and ahora - int(_txt(desde)) > self._corte
+
     def _alimentar_uno(self, cola, lote_id: str) -> int:
         """Anota los que terminaron y completa la tanda. → cuántos pasó a la cola."""
         r = cola._r
         registro = self._registro(r, lote_id)
         if registro is None:                    # venció o lo borraron: no hay nada que mover
             r.srem(_ACTIVOS, lote_id)
-            r.delete(*(self._k(lote_id, p) for p in ("espera", "vuelo", "filas")))
+            r.delete(*(self._k(lote_id, p) for p in ("espera", "vuelo", "filas", "fuera")))
             return 0
-        vuelo, espera, filas = (self._k(lote_id, p) for p in ("vuelo", "espera", "filas"))
+        vuelo, espera, filas, fuera = (self._k(lote_id, p)
+                                       for p in ("vuelo", "espera", "filas", "fuera"))
+        en_cola: set[str] | None = None
         for crudo in r.smembers(vuelo):
             job_id = _txt(crudo)
             fila = _fila_de(cola.get(job_id))
+            if fila is None and self._corte:
+                if en_cola is None:
+                    en_cola = {_txt(x) for x in r.lrange(_QUEUE_KEY, 0, -1)}
+                if self._perdido(r, fuera, job_id, en_cola):
+                    fila = {"estado": "error", "tier": None, "bytes": 0, "error": _SIN_RESPUESTA,
+                            "registros": 0}
             if fila is not None:
                 r.hset(filas, job_id, json.dumps(fila, ensure_ascii=False))
                 r.srem(vuelo, job_id)
+                r.hdel(fuera, job_id)
         pasados = 0
         while r.scard(vuelo) < self._tanda:
             # Una sola operación: aunque dos réplicas alimenten a la vez, sale una vez.
@@ -222,7 +258,12 @@ class Lotes:
         try:
             cola = self._cola()
             for lote_id in cola._r.smembers(_ACTIVOS):
-                pasados += self._alimentar_uno(cola, _txt(lote_id))
+                try:
+                    pasados += self._alimentar_uno(cola, _txt(lote_id))
+                except (RedisCaido, RedisLento, OSError):
+                    raise                       # sin Redis no tiene sentido seguir con los demás
+                except Exception as e:  # noqa: BLE001 — un lote roto no frena a los otros
+                    log.warning("no se pudo alimentar un lote (%s)", type(e).__name__)
         except Exception as e:  # noqa: BLE001
             log.warning("no se pudieron alimentar los lotes (%s)", type(e).__name__)
         finally:
@@ -239,22 +280,33 @@ class Lotes:
                 "opciones": registro.get("opciones") or {},
                 # Cuántos registros trajeron entre todos (si hay, se pueden bajar en un CSV).
                 "registros": sum(int(f.get("registros") or 0) for f in filas.values()),
-                "descartadas": len(registro.get("descartadas") or [])}
+                "descartadas": int(registro.get("descartadas_n",
+                                                len(registro.get("descartadas") or [])))}
 
-    def _filas(self, r, lote_id: str) -> dict[str, dict]:
+    def _filas(self, cola, lote_id: str) -> dict[str, dict]:
+        r, clave = cola._r, self._k(lote_id, "filas")
         out = {}
-        for job_id, crudo in r.hgetall(self._k(lote_id, "filas")).items():
+        for crudo_id, crudo in r.hgetall(clave).items():
             try:
-                out[_txt(job_id)] = json.loads(_txt(crudo))
+                fila = json.loads(_txt(crudo))
             except ValueError:
                 continue
+            job_id = _txt(crudo_id)
+            if fila.get("error") == _SIN_RESPUESTA:
+                # Se lo dio por perdido; si al final terminó (tardó más que el corte), vale eso.
+                sobre = cola.get(job_id)
+                if sobre is not None and sobre.status in _FINAL:
+                    fila = _fila_de(sobre)
+                    r.hset(clave, job_id, json.dumps(fila, ensure_ascii=False))
+            out[job_id] = fila
         return out
 
     def listar(self, dueno: str | None) -> list[dict]:
         """Los lotes del dueño, lo más nuevo primero, sin las filas."""
         if not dueno:
             return []
-        r = self._cola()._r
+        cola = self._cola()
+        r = cola._r
         indice = f"{_DE}{resumen_dueno(dueno)}"
         out = []
         for crudo in r.zrevrange(indice, 0, -1):
@@ -263,7 +315,7 @@ class Lotes:
             if registro is None:                # venció: sale del índice
                 r.zrem(indice, lote_id)
                 continue
-            out.append(self._resumen(r, registro, self._filas(r, lote_id)))
+            out.append(self._resumen(r, registro, self._filas(cola, lote_id)))
         return out
 
     def leer(self, dueno: str | None, lote_id: str) -> dict | None:
@@ -273,7 +325,7 @@ class Lotes:
         registro = self._suyo(r, dueno, lote_id)
         if registro is None:
             return None
-        filas = self._filas(r, lote_id)
+        filas = self._filas(cola, lote_id)
         vuelo = {_txt(x) for x in r.smembers(self._k(lote_id, "vuelo"))}
         espera = {_txt(x) for x in r.lrange(self._k(lote_id, "espera"), 0, -1)}
         salida = []
@@ -286,13 +338,16 @@ class Lotes:
                 fila = _fila_de(cola.get(job_id))
                 if fila is not None:
                     r.hset(self._k(lote_id, "filas"), job_id, json.dumps(fila, ensure_ascii=False))
+                    r.expire(self._k(lote_id, "filas"), self._ttl)
                     filas[job_id] = fila
             if fila is None:
                 fila = {"estado": "espera" if job_id in espera else "corriendo",
                         "tier": None, "bytes": 0, "error": None, "registros": 0}
             salida.append({"job_id": job_id, "url": t["url"], **fila})
-        return {**self._resumen(r, registro, filas), "filas": salida,
-                "descartadas": registro.get("descartadas") or []}
+        resumen = self._resumen(r, registro, filas)
+        # Las descartadas, hasta un tope; `descartadas_total` dice cuántas fueron.
+        return {**resumen, "filas": salida, "descartadas": registro.get("descartadas") or [],
+                "descartadas_total": resumen["descartadas"]}
 
     # --- borrar ----------------------------------------------------------------------
     def borrar(self, dueno: str | None, lote_id: str) -> bool:
@@ -300,22 +355,23 @@ class Lotes:
         trabajo suelto (pedible por su id, y en el historial)."""
         cola = self._cola()
         r = cola._r
-        registro = self._suyo(r, dueno, lote_id)
-        if registro is None:
-            return False
-        espera, vuelo = self._k(lote_id, "espera"), self._k(lote_id, "vuelo")
-        sin_empezar = [_txt(x) for x in r.lrange(espera, 0, -1)]
-        r.delete(espera)                        # primero: que no entre ninguno más
-        r.srem(_ACTIVOS, lote_id)
-        for crudo in r.smembers(vuelo):
-            job_id = _txt(crudo)
-            if r.lrem(_QUEUE_KEY, 0, job_id):   # seguía en la cola: no llegó a empezar
-                sin_empezar.append(job_id)
-        if sin_empezar:
-            r.delete(*(cola._key(j) for j in sin_empezar))
-        r.delete(self._k(lote_id), vuelo, self._k(lote_id, "filas"))
-        r.zrem(f"{_DE}{registro['dueno']}", lote_id)
-        return True
+        with self._candado:                     # que no se cruce con una pasada del hilo
+            registro = self._suyo(r, dueno, lote_id)
+            if registro is None:
+                return False
+            espera, vuelo = self._k(lote_id, "espera"), self._k(lote_id, "vuelo")
+            sin_empezar = [_txt(x) for x in r.lrange(espera, 0, -1)]
+            r.delete(espera)                    # primero: que no entre ninguno más
+            r.srem(_ACTIVOS, lote_id)
+            for crudo in r.smembers(vuelo):
+                job_id = _txt(crudo)
+                if r.lrem(_QUEUE_KEY, 0, job_id):   # seguía en la cola: no llegó a empezar
+                    sin_empezar.append(job_id)
+            if sin_empezar:
+                r.delete(*(cola._key(j) for j in sin_empezar))
+            r.delete(self._k(lote_id), vuelo, self._k(lote_id, "filas"), self._k(lote_id, "fuera"))
+            r.zrem(f"{_DE}{registro['dueno']}", lote_id)
+            return True
 
     # --- el hilo ---------------------------------------------------------------------
     def _bucle(self, parar: threading.Event) -> None:

@@ -275,9 +275,14 @@ How it works:
   one URL, it can't ask for a batch, and something wrong in the options rejects the whole
   batch. A badly written or repeated URL is simply left out and reported — **Check the list**
   tells you before launching.
-- **It doesn't flood the queue.** The API keeps at most `LOTE_TANDA` jobs of each batch in the
-  queue at a time and feeds the next ones as they finish, so a single job sent meanwhile
-  doesn't wait behind 500 URLs. The worker needs no changes.
+- **It doesn't flood the queue.** The API keeps `LOTE_TANDA` jobs of each batch in the queue
+  at a time and feeds the next ones as they finish, so a single job sent meanwhile doesn't
+  wait behind 500 URLs. The worker needs no changes. (With several API replicas feeding at
+  once, one job more can slip in for a moment.)
+- **A worker crash doesn't freeze a batch.** If a job left the queue more than `LOTE_CORTE_S`
+  seconds ago and still hasn't finished — the worker died holding it — the batch marks it as
+  an error (*stopped before finishing*) and moves on to the next URL. Time spent waiting in
+  the queue doesn't count. If that job does finish later, its row corrects itself.
 - **A batch lives 24 hours in Redis**, like its jobs; nothing of it goes to the volume. Each
   finished job is in the [history](#history-what-fisherboy-keeps-of-what-you-scraped) like any
   other (listed there as *Batch*), so the results outlive the batch. The downloads use the
@@ -292,11 +297,13 @@ How it works:
 | URLs per batch | `humano` 20 · `angel` 100 · `dios` 500 | After cleaning. The list sent can have up to 2000 lines. |
 | `LOTE_TANDA` | `3` | Jobs of one batch in the queue at the same time. Raise it if you run several workers. API only. |
 | `MAX_LOTES_PER_HOUR` | `20` | Batches per IP per hour (`0` = no limit). A rejected batch doesn't count. API only. |
+| `LOTE_CORTE_S` | `1800` | Seconds after leaving the queue at which an unfinished job of a batch is given up for lost (`0` = never). Raise it if single pages legitimately take longer. API only. |
 | `MAX_JOBS_PER_MIN` | `60` | A batch counts as one request. |
 
 The ZIP and the CSV are built from what the person can already see of each job. In the CSV, a
-cell that starts like a formula (`=`, `+`, `-`, `@`) gets a leading apostrophe, so opening it
-in a spreadsheet runs nothing.
+cell or a column name that starts like a formula (`=`, `+`, `-`, `@`) gets a leading
+apostrophe, so opening it in a spreadsheet runs nothing. The file names inside the ZIP come
+from the URLs, without the `user:password@` part if a URL carries one.
 
 From the API: `POST /api/lotes/revisar` (cleans a list, launches nothing), `POST /api/lotes`
 (`{"urls": [...], ...the options of a job}` → `{"lote_id", "total", "descartadas"}`),
@@ -446,7 +453,7 @@ Optional add‑ons: `docker-compose.observability.yml` (Prometheus + Loki + Graf
 | `LLM_PROVIDER` | — | Empty = OpenAI format at `LLM_API_BASE_URL`. `anthropic` = the Anthropic API (no URL needed). |
 | `DATA_DIR` | `/data` | Where the API stores what has to survive a restart: what is set from the UI, the saved browser sessions (encrypted) and the history. Mount a volume there, API only. |
 | `HISTORIAL_DIAS` / `HISTORIAL_MAX` / `HISTORIAL_MAX_MB` | `30` / `2000` / `20` | The history of what was scraped: days kept (`0` = off), results per owner, size of one result. API only — see [History](#history-what-fisherboy-keeps-of-what-you-scraped). |
-| `LOTE_TANDA` / `MAX_LOTES_PER_HOUR` | `3` / `20` | Batches: jobs of one batch in the queue at a time, and batches per IP per hour. API only — see [Batches](#batches-many-urls-with-the-same-options). |
+| `LOTE_TANDA` / `MAX_LOTES_PER_HOUR` / `LOTE_CORTE_S` | `3` / `20` / `1800` | Batches: jobs of one batch in the queue at a time, batches per IP per hour, and seconds before an unfinished job is given up for lost. API only — see [Batches](#batches-many-urls-with-the-same-options). |
 | `BROWSER_SESSION_TTL_S` | `2592000` | How long a saved browser session lives without being used (30 days). |
 | `ALLOW_PRIVATE_TARGETS` | `0` | Dev/test only — **disables SSRF protection**. Never in prod. |
 

@@ -181,7 +181,8 @@ class Falso:
     """Lo que contesta `/api/lotes` en estas pruebas, y qué le pidieron.
 
     `pasos[lote_id]` es una lista de estados sucesivos: cada vez que la página pregunta por ese
-    lote recibe el siguiente (y se queda en el último)."""
+    lote recibe el siguiente (y se queda en el último). Un paso `None` es «ese lote ya no
+    está» y un número es una respuesta con ese estado (500, 401…)."""
 
     def __init__(self, lotes=(), *, tope=100, revision=None, rechazo=None, descartadas=(),
                  pasos=None, roto=False, cada_ms=120):
@@ -231,6 +232,8 @@ class Falso:
         lote_id, _, resto = camino.partition("/")
         if self.pasos.get(lote_id) and pedido.method == "GET" and not resto:
             paso = self.pasos[lote_id].pop(0)
+            if isinstance(paso, int):
+                return ruta.fulfill(status=paso, json={"detail": "no se pudo"})
             if paso is None:
                 self.lotes.pop(lote_id, None)
             else:
@@ -474,6 +477,26 @@ def test_al_tocar_la_lista_la_revision_vieja_se_va(abrir_ui):
 
 
 @pytest.mark.browser
+def test_una_revision_que_llega_tarde_no_pisa_lo_que_se_escribio_despues(abrir_ui):
+    falso = Falso()
+    p = _abrir(abrir_ui, falso)
+    # «Revisar» tarda en salir: mientras tanto la persona sigue escribiendo.
+    p.evaluate("""() => {
+        const pedir = window.fetch;
+        window.fetch = (ruta, opciones) => String(ruta).includes("/api/lotes/revisar")
+            ? new Promise((listo) => setTimeout(() => listo(pedir(ruta, opciones)), 350))
+            : pedir(ruta, opciones);
+    }""")
+    _pegar(p, "https://a.com/1")
+    p.click("#lote-revisar")
+    p.locator("#lote-urls").press_sequentially("x")
+    p.wait_for_timeout(800)
+    assert falso.pedidos("POST", "revisar") == [{"urls": ["https://a.com/1"]}]
+    assert _oculto(p, "#lote-revision"), "la respuesta era de una lista que ya cambió"
+    assert p.errores == []
+
+
+@pytest.mark.browser
 def test_revisar_sin_direcciones_avisa(abrir_ui):
     falso = Falso()
     p = _abrir(abrir_ui, falso)
@@ -624,6 +647,105 @@ def test_si_el_lote_ya_no_esta_se_avisa(abrir_ui):
     assert p.locator("#lote-mios-aviso").inner_text() == "Ese lote ya no está (se guardan 24 horas)."
     assert _oculto(p, "#lote-actual")
     p.wait_for_selector("#lote-vacio:not(.hidden)")
+
+
+@pytest.mark.browser
+def test_si_el_avance_no_se_puede_consultar_se_dice_y_se_sigue_intentando(abrir_ui):
+    falso = Falso([_lote(1, ("ok", "espera"))], pasos={_lid(1): [
+        _lote(1, ("ok", "espera")), 500, 500, _lote(1, ("ok", "ok"))]})
+    p = _abrir(abrir_ui, falso)
+    p.wait_for_selector("#lote-actual-aviso:not(.hidden)")
+    assert p.locator("#lote-actual-aviso").inner_text() == \
+        "No se pudo consultar el avance. Se sigue intentando."
+    assert p.locator("#lote-actual").is_visible(), "lo que ya se veía sigue a la vista"
+    p.wait_for_function("document.getElementById('lote-cuenta').textContent === '2 de 2'")
+    assert _oculto(p, "#lote-actual-aviso"), "cuando vuelve a contestar, el aviso se va"
+
+
+@pytest.mark.browser
+def test_el_aviso_del_avance_no_se_lleva_otro_aviso(abrir_ui):
+    """Si mientras tanto falló otra cosa (bajar el ZIP), ese aviso no se borra solo."""
+    falso = Falso([_lote(1, ("ok", "espera"))], pasos={_lid(1): [
+        _lote(1, ("ok", "espera")), 500, _lote(1, ("ok", "espera"))]})
+    p = _abrir(abrir_ui, falso)
+    p.wait_for_selector("#lote-actual-aviso:not(.hidden)")
+    falso.roto = True
+    p.click("#lote-zip")
+    no_bajo = "No se pudo bajar. Probá de nuevo en un momento."
+    p.wait_for_function("(t) => document.getElementById('lote-actual-aviso').textContent === t", arg=no_bajo)
+    p.wait_for_timeout(700)
+    assert p.locator("#lote-actual-aviso").inner_text() == no_bajo
+
+
+@pytest.mark.browser
+def test_si_el_servidor_no_contesta_se_pregunta_cada_vez_mas_espaciado(abrir_ui):
+    falso = Falso([_lote(1, ("ok", "espera"))],
+                  pasos={_lid(1): [_lote(1, ("ok", "espera"))] + [500] * 60})
+    p = _abrir(abrir_ui, falso)
+    p.wait_for_selector("#lote-actual-aviso:not(.hidden)")
+    p.wait_for_timeout(1500)
+    # Cada 120 ms serían más de doce; duplicando la espera (240, 480, 960…) son tres o cuatro.
+    assert len(falso.pedidos("GET", _lid(1))) <= 6
+
+
+@pytest.mark.browser
+def test_cuando_el_servidor_vuelve_se_pregunta_otra_vez_al_ritmo_de_siempre(abrir_ui):
+    falso = Falso([_lote(1, ("ok", "espera"))], pasos={_lid(1): [
+        _lote(1, ("ok", "espera")), 500, 500, 500, _lote(1, ("ok", "espera"))]})
+    p = _abrir(abrir_ui, falso)
+    p.wait_for_selector("#lote-actual-aviso:not(.hidden)")
+    p.wait_for_selector("#lote-actual-aviso", state="hidden")
+    hasta = len(falso.pedidos("GET", _lid(1)))
+    p.wait_for_timeout(900)
+    # Otra vez cada 120 ms (siete u ocho); con la espera larga que había quedado sería una.
+    assert len(falso.pedidos("GET", _lid(1))) - hasta >= 4
+
+
+@pytest.mark.browser
+def test_si_la_sesion_vencio_se_avisa_y_se_deja_de_preguntar(abrir_ui):
+    falso = Falso([_lote(1, ("ok", "espera"))],
+                  pasos={_lid(1): [_lote(1, ("ok", "espera"))] + [401] * 20})
+    p = _abrir(abrir_ui, falso)
+    p.wait_for_selector("#lote-actual-aviso:not(.hidden)")
+    assert p.locator("#lote-actual-aviso").inner_text() == \
+        "Se venció la sesión. Volvé a entrar para seguir el lote."
+    hasta = len(falso.pedidos("GET", _lid(1)))
+    p.wait_for_timeout(500)
+    assert len(falso.pedidos("GET", _lid(1))) == hasta
+
+
+@pytest.mark.browser
+def test_una_direccion_que_se_corto_lo_dice_en_palabras(abrir_ui):
+    lote = _lote(1, ("ok", "error", "espera"))
+    lote["filas"][1]["error"] = "sin_respuesta"
+    p = _abrir(abrir_ui, Falso([lote]))
+    p.wait_for_selector("#lote-filas .paginador")
+    assert _celdas(p, "lote-filas", 2)[1] == "error se cortó antes de terminar"
+
+
+@pytest.mark.browser
+def test_al_cerrar_la_sesion_no_queda_nada_del_lote_a_la_vista(abrir_ui):
+    """Quien entre después en esa misma pestaña no ve lo de quien estuvo antes."""
+    falso = Falso([_lote(1, ("ok", "espera"))], revision={
+        "urls": ["https://privado.com/1"], "tope": 100, "sobran": 0,
+        "descartadas": [{"url": "apunte-privado", "motivo": "invalida"}]})
+    p = _abrir(abrir_ui, falso)
+    p.wait_for_selector("#lote-filas .paginador")
+    _pegar(p, "https://privado.com/1", "apunte-privado")
+    p.click("#lote-revisar")
+    p.wait_for_selector("#lote-descartadas .paginador")
+    p.route("**/api/logout", lambda r: r.fulfill(json={"ok": True}))
+    p.evaluate("document.getElementById('logoutBtn').click()")
+    p.wait_for_function("document.getElementById('lote-actual').classList.contains('hidden')")
+    assert p.input_value("#lote-urls") == ""
+    assert _oculto(p, "#lote-revision") and _oculto(p, "#lote-descartadas")
+    for caja in ("#lote-filas", "#lote-lista", "#lote-descartadas"):
+        dentro = p.locator(caja).inner_html()
+        assert "ejemplo.com" not in dentro and "privado" not in dentro, caja
+    hasta = len(falso.pedidos("GET", _lid(1)))
+    p.wait_for_timeout(450)
+    assert len(falso.pedidos("GET", _lid(1))) == hasta, "no se sigue preguntando por el lote"
+    assert p.errores == []
 
 
 @pytest.mark.browser

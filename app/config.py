@@ -139,6 +139,9 @@ class Settings:
         # admite la API desde una misma dirección (0 = sin límite).
         self.lote_tanda = max(1, int(e.get("LOTE_TANDA", "3")))
         self.max_lotes_per_hour = int(e.get("MAX_LOTES_PER_HOUR", "20"))
+        # Si el worker se cae con un trabajo de un lote en la mano, a los cuántos segundos de
+        # haber salido de la cola se lo da por perdido para que entre el siguiente (0 = nunca).
+        self.lote_corte_s = max(0, int(e.get("LOTE_CORTE_S", "1800")))
         # La acción `eval` corre JS ARBITRARIO en la página. Apagada por defecto a propósito:
         # un script puede pedirle cosas a la red interna desde el browser del server (un SSRF
         # que esquiva el chequeo de la URL). Encenderla es una decisión consciente, y aun

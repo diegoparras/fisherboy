@@ -21,6 +21,9 @@
   const ESTADOS = { espera: "lote.fila.espera", corriendo: "status.en_proceso", ok: "status.ok", error: "status.error" };
 
   let revision = null;          // lo último que contestó «Revisar»
+  let pedidoRevision = 0;       // cada «Revisar» lleva su número: sólo vale la respuesta del último
+  let fallas = 0;               // consultas del avance que fallaron seguidas
+  let avisoAvance = "";         // el aviso que puso el sondeo del avance (para sacar sólo ése)
   let actual = null;            // el lote abierto, como lo dio el servidor
   let vuelta = 0;               // cada pedido de avance lleva su número: sólo vale el último
   let reloj = null, huella = "", montado = null, hayLista = false, hayDesc = false;
@@ -60,10 +63,15 @@
     let texto;
     try { texto = await archivo.text(); } catch (err) { avisar(T("lote.archivo.error")); return; }
     urlsEl.value = [...lineas(), ...lineasDeArchivo(texto, /\.csv$/i.test(archivo.name))].join("\n");
-    revision = null;
-    pintarRevision();
+    olvidarRevision();
   });
 
+  // Lo revisado ya no vale (y si hay una respuesta en camino, tampoco va a valer).
+  function olvidarRevision() {
+    pedidoRevision++;
+    revision = null;
+    pintarRevision();
+  }
   function pintarRevision() {
     const caja = el("lote-revision"), d = revision ? revision.descartadas || [] : [];
     caja.classList.toggle("hidden", !revision);
@@ -107,8 +115,13 @@
     avisar("");
     const urls = lineas();
     if (!urls.length) { avisar(T("lote.vacio")); return; }
-    try { revision = await pedirJson("/api/lotes/revisar", conCuerpo({ urls })); }
-    catch (e) { revision = null; avisar(e instanceof TypeError ? T("lote.error") : e.message); }
+    const turno = ++pedidoRevision;
+    let nueva = null, falla = "";
+    try { nueva = await pedirJson("/api/lotes/revisar", conCuerpo({ urls })); }
+    catch (e) { falla = e instanceof TypeError ? T("lote.error") : e.message; }
+    if (turno !== pedidoRevision) return;      // mientras tanto se tocó la lista o se volvió a pedir
+    revision = nueva;
+    if (falla) avisar(falla);
     pintarRevision();
   }
   el("lote-revisar").addEventListener("click", revisar);
@@ -118,7 +131,7 @@
     pintarRevision();
   });
   // Al tocar la lista, lo revisado ya no vale.
-  urlsEl.addEventListener("input", () => { revision = null; pintarRevision(); avisar(""); });
+  urlsEl.addEventListener("input", () => { olvidarRevision(); avisar(""); });
 
   /* ---------- lanzar ---------- */
   async function lanzar() {
@@ -135,8 +148,7 @@
     try {
       const d = await pedirJson("/api/lotes", conCuerpo(cuerpo));
       urlsEl.value = "";
-      revision = null;
-      pintarRevision();
+      olvidarRevision();
       const sacadas = (d.descartadas || []).length;
       avisar(T("lote.lanzado", { n: d.total }) + (sacadas ? " " + T("lote.lanzado.descartadas", { n: sacadas }) : ""));
       avisarMios("");
@@ -152,7 +164,8 @@
   /* ---------- el lote abierto: avance y filas ---------- */
   // Los textos que dependen del idioma viven en la fila: así el filtro busca lo que se lee.
   function filaDe(f) {
-    const error = f.estado !== "error" ? "" : f.error === "vencido" ? T("lote.fila.vencido") : f.error || "";
+    const error = f.estado !== "error" ? "" : f.error === "vencido" ? T("lote.fila.vencido")
+      : f.error === "sin_respuesta" ? T("lote.fila.cortado") : f.error || "";
     const estado = T(ESTADOS[f.estado] || ESTADOS.espera);
     return { ...f, estadoCorto: estado, errorTxt: error, estadoTxt: estado + (error ? " " + error : "") };
   }
@@ -237,10 +250,19 @@
   function cerrar() {
     actual = null;
     vuelta++;
+    fallas = 0;
+    avisoAvance = "";
     clearTimeout(reloj);
     reloj = null;
     el("lote-actual").classList.add("hidden");
     avisarActual("");
+  }
+  // El sondeo del avance avisa en el panel del lote, y después saca sólo su propio aviso.
+  function avisarAvance(texto) {
+    const caja = el("lote-actual-aviso");
+    if (!texto && (!avisoAvance || caja.textContent !== avisoAvance)) { avisoAvance = ""; return; }
+    avisoAvance = texto;
+    avisarActual(texto);
   }
   async function refrescar() {
     if (!actual) return;
@@ -259,10 +281,24 @@
       cargarLista();
       return;
     }
-    if (d) { actual = d; pintarLote(); }
-    else if (!actual.filas) { cerrar(); avisarMios(T("lote.error")); return; }   // ni se llegó a abrir
+    if (d) {
+      actual = d;
+      fallas = 0;
+      avisarAvance("");
+      pintarLote();
+    } else if (!actual.filas) { cerrar(); avisarMios(T("lote.error")); return; }   // ni se llegó a abrir
+    else if (r && (r.status === 401 || r.status === 403)) {
+      avisarAvance(T("lote.sesion"));          // sin sesión no tiene sentido seguir preguntando
+      return;
+    } else {
+      fallas++;
+      avisarAvance(T("lote.sinAvance"));
+    }
     // Mientras corre (o si falló la consulta) se vuelve a preguntar, sólo con la vista a la vista.
-    if ((!d || d.estado !== "terminado") && vistaActual() === "lote") reloj = setTimeout(refrescar, cadaMs());
+    // Si el servidor no contesta, cada vez más espaciado (hasta medio minuto).
+    if ((!d || d.estado !== "terminado") && vistaActual() === "lote") {
+      reloj = setTimeout(refrescar, Math.min(cadaMs() * 2 ** Math.min(fallas, 8), 30000));
+    }
   }
   async function abrir(id) {
     avisarActual("");
@@ -384,6 +420,24 @@
     clearTimeout(reloj);
     reloj = null;
   });
+
+  // Al cerrar la sesión (lo llama sesion.js): quien entre después en esta pestaña no tiene que
+  // ver el lote, la lista ni las direcciones de quien estuvo antes.
+  window.loteOlvidar = () => {
+    cerrar();
+    urlsEl.value = "";
+    olvidarRevision();
+    avisar("");
+    avisarMios("");
+    huella = "";
+    for (const [datos, caja, hay] of [[filas, cajaFilas, montado], [descartadas, cajaDesc, hayDesc]]) {
+      datos.length = 0;
+      if (hay) repintarTabla(caja);
+    }
+    montado = null;
+    lista.length = 0;
+    if (hayLista) pintarLista();
+  };
 
   // Al cambiar de idioma (lo llama `reapplyI18n` antes de repintar las tablas).
   window.loteTraducir = () => {

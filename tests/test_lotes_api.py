@@ -5,8 +5,11 @@ rol no se pueda esquivar, y que nadie vea ni borre el lote de otro (tampoco `dio
 """
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
+from app.lotes import Lotes
 from app.models import JobStatus
 from app.security import auth
 
@@ -92,6 +95,43 @@ def test_lanzar_un_lote_encola_la_primera_tanda(c, fake_queue):
     assert [f["url"] for f in lote["filas"]] == _urls(5)
     assert [f["estado"] for f in lote["filas"]] == ["corriendo"] * 3 + ["espera"] * 2
     assert (lote["total"], lote["hechos"], lote["estado"]) == (5, 0, "corriendo")
+
+
+def test_guardar_un_lote_no_frena_a_los_demas_pedidos(c, fake_queue, monkeypatch):
+    """Guardar quinientos sobres tarda: se hace en un hilo aparte, no en el bucle de todos."""
+    donde = []
+    de_verdad = Lotes.crear
+
+    def espiada(self, *a, **kw):
+        try:
+            asyncio.get_running_loop()
+            donde.append("en el bucle")
+        except RuntimeError:
+            donde.append("aparte")
+        return de_verdad(self, *a, **kw)
+
+    monkeypatch.setattr(Lotes, "crear", espiada)
+    assert _lanzar(_como(c, ANA)).status_code == 202
+    assert donde == ["aparte"] and len(_en_cola(fake_queue)) == 3
+
+
+def test_borrar_un_lote_tampoco_frena_a_los_demas_pedidos(c, fake_queue, monkeypatch):
+    """Borrar espera a que termine la pasada del que alimenta: que espere en un hilo aparte."""
+    donde = []
+    de_verdad = Lotes.borrar
+
+    def espiada(self, *a, **kw):
+        try:
+            asyncio.get_running_loop()
+            donde.append("en el bucle")
+        except RuntimeError:
+            donde.append("aparte")
+        return de_verdad(self, *a, **kw)
+
+    monkeypatch.setattr(Lotes, "borrar", espiada)
+    lote_id = _lanzar(_como(c, ANA)).json()["lote_id"]
+    assert c.delete("/api/lotes/" + lote_id).status_code == 200
+    assert donde == ["aparte"]
 
 
 def test_cada_trabajo_del_lote_es_un_trabajo_comun_de_su_dueno(c, fake_queue):
@@ -295,6 +335,11 @@ def test_la_app_arranca_el_que_alimenta_y_lo_detiene_al_salir(client_factory, tm
     with c:
         assert lotes.andando() is True
     assert lotes.andando() is False
+
+
+def test_la_app_le_pasa_a_los_lotes_la_tanda_y_el_corte(client_factory, tmp_path):
+    lotes = client_factory(DATA_DIR=str(tmp_path), LOTE_TANDA="7", LOTE_CORTE_S="77").app.state.ctx.lotes
+    assert (lotes._tanda, lotes._corte) == (7, 77)
 
 
 def test_lo_que_termina_de_un_lote_llega_al_historial_como_lote(c, fake_queue):

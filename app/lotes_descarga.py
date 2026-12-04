@@ -29,7 +29,8 @@ def nombre_archivo(n: int, url: str, ext: str, usados: set[str]) -> str:
     """`001-sitio-ruta.ext`: sólo letras, números, guion, punto y guion bajo; sin `..`, corto
     y sin repetir (lo anota en `usados`)."""
     partes = urlsplit(url)
-    crudo = unquote(f"{partes.netloc}{partes.path}{'-' + partes.query if partes.query else ''}")
+    sitio = partes.netloc.rpartition("@")[2]        # sin «usuario:clave@», si la dirección lo trae
+    crudo = unquote(f"{sitio}{partes.path}{'-' + partes.query if partes.query else ''}")
     llano = unicodedata.normalize("NFKD", crudo).encode("ascii", "ignore").decode("ascii")
     slug = re.sub(r"[^A-Za-z0-9._]+", "-", llano)
     slug = re.sub(r"\.{2,}", ".", slug)
@@ -59,7 +60,7 @@ def _celda(valor) -> str:
 def _csv(columnas: list[str], filas: list[dict]) -> bytes:
     salida = io.StringIO(newline="")
     w = csv.writer(salida, lineterminator="\r\n")
-    w.writerow(columnas)
+    w.writerow([_celda(c) for c in columnas])       # los nombres también pueden venir del sitio
     for fila in filas:
         w.writerow([_celda(fila.get(c)) for c in columnas])
     return ("﻿" + salida.getvalue()).encode("utf-8")       # con BOM: Excel lo abre bien
