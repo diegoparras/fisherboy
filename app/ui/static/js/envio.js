@@ -22,6 +22,13 @@ function mediaAviso(txt) {
   mediaAvisoEl.classList.toggle("hidden", !txt);
 }
 alEntrar("video-y-audio", () => mediaAviso(""));
+
+// El aviso de «volver a lanzar» (historial): qué se cargó y qué secretos hay que poner de nuevo.
+const relanzarAvisoEl = document.getElementById("relanzar-aviso");
+function avisoRelanzar(txt) {
+  relanzarAvisoEl.textContent = txt || "";
+  relanzarAvisoEl.classList.toggle("hidden", !txt);
+}
 form.url.addEventListener("input", () => mediaAviso(""));
 
 /* ---------- cuántas opciones avanzadas hay cargadas ---------- */
@@ -57,6 +64,7 @@ form.session.addEventListener("input", pintarAvanzadas);      // en «Redes» el
 /* ---------- enviar ---------- */
 form.addEventListener("submit", (ev) => {
   ev.preventDefault();
+  avisoRelanzar("");
   const media = detectMedia(form.url.value.trim());
   if (vistaActual() === "video-y-audio") {
     // Acá no se scrapea: o hay algo para bajar de esa dirección, o se dice por qué no.
@@ -124,6 +132,36 @@ function armarTrabajo(vista) {
     if (payload.crawl_depth && form.crawl_scope.value === "path") payload.crawl_scope = "path";
   }
   return { trabajo: payload };
+}
+
+// Lo inverso de `armarTrabajo`: carga en el formulario un pedido guardado en el historial.
+// Los secretos (proxy, cookies, claves) no se guardan, así que esos campos no se tocan.
+function cargarPedido(p) {
+  // Un valor que el rol no puede usar (opción deshabilitada o inexistente) no se elige.
+  const elegir = (sel, valor, porDefecto) => {
+    const o = [...sel.options].find((x) => x.value === String(valor) && !x.disabled);
+    sel.value = o ? o.value : porDefecto;
+  };
+  const marcar = (caja, si) => { caja.checked = !!si && !caja.disabled; };
+  form.url.value = p.url || "";
+  elegir(form.privacy_mode, p.privacy_mode, form.privacy_mode.value);
+  elegir(form.output_format, p.output_format, "markdown");
+  elegir(form.tier, p.tier_hint != null ? p.tier_hint : "", "");
+  form.session.value = p.session || "";
+  marcar(form.capture_api, p.capture_api);
+  if (actsEl) {
+    actsEl.value = Array.isArray(p.actions) && p.actions.length ? JSON.stringify(p.actions, null, 2) : "";
+    actsCheck();
+  }
+  form.max_posts.value = p.max_posts || 100;
+  marcar(form.paginate, p.paginate);
+  marcar(form.tarantula, p.tarantula);
+  elegir(form.spider, p.crawl_depth || 0, "0");
+  form.max_pages.value = p.max_pages || 10;
+  elegir(form.crawl_scope, p.crawl_scope || "domain", "domain");
+  [form.privacy_mode, form.output_format].forEach((s) => s.dispatchEvent(new Event("change")));
+  mediaAviso("");
+  pintarAvanzadas();
 }
 
 async function runScrape() {

@@ -16,6 +16,7 @@ let FFMPEG_OK = false; // ¿hay ffmpeg en el server? → HD real + mp3 (si no, 3
 let GALLERY_DL = false; // ¿hay gallery-dl + rol con permiso? → botón "Descargar galería"
 let IG_DATA = false;    // ¿hay instaloader + IG_SESSIONID + dios? → datos de Instagram
 let COMMENTS_DL = false; // ¿rol con permiso? → comentarios (Reddit/YouTube/X/TikTok)
+let HISTORIAL = false;   // ¿tiene historial? (lo tiene quien es dueño de lo que scrapea)
 
 /* ---------- tema (íconos SVG, claro por defecto · ecosistema) ---------- */
 const themeBtn = document.getElementById("themeBtn");
@@ -124,6 +125,7 @@ function reapplyI18n() {
   syncFooter();
   pintarCabecera();      // migas, título de la vista y texto del botón
   pintarMenu();
+  if (window.histTraducir) window.histTraducir();   // los textos de sus filas, antes de repintarlas
   repintarTablas();
   pintarAvanzadas();     // el aviso de cuántas opciones avanzadas hay cargadas
   if (typeof currentSobre !== "undefined" && currentSobre) { try { render(currentSobre); } catch (e) {} }

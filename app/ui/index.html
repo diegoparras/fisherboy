@@ -72,6 +72,7 @@
       <a class="nav-it hidden" href="#/rastrear" data-vista="rastrear"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2"/></svg><span data-i18n="nav.v.rastrear">Rastrear un sitio</span></a>
       <a class="nav-it" href="#/redes" data-vista="redes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg><span data-i18n="nav.v.redes">Redes sociales</span></a>
       <a class="nav-it hidden" href="#/video-y-audio" data-vista="video-y-audio"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="m22 8-6 4 6 4z"/></svg><span data-i18n="nav.v.video">Video y audio</span></a>
+      <a class="nav-it hidden" href="#/historial" data-vista="historial"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><span data-i18n="nav.v.historial">Historial</span></a>
       <div class="nav-g" data-i18n="nav.g.sistema">Sistema</div>
       <a class="nav-it hidden" id="iaBtn" href="#/modelo-de-ia" data-vista="modelo-de-ia"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 10h4v4h-4zM9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg><span data-i18n="nav.v.ia">Modelo de IA</span></a>
       <a class="nav-it hidden" href="#/navegador-en-la-nube" data-vista="navegador-en-la-nube"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10h-1.3A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg><span data-i18n="nav.v.nube">Navegador en la nube</span></a>
@@ -174,6 +175,8 @@
         <p class="help" style="margin-top:0" data-i18n-html="media.v.nota">Pegá la dirección de un <b>video, un audio o una galería</b> (YouTube, Vimeo, X, Instagram, SoundCloud y otros) y elegí qué bajar. Si el sitio pide iniciar sesión, cargá cookies o una sesión de navegador en las opciones avanzadas.</p>
         <p class="vista-aviso hidden" id="media-aviso" role="status"></p>
       </div><!-- /video-y-audio -->
+      <!-- Lo que se cargó desde el historial («volver a lanzar») y qué secretos faltan. -->
+      <p class="vista-aviso hidden" id="relanzar-aviso" role="status"></p>
 
       <!-- Opciones avanzadas: un panel a la derecha (cajón en pantallas angostas). Sigue dentro
            del formulario, así sus campos viajan con el trabajo esté abierto o cerrado. -->
@@ -355,6 +358,21 @@
       </div>
       <div class="meta" id="meta"></div>
       <div id="result-body"></div>
+    </div>
+  </div>
+  </section>
+
+  <!-- Historial: lo que quedó guardado de lo scrapeado (/api/historial) -->
+  <section class="vista hidden" data-vistas="historial">
+  <div class="panel">
+    <p class="vista-aviso hidden" id="hist-sin-almacen" role="status" data-i18n="hist.sinAlmacen">Este servidor no tiene dónde guardar el historial.</p>
+    <p class="vista-aviso hidden" id="hist-aviso" role="status"></p>
+    <div id="hist-cuerpo">
+      <div class="hist-barra">
+        <p class="help" id="hist-resumen" role="status"></p>
+        <button type="button" class="fbtn peligro hidden" id="hist-borrar-todo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/></svg><span data-i18n="hist.borrarTodo">Borrar todo</span></button>
+      </div>
+      <div id="hist-tabla"></div>
     </div>
   </div>
   </section>
@@ -649,6 +667,7 @@
 <script src="/ui/js/resultado.js"></script>
 <script src="/ui/js/media.js"></script>
 <script src="/ui/js/envio.js"></script>
+<script src="/ui/js/historial.js"></script>
 <script src="/ui/js/editor.js"></script>
 <script src="/ui/js/arranque.js"></script>
 </body>

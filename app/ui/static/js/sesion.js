@@ -48,7 +48,7 @@ function applyCaps(role, caps, authEnabled) {
   });
   // Qué vistas ve este rol en este servidor: el menú lateral muestra sólo esas, y la ruta
   // se vuelve a mirar (un enlace a una vista prohibida cae en la inicial).
-  permitirVistas({ rol: role, caps: cap, media: VIDEO_DL || GALLERY_DL || COMMENTS_DL || IG_DATA });
+  permitirVistas({ rol: role, caps: cap, media: VIDEO_DL || GALLERY_DL || COMMENTS_DL || IG_DATA, historial: HISTORIAL });
 }
 
 // Modos de privacidad permitidos por el rol: deshabilita los prohibidos y, si el
@@ -84,6 +84,7 @@ async function checkSession() {
     GALLERY_DL = !!d.gallery_download;
     IG_DATA = !!d.instagram_data;
     COMMENTS_DL = !!d.comments_download;
+    HISTORIAL = !!d.historial;
     applyCaps(d.role, d.caps, d.auth_enabled);
     // Sin volumen de datos o sin SECRET_KEY las sesiones guardadas viven sólo en memoria: se
     // le avisa a quien puede guardarlas. Un servidor que no lo informa no dispara el aviso.
