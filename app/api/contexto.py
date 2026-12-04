@@ -15,6 +15,7 @@ from ..ajustes_ia import AjustesIA
 from ..almacen import Almacen
 from ..config import Settings
 from ..historial import Historial
+from ..lotes import Lotes
 from ..queue import JobQueue
 from ..recolector import Recolector
 from ..security import auth
@@ -30,6 +31,7 @@ class Contexto:
     almacen: Almacen        # lo que sobrevive a un reinicio (opcional: ver app/almacen.py)
     historial: Historial    # lo scrapeado que queda guardado (vive en el almacén)
     recolector: Recolector  # pasa al historial lo que el worker avisa que terminó
+    lotes: Lotes            # los lotes (en Redis) y el hilo que los mete en la cola de a tandas
 
     def download_enabled(self) -> None:
         """Corta con 403 si la descarga vía Fisherboy está apagada. La usan descargas y redes."""

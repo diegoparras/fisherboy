@@ -153,5 +153,9 @@ def registrar_me(app: FastAPI, ctx: Contexto) -> None:
                 "historial": (bool(auth.caps_for(role).get("historial"))
                               and not ctx.historial.apagado
                               and auth.dueno_de(request) is not None),
+                # Cuántas direcciones admite un lote para este rol; 0 = no tiene lotes (un
+                # visitante anónimo no es dueño de nada).
+                "lotes": (int(auth.caps_for(role).get("lotes") or 0)
+                          if auth.dueno_de(request) is not None else 0),
                 "sesiones_persistentes": ctx.sesiones_persistentes(),
                 "allowed_modes": allowed_modes, "default_mode": app.state.policy._default.value}

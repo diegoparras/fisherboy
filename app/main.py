@@ -19,6 +19,7 @@ from .api import (
     descargas,
     historial,
     login_pantalla,
+    lotes,
     redes,
     sesion,
     sistema,
@@ -28,6 +29,7 @@ from .api.contexto import Contexto
 from .config import Settings, get_settings
 from .historial import Historial
 from .logging import get_logger, setup_logging
+from .lotes import Lotes
 from .privacy_policy import PrivacyPolicy, get_policy
 from .queue import JobQueue, get_queue
 from .recolector import Recolector
@@ -171,6 +173,8 @@ def create_app(
     _historial = Historial(_almacen, settings.data_dir, dias=settings.historial_dias,
                            maximo=settings.historial_max, max_mb=settings.historial_max_mb)
     _recolector = Recolector(_queue, _historial)
+    # Los lotes viven en Redis; el hilo los va metiendo en la cola de a tandas.
+    _lotes = Lotes(_queue, tanda=settings.lote_tanda)
 
     @asynccontextmanager
     async def _vida(app_):
@@ -178,6 +182,7 @@ def create_app(
             # Sin hilo que purgue (historial apagado o sin almacén): una pasada al arrancar,
             # así apagarlo no deja lo ya guardado escondido en el disco.
             _historial.purgar()
+        _lotes.arrancar()
         try:
             if _mcp is not None:
                 async with _mcp.lifespan(app_):
@@ -186,6 +191,7 @@ def create_app(
                 yield
         finally:
             _recolector.detener()
+            _lotes.detener()
 
     # La telemetría nativa de FastAPI (OpenTelemetry) va apagada: Fisherboy no exporta trazas
     # (las métricas salen por /metrics, con prometheus-client). Prendida, se activa sola según
@@ -244,7 +250,8 @@ def create_app(
             return None
 
     ctx = Contexto(settings=settings, queue=_queue, ajustes_ia=_ajustes_ia,
-                   almacen=_almacen, historial=_historial, recolector=_recolector)
+                   almacen=_almacen, historial=_historial, recolector=_recolector,
+                   lotes=_lotes)
     app.state.ctx = ctx
 
     # El orden de registro es el de siempre y no se toca: es el orden en que se prueban las rutas
@@ -257,6 +264,7 @@ def create_app(
     sesion.registrar_me(app, ctx)
     trabajos.registrar(app, ctx, _reversible)
     historial.registrar(app, ctx)
+    lotes.registrar(app, ctx)
     descargas.registrar_archivos(app, ctx)
     login_pantalla.registrar(app, ctx)
     agente.registrar(app, ctx)

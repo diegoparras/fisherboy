@@ -85,6 +85,34 @@ class JobRequest(BaseModel):
     session: str | None = None            # nombre de sesión de browser a reusar/guardar (login persistente)
 
 
+class LoteRequest(BaseModel):
+    """Lo que entra por POST /api/lotes: una lista de direcciones y las opciones de un trabajo
+    de una sola página, que valen para todas. Lo que sirve para rastrear o para redes está
+    sólo para poder rechazarlo con un motivo claro."""
+
+    urls: list[str]
+    rol: Rol | None = None
+    privacy_mode: PrivacyMode | None = None
+    output_format: OutputFormat = OutputFormat.MARKDOWN
+    extract_schema: dict | None = None
+    capture_api: bool = False
+    tier_hint: FetchTier | None = None
+    callback_url: HttpUrl | None = None
+    proxy: str | None = None
+    captcha_api_url: str | None = None
+    captcha_api_key: str | None = None
+    cookies: str | None = None
+    cookies_browser: str | None = None
+    actions: list[dict] | None = None
+    login: dict | None = None
+    session: str | None = None
+    # No admitidos en un lote (400 si vienen prendidos):
+    crawl_depth: int = 0
+    paginate: bool = False
+    social: bool = False
+    tarantula: bool = False
+
+
 class RevertRequest(BaseModel):
     """Pedido de rehidratación de contenido pseudonimizado. Ver ADR-005."""
 
