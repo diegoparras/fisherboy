@@ -145,6 +145,26 @@ living only in memory. For personal use that's the right trade; just know it's a
 Sessions also expire on their own after `BROWSER_SESSION_TTL_S` (7 days by default; set it to
 `2592000` for 30).
 
+### Who owns jobs and saved sessions
+
+A job and a saved browser session belong to an **owner**, and the owner survives logging in
+again (the login cookie lasts 12 hours; your work shouldn't vanish with it).
+
+| How you get in | The owner is | So |
+|---|---|---|
+| Role password (`GOD/ANGEL/HUMAN_PASSWORD`) | the **role** | Everyone who knows the `angel` password shares the `angel` jobs and saved sessions. |
+| Federated login (`AUTH_MODE=federado`) | the **person** | Each person sees only their own, whatever their role. |
+| `API_TOKEN` | the token's role (`API_TOKEN_ROLE`) | Same pool as people logging in with that role's password. |
+| MCP | `MCP_ROLE` | Same pool as that role. |
+| `HUMAN_OPEN` (anonymous demo) | nobody | A job is fetched by its random id; saved sessions are not available. |
+
+`dios` can fetch any job by its id. If you need to keep people apart, use federated login:
+with role passwords there is no "person" to tell them apart by.
+
+Upgrading from 1.17 with role passwords: browser sessions saved before the upgrade were tied
+to the login that saved them and are no longer found. They expire on their own; log in on
+screen once more to save them again.
+
 ### AI model: env vars or the UI
 
 LLM extraction (`output_format=json`) and the AI agent need a model. There are two ways to
