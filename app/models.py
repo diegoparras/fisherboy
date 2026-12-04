@@ -166,4 +166,7 @@ class Sobre(BaseModel):
 _SENSITIVE_META = frozenset({
     "proxy", "captcha_api_url", "captcha_api_key", "cookies", "cookies_browser",
     "callback_url", "owner_jti", "dueno", "actions", "login", "artifacts",
+    # De un programado: la huella de esta corrida y la de la anterior. No dicen nada del
+    # contenido, pero son control interno y pesan: no salen por la API ni por el webhook.
+    "programado", "huella",
 })

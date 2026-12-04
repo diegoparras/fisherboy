@@ -82,11 +82,11 @@ camino de siempre (el recolector), se anota la corrida.
 - `ROLE_CAPS[...]["programar"]`: humano 0, ángel 10, dios 50.
 - Config: `programado_min_minutos` (60), `programado_cada_s` (30), `programado_corte_s` (7200).
 
-- [ ] Pruebas: `proxima` en los tres tipos (incluido «hoy ya pasó la hora» y cambio de
+- [x] Pruebas: `proxima` en los tres tipos (incluido «hoy ya pasó la hora» y cambio de
   semana); mínimo entre corridas; un pedido con proxy, cookies, login, resolvedor o acciones
   con secreto se rechaza nombrando cuál; tope por rol; el de otro no existe; el webhook no
   queda en claro en el archivo; sin almacén `disponible()` es False y nada lanza.
-- [ ] Implementar, ver las pruebas pasar, commit.
+- [x] Implementar, ver las pruebas pasar, commit.
 
 ### Tarea 2: la huella y la comparación
 
@@ -102,22 +102,29 @@ cuatro ramas), `app/models.py` (`_SENSITIVE_META`). Pruebas: `tests/test_huella.
     resumen del registro entero.
   - sin registros: `{"tipo": "lineas", "l": [resumen, …]}` del Markdown, línea por línea, sin
     espacios de más, sin líneas vacías y sin las que contengan algún texto de `ignorar`.
-  - Los resúmenes son HMAC-SHA256 con `secreto`, cortados a 16 caracteres. Tope: 20.000
-    líneas o 5.000 registros (lo que sobra se resume junto en una entrada).
+  - con registros **y** texto (la araña: registros más el texto de cada página): la de
+    registros con una lista `l` además, y se comparan las dos cosas.
+  - Los resúmenes son HMAC-SHA256 con `secreto`, cortados a 16 caracteres. Tope: 5.000
+    líneas o 1.000 registros (lo que sobra se resume junto en una entrada). El tope es bajo
+    porque la huella viaja en el sobre, la anterior y la nueva.
+  - Sin `secreto` devuelve `None`: sin `SECRET_KEY` no hay comparación.
 - `comparar(antes: dict | None, ahora: dict) -> dict`:
   `{"primera": bool, "cambio": bool, "nuevos": n, "se_fueron": n, "cambiaron": n,
   "campos": [nombres], "lineas_mas": n, "lineas_menos": n}`. Si cambia el tipo de huella
   (antes líneas, ahora registros) es un cambio sin detalle.
 - El pipeline deja `sobre.meta["huella"]` sólo si `sobre.meta["programado"]` existe.
+  Qué se compara en cada rama: página común (también con salida JSON) → el Markdown que se
+  trajo, no lo que redactó el modelo; redes → las publicaciones; captura de API → los
+  registros y, si no hay, todo lo capturado; araña → registros más el texto de cada página.
   `huella` y `programado` entran en `_SENSITIVE_META`: no salen por la API, el callback ni
   el historial.
 
-- [ ] Pruebas: mismo contenido → sin cambio; una línea con la hora, ignorada, no cuenta; un
+- [x] Pruebas: mismo contenido → sin cambio; una línea con la hora, ignorada, no cuenta; un
   registro nuevo, uno que se fue y uno que cambió de precio se cuentan bien y dicen el campo,
   no el valor; el orden de los registros no importa; en modo opaco dos corridas del mismo
   contenido dan la misma huella aunque el anonimizador devuelva marcadores distintos; la
   huella no contiene ningún texto del contenido; un trabajo común no lleva huella.
-- [ ] Implementar, commit.
+- [x] Implementar, commit.
 
 ### Tarea 3: el que dispara
 
