@@ -65,7 +65,9 @@ class Almacen:
 
     def _preparar(self) -> None:
         """Crea el archivo si falta y corre las migraciones pendientes, cada una entera o nada."""
-        os.makedirs(os.path.dirname(self.ruta), exist_ok=True)
+        carpeta = os.path.dirname(self.ruta)
+        if not os.path.isdir(carpeta):      # no se inventa: es quien despliega el que la monta
+            raise FileNotFoundError(carpeta)
         con = self._conectar()
         try:
             con.execute("PRAGMA journal_mode=WAL")

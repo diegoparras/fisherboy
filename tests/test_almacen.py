@@ -33,9 +33,12 @@ def test_crea_el_archivo_con_sus_tablas(tmp_path):
     assert _version(a.ruta) == len(mod.MIGRACIONES)
 
 
-def test_crea_la_carpeta_si_no_existe(tmp_path):
-    a = Almacen(str(tmp_path / "datos" / "adentro"))
-    assert a.disponible() is True
+def test_no_inventa_la_carpeta_de_datos(tmp_path):
+    """Si DATA_DIR no existe es que nadie montó dónde guardar: no se crea una por las suyas
+    (en desarrollo, el `/data` por defecto terminaría en la raíz del disco)."""
+    carpeta = tmp_path / "datos"
+    assert Almacen(str(carpeta)).disponible() is False
+    assert not carpeta.exists()
 
 
 def test_reabrir_no_repite_las_migraciones(tmp_path):
