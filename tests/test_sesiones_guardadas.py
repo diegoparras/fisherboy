@@ -94,6 +94,15 @@ def test_purgar_borra_las_vencidas(tmp_path, fake_redis, reloj):
     assert [f["nombre"] for f in _filas(tmp_path)] == ["nueva"]
 
 
+def test_al_guardar_una_se_van_las_vencidas_de_cualquiera(tmp_path, fake_redis, reloj):
+    """Una sesión vencida que nadie vuelve a pedir no queda para siempre en el archivo."""
+    s = _armar(tmp_path, fake_redis)
+    s.save("angel", "vieja", ESTADO)
+    reloj["t"] += 31 * DIA
+    s.save("p:u-ana", "nueva", ESTADO)
+    assert [f["nombre"] for f in _filas(tmp_path)] == ["nueva"]
+
+
 # --------------------------------------------------------------------------- lo que guarda el worker
 def test_lo_que_el_worker_dejo_en_redis_pasa_al_archivo(tmp_path, fake_redis, reloj):
     """El worker sólo escribe en Redis. Si ahí hay una copia, es la más nueva."""

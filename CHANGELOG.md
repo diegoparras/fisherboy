@@ -3,6 +3,44 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 Versionado semántico. Cada versión publicada tiene su sección: sin ella, el CI no publica.
 
+## [1.19.0] - 2026-12-04
+
+### Agregado
+- **Las sesiones guardadas sobreviven a un reinicio.** El login que hacés en pantalla ya no
+  depende de que Redis conserve su memoria: la API guarda un original **cifrado** en la
+  carpeta de datos (`/data`) y lo repone sola cuando hace falta. Si Redis se reinicia o se
+  redespliega, el próximo trabajo con esa sesión entra igual, sin volver a iniciar sesión.
+  Vale para los trabajos, la descarga de video, el login en pantalla y el agente.
+- **La pantalla avisa cuando no hay dónde guardar.** Si al servidor le falta el volumen de
+  datos o la `SECRET_KEY`, debajo del campo de sesión aparece un aviso: las sesiones siguen
+  andando, pero se pierden si el servidor se reinicia.
+
+### Cambiado
+- Las sesiones guardadas duran **30 días** sin usarse (antes 7). Se cambia con
+  `BROWSER_SESSION_TTL_S`.
+
+### Seguridad
+- Las cookies de una sesión guardada ahora quedan **escritas en el disco del servidor,
+  cifradas** con una clave derivada de `SECRET_KEY`. Lo cifrado lleva adentro de quién es la
+  sesión, así que copiar una fila a otro dueño dentro del archivo no sirve; y el dueño se
+  guarda resumido, no en claro.
+- Si cambiás `SECRET_KEY`, las sesiones guardadas dejan de poder abrirse: hay que iniciar
+  sesión en pantalla otra vez.
+
+### Para quien despliega
+- Hace falta lo mismo que para el modelo de IA: **un volumen en `/data` en el servicio de la
+  API** (no en el worker) y una **`SECRET_KEY` fija**. Sin eso todo funciona como en 1.18.0.
+- El worker no cambia: sigue sin volumen y lee las sesiones de Redis.
+- Las sesiones que ya estaban guardadas entran solas al archivo la primera vez que se usan.
+- La persistencia de Redis deja de ser lo que mantiene tu login. El detalle, en
+  `docs/DEPLOY.md` («Saved browser sessions: what keeps your login»).
+
+### Interno
+- `app/almacen.py`: un archivo SQLite (`fisherboy.db`) en `DATA_DIR`, con migraciones
+  numeradas, que sólo toca la API. Es opcional: si no se puede abrir, se avisa una vez y lo
+  demás sigue. Es la base del historial, los lotes y los trabajos programados que vienen.
+- `/api/me` informa `almacen` y `sesiones_persistentes`.
+
 ## [1.18.0] - 2026-12-04
 
 ### Cambiado

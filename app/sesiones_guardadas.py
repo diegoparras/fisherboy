@@ -186,6 +186,7 @@ class SesionesGuardadas:
         if self.persistentes():
             try:
                 en_disco = self._escribir(_dueno_h(owner), nombre, state)
+                self.purgar()       # de paso: las vencidas que nadie volvió a pedir
             except _ERRORES as e:
                 log.warning("la sesión no se pudo guardar en el almacén (%s)", type(e).__name__)
         return en_redis or en_disco

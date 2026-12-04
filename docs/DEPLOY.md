@@ -85,8 +85,9 @@ image is simplest.
    `python -m app.worker` and the **same env** — including the **same `SECRET_KEY`**.
 8. Add the **PO Token provider** — see below. Without it, YouTube downloads fail.
 9. On the **API service only**, add a **volume mounted at `/data`** — see
-   [AI model](#ai-model-env-vars-or-the-ui) below. Without it, what you set from the UI is
-   lost on the next redeploy.
+   [AI model](#ai-model-env-vars-or-the-ui) and
+   [saved browser sessions](#saved-browser-sessions-what-keeps-your-login) below. Without it,
+   what you set from the UI and the logins you saved are lost on the next redeploy.
 
 ### YouTube downloads: the PO Token provider (bgutil)
 
@@ -129,21 +130,37 @@ have to add it as its own service**, because EasyPanel doesn't read the compose 
 > the digest pin is your main lever there — keep the service without a public domain so it's
 > only reachable inside the project.
 
-### Redis: turn on persistence, or you'll be logging in again
+### Saved browser sessions: what keeps your login
 
-The compose files run Redis with `--appendonly yes` and a volume, on purpose. It's not about
-the queue — a lost job just gets re-queued — it's about the **browser sessions**: if Redis comes
-back empty, the login you did by hand in the browser window is gone and you have to redo it.
+A login you do by hand in the browser window is saved under the name you gave it. It is kept
+in two places:
 
-**EasyPanel doesn't read the compose file**, so if you created the Redis service by hand there,
-change it in EasyPanel: command `redis-server --appendonly yes --appendfsync everysec`, and give
-it a volume mounted at `/data`.
+- **The original, on the `/data` volume of the API** — inside `fisherboy.db`, **encrypted**
+  with a key derived from `SECRET_KEY`. This is what survives a restart or a redeploy.
+- **A working copy in Redis** — the only one the worker sees. If Redis comes back empty, the
+  API puts the copy back the next time the session is used (a job, a video download, the
+  browser window).
 
-Note what this implies: your session cookies end up **written to the server's disk** instead of
-living only in memory. For personal use that's the right trade; just know it's a trade.
+So a login survives when two things are true — the same two the AI model needs:
 
-Sessions also expire on their own after `BROWSER_SESSION_TTL_S` (7 days by default; set it to
-`2592000` for 30).
+1. **A volume mounted at `/data` on the API service** (not on the worker).
+2. **A fixed `SECRET_KEY`.**
+
+When either is missing nothing breaks: sessions live in Redis only, and the UI says so under
+the session field.
+
+Things worth knowing:
+
+- Your session cookies are **written to the server's disk**, encrypted. Whoever has both the
+  volume and `SECRET_KEY` can read them. For personal use that's the right trade; just know
+  it's a trade.
+- **Change `SECRET_KEY` and the saved sessions can no longer be opened**: log in on screen
+  again.
+- Sessions expire after `BROWSER_SESSION_TTL_S` (**30 days** by default) without being used.
+- The worker needs nothing new: no volume, the same `SECRET_KEY` as always.
+- **Redis persistence is no longer what keeps your login.** The compose files still run Redis
+  with `--appendonly yes` and a volume, which spares you re-queuing jobs after a Redis
+  restart. On EasyPanel, where you create the Redis service by hand, that is now optional.
 
 ### Who owns jobs and saved sessions
 
@@ -313,7 +330,8 @@ Optional add‑ons: `docker-compose.observability.yml` (Prometheus + Loki + Graf
 | `YT_COOKIES` / `YT_PROXY` | — | Session cookies file + proxy for yt‑dlp. The answer to `Sign in to confirm you're not a bot` (burned datacenter IP) — a different wall than the PO token. |
 | `LLM_API_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | — | The AI model, for `output_format=json` (LLM extraction) and the AI agent. Set on API **and** worker. The UI setting overrides them — see [AI model](#ai-model-env-vars-or-the-ui). |
 | `LLM_PROVIDER` | — | Empty = OpenAI format at `LLM_API_BASE_URL`. `anthropic` = the Anthropic API (no URL needed). |
-| `DATA_DIR` | `/data` | Where the API stores what is set from the UI. Mount a volume there, API only. |
+| `DATA_DIR` | `/data` | Where the API stores what has to survive a restart: what is set from the UI and the saved browser sessions (encrypted). Mount a volume there, API only. |
+| `BROWSER_SESSION_TTL_S` | `2592000` | How long a saved browser session lives without being used (30 days). |
 | `ALLOW_PRIVATE_TARGETS` | `0` | Dev/test only — **disables SSRF protection**. Never in prod. |
 
 Full list with comments: [`.env.example`](../.env.example).
@@ -325,7 +343,8 @@ Full list with comments: [`.env.example`](../.env.example).
 Before exposing Fisherboy to anyone but you:
 
 - [ ] Set `SECRET_KEY` (same on all replicas **and the worker**) and `GOD/ANGEL/HUMAN_PASSWORD`.
-- [ ] A volume at `/data` on the API service, if you set the AI model from the UI.
+- [ ] A volume at `/data` on the API service: it keeps the saved browser sessions and the AI
+      model set from the UI.
 - [ ] **Do not** set `FISHERBOY_OPEN_GOD` or `HUMAN_OPEN`.
 - [ ] `COOKIE_SECURE=1` behind HTTPS (EasyPanel/your reverse proxy terminates TLS).
 - [ ] `ALLOW_PRIVATE_TARGETS=0`.

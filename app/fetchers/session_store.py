@@ -8,8 +8,10 @@ bajo un nombre elegido por el usuario, y el próximo job que pida esa sesión ar
     job 2: {"url": ".../panel", "session": "mi-sitio"}          → entra directo, sin login
 
 Seguridad, dos decisiones que importan:
-- El estado es UN SECRETO (son cookies de sesión vivas). Vive solo en Redis con TTL, nunca en
-  el Sobre ni en el disco, y no se devuelve por ninguna API: se usa y se descarta.
+- El estado es UN SECRETO (son cookies de sesión vivas). Acá vive en Redis con TTL; nunca
+  viaja en el Sobre ni se devuelve por ninguna API. Esta es la copia de trabajo, la única que
+  ve el worker. El original que sobrevive a un reinicio lo guarda la API en el disco, cifrado:
+  ver `app/sesiones_guardadas.py`.
 - La clave incluye al DUEÑO. Sin eso, cualquiera que adivinara el nombre "mi-sitio" heredaría
   la sesión logueada de otro. El nombre es del usuario; el namespace lo pone el server.
 """

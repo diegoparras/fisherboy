@@ -1,7 +1,7 @@
 # Almacén en disco y sesiones cifradas — plan de implementación (etapa 1c de la 2.0)
 
 > **Para quien lo ejecute:** se implementa tarea por tarea, con TDD. Los pasos usan casillas
-> (`- [ ]`) para seguir el avance.
+> (`- [x]`) para seguir el avance.
 
 **Meta:** que una sesión de navegador guardada sobreviva a un reinicio, y dejar listo el
 archivo donde después van el historial, los lotes y los programados.
@@ -62,10 +62,10 @@ extensión), no acá.
   `sesiones(dueno TEXT, nombre TEXT, cifrada TEXT, huella TEXT, actualizada INTEGER,
   vence INTEGER, PRIMARY KEY (dueno, nombre))`.
 
-- [ ] Tests: crea el archivo y la tabla; reabrir no repite migraciones; una migración que
+- [x] Tests: crea el archivo y la tabla; reabrir no repite migraciones; una migración que
   falla no deja la versión a medias; carpeta imposible → `disponible()` False sin lanzar;
   archivo que no es SQLite → False; commit y rollback de `conexion()`.
-- [ ] Implementar, verde, commit.
+- [x] Implementar, verde, commit.
 
 ### Tarea 2: sesiones guardadas en el archivo, cifradas
 
@@ -75,31 +75,31 @@ extensión), no acá.
 con `persistentes() -> bool`, `load(owner, name) -> dict | None`, `save(owner, name, state)
 -> bool`, `delete(owner, name) -> bool`, `conciliar(owner, name) -> None`, `purgar() -> int`.
 
-- [ ] Tests: guardar escribe en los dos lados y en el archivo no hay nada legible; Redis
+- [x] Tests: guardar escribe en los dos lados y en el archivo no hay nada legible; Redis
   vacío → `load` repone desde el archivo, con el tiempo que le queda; Redis con una copia más
   nueva → `conciliar` la pasa al archivo; sin cambios no reescribe; vencida → no se repone y
   se borra; otra `SECRET_KEY` → como si no estuviera; fila movida a otro dueño → no abre;
   Redis caído → sale del archivo; sin almacén o sin secreto → igual que el guardado de hoy;
   `delete` borra de los dos lados.
-- [ ] Implementar, verde, commit.
+- [x] Implementar, verde, commit.
 
 ### Tarea 3: enganchar la API
 
 **Archivos:** `app/api/contexto.py`, `app/main.py`, `app/api/trabajos.py`,
 `app/api/descargas.py`, `app/api/sesion.py`, `app/config.py`; tests de rutas.
 
-- [ ] `Contexto.almacen` y `Contexto.login_store()` devuelve `SesionesGuardadas` (login en
+- [x] `Contexto.almacen` y `Contexto.login_store()` devuelve `SesionesGuardadas` (login en
   pantalla, VNC y agente no cambian: misma interfaz). El puente del video usa el mismo.
-- [ ] `POST /api/jobs` con `session`: concilia antes de encolar. `GET /api/jobs/{id}` de un
+- [x] `POST /api/jobs` con `session`: concilia antes de encolar. `GET /api/jobs/{id}` de un
   trabajo terminado que usó una sesión: concilia.
-- [ ] `GET /api/me`: `"almacen"` y `"sesiones_persistentes"`.
-- [ ] `BROWSER_SESSION_TTL_S` por defecto 30 días.
-- [ ] Tests de punta a punta con `DATA_DIR` temporal: guardar, vaciar Redis, encolar → el
+- [x] `GET /api/me`: `"almacen"` y `"sesiones_persistentes"`.
+- [x] `BROWSER_SESSION_TTL_S` por defecto 30 días.
+- [x] Tests de punta a punta con `DATA_DIR` temporal: guardar, vaciar Redis, encolar → el
   worker la encuentra; sin `DATA_DIR` usable → todo como antes.
 
 ### Tarea 4: la interfaz avisa, documentación y cierre
 
-- [ ] Aviso bajo el campo de sesión cuando `sesiones_persistentes` es falso (7 idiomas);
+- [x] Aviso bajo el campo de sesión cuando `sesiones_persistentes` es falso (7 idiomas);
   test estático y en Chromium.
-- [ ] `docs/DEPLOY.md`, `docs/ACTIONS.md`, encabezado de `session_store.py`, `.env.example`.
-- [ ] `CHANGELOG.md` `[1.19.0]`, versión, `pytest` completo, `ruff`, commit.
+- [x] `docs/DEPLOY.md`, `docs/ACTIONS.md`, encabezado de `session_store.py`, `.env.example`.
+- [x] `CHANGELOG.md` `[1.19.0]`, versión, `pytest` completo, `ruff`, commit.
