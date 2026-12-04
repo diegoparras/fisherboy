@@ -133,7 +133,7 @@ class Settings:
         # contenido.
         self.historial_dias = int(e.get("HISTORIAL_DIAS", "30"))
         self.historial_max = int(e.get("HISTORIAL_MAX", "2000"))
-        self.historial_max_mb = int(e.get("HISTORIAL_MAX_MB", "20"))
+        self.historial_max_mb = float(e.get("HISTORIAL_MAX_MB", "20"))
         # La acción `eval` corre JS ARBITRARIO en la página. Apagada por defecto a propósito:
         # un script puede pedirle cosas a la red interna desde el browser del server (un SSRF
         # que esquiva el chequeo de la URL). Encenderla es una decisión consciente, y aun

@@ -100,15 +100,16 @@ test `tests/test_historial_api.py`.
   (hace una pasada del recolector antes de listar).
 - `GET /api/historial/{id}` → el sobre público. `DELETE /api/historial/{id}`,
   `DELETE /api/historial`.
+  Lo borrado también se quita de Redis (si no, se seguiría viendo por su id hasta vencer).
 - `GET /api/jobs/{id}` y `GET /api/jobs/{id}/artifacts/{name}`: si ya no está en Redis,
   buscan en el historial del que pregunta.
 - `ROLE_CAPS`: `historial: True` en los tres roles. `/api/me`: `"historial"` (hay dueño y el
   rol lo habilita; que haya almacén se ve en `"almacen"`).
 - Sin sesión 401; anónimo (sin dueño) 403.
 
-- [ ] Tests: «Qué puede salir mal» 4 y 5 por las rutas; sin almacén; el respaldo de
+- [x] Tests: «Qué puede salir mal» 4 y 5 por las rutas; sin almacén; el respaldo de
   `GET /api/jobs/{id}`.
-- [ ] Implementar, verde, commit.
+- [x] Implementar, verde, commit.
 
 ### Tarea 4: la pantalla
 

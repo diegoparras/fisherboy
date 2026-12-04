@@ -13,7 +13,17 @@ from fastapi.responses import JSONResponse
 
 from . import __version__, ajustes_api, ajustes_ia, novedades
 from .almacen import Almacen
-from .api import agente, cloudflare, descargas, login_pantalla, redes, sesion, sistema, trabajos
+from .api import (
+    agente,
+    cloudflare,
+    descargas,
+    historial,
+    login_pantalla,
+    redes,
+    sesion,
+    sistema,
+    trabajos,
+)
 from .api.contexto import Contexto
 from .config import Settings, get_settings
 from .historial import Historial
@@ -243,6 +253,7 @@ def create_app(
     sistema.registrar_novedades(app)
     sesion.registrar_me(app, ctx)
     trabajos.registrar(app, ctx, _reversible)
+    historial.registrar(app, ctx)
     descargas.registrar_archivos(app, ctx)
     login_pantalla.registrar(app, ctx)
     agente.registrar(app, ctx)

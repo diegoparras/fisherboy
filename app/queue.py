@@ -84,6 +84,12 @@ class JobQueue:
     def terminado_listo(self, job_id: str) -> None:
         self._r.lrem(_TERMINADOS_KEY, -1, job_id)
 
+    def olvidar(self, sobre: Sobre) -> None:
+        """Quita de Redis un trabajo y sus capturas (lo pidió su dueño al borrarlo)."""
+        self._r.delete(self._key(sobre.job_id),
+                       *(f"{_ARTEFACTO_PREFIX}{sobre.job_id}:{n}"
+                         for n in (sobre.meta.get("artifact_names") or [])))
+
     def artefacto(self, job_id: str, nombre: str) -> bytes | None:
         """Una captura o PDF que dejaron las acciones de navegador (vive lo que el sobre)."""
         return self._r.get(f"{_ARTEFACTO_PREFIX}{job_id}:{nombre}")
