@@ -107,9 +107,13 @@ def registrar_login(app: FastAPI, ctx: Contexto, lk: Callable[[], object]) -> No
         except Exception:  # noqa: BLE001 — token inválido = sin sesión
             return RedirectResponse("/?login=error", status_code=302)
         role = _fb_role_from_lockatus(claims.get("role"))
+        # La persona viaja en la sesión: es la dueña de lo que guarde (auth.dueno_de), y así
+        # lo sigue siendo cuando vuelva a entrar.
+        sesion = auth.make_token(role, sub=claims.get("sub"),
+                                 nombre=claims.get("name") or claims.get("preferred_username"))
         resp = RedirectResponse("/", status_code=302)
         resp.delete_cookie(_OIDC_COOKIE, path="/")
-        resp.set_cookie(auth.COOKIE_NAME, auth.make_token(role), httponly=True,
+        resp.set_cookie(auth.COOKIE_NAME, sesion, httponly=True,
                         secure=settings.cookie_secure, samesite="lax",
                         max_age=auth.SESSION_TTL, path="/")
         return resp
@@ -132,7 +136,9 @@ def registrar_me(app: FastAPI, ctx: Contexto) -> None:
         ig_ok = (proxy_modes and role == "dios" and instagram.instaloader_available()
                  and bool(settings.ig_sessionid))
         allowed_modes = sorted(m.value for m in app.state.policy.allowed_modes(Rol(role)))
-        return {"role": role, "caps": auth.caps_for(role), "auth_enabled": auth.auth_enabled(),
+        nombre = auth.nombre_de(request)      # sólo con el hub federado
+        return {**({"nombre": nombre} if nombre else {}),
+                "role": role, "caps": auth.caps_for(role), "auth_enabled": auth.auth_enabled(),
                 "download_mode": settings.file_download_mode,
                 "video_download": video_ok, "ffmpeg": media.ffmpeg_available(),
                 "pot": media.pot_available(),   # PO Token provider: sin él YouTube esconde el audio

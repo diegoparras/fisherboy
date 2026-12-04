@@ -382,3 +382,22 @@ def test_el_cajon_de_avanzadas_y_el_del_menu_no_se_pisan(abrir_ui):
     assert p.evaluate(ABIERTO_MOVIL) is None, "abrir el menú cierra las avanzadas"
     _clic_menu(p, "novedades")
     assert p.evaluate(ABIERTO_MOVIL) is None and not p.is_visible("#adv-scrim")
+
+
+# --------------------------------------------------------------------------- quién entró
+def test_el_menu_muestra_el_nombre_de_quien_entro_por_el_hub(abrir_ui):
+    from tests.conftest import ME_HUMANO
+    p = abrir_ui(me={**ME_HUMANO, "nombre": "Ana <b>Pérez</b>"})
+    p.click("#menuBtn")
+    nombre = p.locator("#userName")
+    assert nombre.is_visible()
+    assert nombre.inner_text() == "Ana <b>Pérez</b>"          # como texto, nunca como HTML
+    assert p.locator("#userName b").count() == 0
+    assert p.errores == []
+
+
+def test_sin_nombre_el_menu_muestra_solo_el_rol(abrir_ui):
+    p = abrir_ui(rol="humano")
+    p.click("#menuBtn")
+    assert p.locator("#roleBadge").is_visible()
+    assert not p.locator("#userName").is_visible()
