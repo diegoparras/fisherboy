@@ -87,3 +87,17 @@ def test_get_job_does_not_leak_job_secrets(client_factory, fake_queue):
     body = client.get(f"/api/jobs/{job_id}").json()
     blob = str(body)
     assert "KEY123" not in blob and "user:pass" not in blob
+
+
+def test_la_app_no_depende_de_la_telemetria_de_fastapi(client_factory, monkeypatch):
+    """Fisherboy no exporta trazas ni métricas por OpenTelemetry. Con la telemetría nativa de
+    FastAPI prendida, una versión de `opentelemetry-api` incompatible con ella (la 1.46.0)
+    hizo fallar TODOS los pedidos. Apagada, lo que cambie esa biblioteca no nos toca."""
+    import pytest
+    otel = pytest.importorskip("opentelemetry._logs")
+
+    def _incompatible(*a, **k):
+        raise TypeError("get_logger() cambió de firma")
+
+    monkeypatch.setattr(otel, "get_logger", _incompatible)
+    assert client_factory().get("/healthz").status_code == 200
