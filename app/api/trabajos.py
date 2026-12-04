@@ -44,6 +44,23 @@ def _effective_role(request: Request, body_rol, session: str | None = None) -> s
     return session
 
 
+def _es_suyo(sobre: Sobre, request: Request) -> bool:
+    """¿Quien hace el pedido puede ver este trabajo? `dios` ve cualquiera por su id.
+
+    El trabajo es de su dueño (`auth.dueno_de`), que no cambia al volver a entrar. Un sobre
+    encolado antes de que existiera el dueño sólo trae el jti del login: para ese vale la
+    regla de entonces, hasta que venza. Uno sin dueño ni jti (visitante anónimo) se pide
+    por su id, que es al azar."""
+    role, jti = auth.identity_from_request(request)
+    if role == "dios":
+        return True
+    dueno = sobre.meta.get("dueno")
+    if dueno:
+        return dueno == auth.dueno_de(request)
+    owner = sobre.meta.get("owner_jti")
+    return not owner or owner == jti
+
+
 def registrar(app: FastAPI, ctx: Contexto, reversible: Callable[[], object]) -> None:
     """`reversible` devuelve el anonimizador reversible (o None si falta cripto); lo arma
     `create_app`, perezoso."""
@@ -57,6 +74,7 @@ def registrar(app: FastAPI, ctx: Contexto, reversible: Callable[[], object]) -> 
         # 1. autenticación + rol efectivo (de la sesión, no escalable) + identidad
         session_role, owner_jti = auth.identity_from_request(request)
         role = _effective_role(request, req.rol, session_role)
+        dueno = auth.dueno_de(request)      # de quién es: la persona o el rol, no el login
         # 1b. rate-limit de admisión por IP (anti-flood; falla abierto si no hay Redis)
         client_ip = request.client.host if request.client else "?"
         if not ratelimit.allow(_queue()._r, f"jobs:{client_ip}", limit=settings.max_jobs_per_min):
@@ -102,8 +120,10 @@ def registrar(app: FastAPI, ctx: Contexto, reversible: Callable[[], object]) -> 
             output_format=req.output_format,
         )
         sobre.meta["max_tier"] = caps["max_tier"]   # cap del escalado automático por rol
+        if dueno:
+            sobre.meta["dueno"] = dueno              # ownership en lectura (ver _es_suyo)
         if owner_jti:
-            sobre.meta["owner_jti"] = owner_jti      # dueño de la sesión (ownership en lectura)
+            sobre.meta["owner_jti"] = owner_jti      # el login; lo que mira un worker anterior
         if req.callback_url is not None:
             sobre.meta["callback_url"] = str(req.callback_url)
         if req.tier_hint is not None:
@@ -157,6 +177,10 @@ def registrar(app: FastAPI, ctx: Contexto, reversible: Callable[[], object]) -> 
             if req.login:
                 sobre.meta["login"] = req.login
         if req.session:
+            if not dueno:      # visitante anónimo: sin dueño no hay «mis sesiones»
+                raise HTTPException(
+                    status_code=403,
+                    detail="Para usar una sesión guardada necesitás iniciar sesión.")
             sobre.meta["session"] = str(req.session)[:64]
         # El worker tiene que ver lo mismo que la pantalla: si Redis se vació o quedó con
         # una copia vieja, acá se corrige antes de que el trabajo entre a la cola.
@@ -168,15 +192,14 @@ def registrar(app: FastAPI, ctx: Contexto, reversible: Callable[[], object]) -> 
 
     @app.get("/api/jobs/{job_id}")
     async def get_job(job_id: str, request: Request):
-        role, jti = auth.identity_from_request(request)
+        role = auth.role_from_request(request)
         if role is None:
             raise HTTPException(status_code=401, detail="Necesitás iniciar sesión.")
         sobre = _queue().get(job_id)
         if sobre is None:
             raise HTTPException(status_code=404, detail="job no encontrado")
         # Ownership: si el job tiene dueño y no sos vos (ni dios), 404 (no filtra existencia).
-        owner = sobre.meta.get("owner_jti")
-        if owner and role != "dios" and owner != jti:
+        if not _es_suyo(sobre, request):
             raise HTTPException(status_code=404, detail="job no encontrado")
         # Nunca devolver los secretos por-job (proxy/captcha/cookies). Ver public_dump.
         return JSONResponse(sobre.public_dump(mode="json"))
@@ -189,14 +212,13 @@ def registrar(app: FastAPI, ctx: Contexto, reversible: Callable[[], object]) -> 
         Mismo control de dueño que GET /api/jobs/{id}: si el job no es tuyo, 404 (no se filtra
         ni siquiera que existe). El nombre se restringe a los que el propio job registró, así
         que no hay forma de recorrer las claves de Redis desde acá."""
-        role, jti = auth.identity_from_request(request)
+        role = auth.role_from_request(request)
         if role is None:
             raise HTTPException(status_code=401, detail="Necesitás iniciar sesión.")
         sobre = _queue().get(job_id)
         if sobre is None:
             raise HTTPException(status_code=404, detail="job no encontrado")
-        owner = sobre.meta.get("owner_jti")
-        if owner and role != "dios" and owner != jti:
+        if not _es_suyo(sobre, request):
             raise HTTPException(status_code=404, detail="job no encontrado")
         if name not in (sobre.meta.get("artifact_names") or []):
             raise HTTPException(status_code=404, detail="ese archivo no es de este job")

@@ -221,11 +221,11 @@ def registrar_vnc(app: FastAPI, ctx: Contexto) -> None:
         from ..net import browser_vnc
 
         # Auth: el WebSocket no pasa por las dependencias HTTP, hay que validarlo a mano.
-        role, jti = auth.identity_from_request(websocket)
+        role = auth.role_from_request(websocket)
         if role is None or not auth.caps_for(role).get("capture"):
             await websocket.close(code=1008)
             return
-        if browser_vnc.obtener(token, str(jti or role)) is None:
+        if browser_vnc.obtener(token, auth.dueno_de(websocket) or "") is None:
             await websocket.close(code=1008)
             return
 

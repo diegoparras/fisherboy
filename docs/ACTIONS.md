@@ -65,7 +65,9 @@ job 2 → {"url": ".../otra-pagina", "session": "mi-sitio"}   // straight in, no
 ```
 
 Sessions live in Redis with `BROWSER_SESSION_TTL_S` and are **namespaced by owner** — guessing
-someone else's session name gets you nothing.
+someone else's session name gets you nothing. The owner is the person (federated login) or the
+role (role password, `API_TOKEN`), not the login, so a session saved today still works after
+you log in again. See [who owns what](DEPLOY.md#who-owns-jobs-and-saved-sessions).
 
 ## Screenshots and PDFs
 

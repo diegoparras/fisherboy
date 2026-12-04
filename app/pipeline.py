@@ -324,8 +324,11 @@ def _job_overrides(sobre: Sobre) -> dict:
     if session:
         kw["session_name"] = str(session)
         # El dueño namespacea la sesión: sin esto, adivinar el nombre daría acceso al login
-        # de otro usuario. owner_jti es interno y nunca sale del Sobre.
-        kw["session_owner"] = str(sobre.meta.get("owner_jti") or sobre.rol.value)
+        # de otro usuario. Es el dueño estable del trabajo (auth.dueno_de), el mismo con el
+        # que se guardó desde la pantalla. Un sobre anterior a eso sólo trae el jti del login
+        # (o nada, si entró por API_TOKEN). Ninguno de los dos sale del Sobre.
+        kw["session_owner"] = str(sobre.meta.get("dueno") or sobre.meta.get("owner_jti")
+                                  or sobre.rol.value)
     return kw
 
 

@@ -10,6 +10,13 @@ function setRoleBadge(role) {
   roleBadge.className = "badge " + role;
 }
 
+// Quién entró (sólo lo sabe el hub federado). Va como texto: es un dato de afuera.
+function setUserName(nombre) {
+  const el = document.getElementById("userName");
+  el.textContent = nombre || "";
+  el.classList.toggle("hidden", !nombre);
+}
+
 function applyCaps(role, caps, authEnabled) {
   CAPS = caps;
   setRoleBadge(role);
@@ -78,6 +85,7 @@ async function checkSession() {
     IG_DATA = !!d.instagram_data;
     COMMENTS_DL = !!d.comments_download;
     applyCaps(d.role, d.caps, d.auth_enabled);
+    setUserName(d.nombre);
     applyAllowedModes(d.allowed_modes);
     setTimeout(avisarNovedades, 400);   // "Fisherboy se actualizó a la vX.Y.Z" (una vez)
   } catch (e) { showLogin(); }
@@ -117,5 +125,6 @@ loginForm.addEventListener("submit", async (ev) => {
 logoutBtn.addEventListener("click", async () => {
   try { await fetch("/api/logout", { method: "POST" }); } catch (e) {}
   permitirVistas(null);      // sin sesión no queda a la vista nada que dependa del rol
+  setUserName("");
   showLogin();
 });

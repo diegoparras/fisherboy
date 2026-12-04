@@ -132,13 +132,13 @@ ME_HUMANO = {
 
 @pytest.fixture
 def abrir_ui(chromium, servidor_ui):
-    """abrir_ui(ruta="", rol="dios", ancho=1280) → página ya cargada, con `.errores` (consola y
+    """abrir_ui(ruta="", rol="dios", ancho=1280, me=None) → página ya cargada, con `.errores` (consola y
     excepciones) y `.trabajos` (los cuerpos de cada POST /api/jobs, que no llegan al servidor)."""
     import json
 
     contextos = []
 
-    def _abrir(ruta: str = "", *, rol: str = "dios", ancho: int = 1280, sobre=None):
+    def _abrir(ruta: str = "", *, rol: str = "dios", ancho: int = 1280, sobre=None, me=None):
         # Idioma fijo: la interfaz elige el suyo por el del navegador, y el Chromium del CI
         # arranca en inglés. Los tests afirman los textos en castellano.
         ctx = chromium.new_context(viewport={"width": ancho, "height": 900}, locale="es-AR")
@@ -150,7 +150,9 @@ def abrir_ui(chromium, servidor_ui):
         pagina.sobre = sobre or {"status": "error", "error": "prueba"}   # lo que contesta el sondeo
         pagina.on("pageerror", lambda e: pagina.errores.append(str(e)))
         pagina.on("console", lambda m: pagina.errores.append(m.text) if m.type == "error" else None)
-        if rol != "dios":
+        if me is not None:                 # lo que contesta /api/me, a medida
+            pagina.route("**/api/me", lambda r: r.fulfill(json=me))
+        elif rol != "dios":
             pagina.route("**/api/me", lambda r: r.fulfill(json=ME_HUMANO))
 
         def _trabajos(ruta_):

@@ -220,3 +220,8 @@ def test_el_panel_abierto_se_aplica_antes_de_pintar(html):
     cabeza = html[:html.index("</head>")]
     arranque = re.search(r"<script>(.*?)</script>", cabeza, re.S).group(1)
     assert "fb-avanzadas" in arranque and "data-avanzadas" in arranque
+
+
+def test_el_menu_de_usuario_tiene_lugar_para_el_nombre(html):
+    """Con el hub federado se muestra quién entró; arranca oculto y lo llena el script."""
+    assert re.search(r'<span class="menu-nombre hidden" id="userName"></span>', html)

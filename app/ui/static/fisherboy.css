@@ -640,3 +640,10 @@ th[aria-sort="descending"] .tabla-orden svg { transform: rotate(180deg); }
 .nov-num { font-family: var(--mono); font-size: 13.5px; white-space: nowrap; }
 .nov-fecha { font-family: var(--mono); font-size: 12.5px; color: var(--muted); white-space: nowrap; }
 .tabla .nov-sec:first-child { margin-top: 0; }
+
+/* Menú de usuario: el nombre de quien entró por el hub, arriba del rol. */
+.menu-nombre {
+  display: block; max-width: 220px; margin-bottom: 5px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 13.5px; font-weight: 600; color: var(--text);
+}

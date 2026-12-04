@@ -396,12 +396,18 @@ SCRAPEAR                 AGENTE              SISTEMA
 | Etapa | Qué | Versión |
 |---|---|---|
 | 0 | Menú lateral y panel de avanzadas (ya hecho, falta publicarlo) | 1.17.0 |
-| 1 | Partir `main.py` + almacén + dueño estable | 1.18.0 |
-| 2 | Historial | 1.19.0 |
-| 3 | Lotes | 1.20.0 |
-| 4 | Programados y aviso de cambios | 1.21.0 |
-| 5 | Agente: sesiones guardadas, recetas y «En vivo» | 1.22.0 |
+| 1a | Partir `main.py` en `app/api/` (sin cambios de comportamiento) | 1.17.1 |
+| 1b | Dueño estable: trabajos, sesiones guardadas y ventanas en vivo | 1.18.0 |
+| 1c | Almacén en disco y sesiones guardadas cifradas | 1.19.0 |
+| 2 | Historial | 1.20.0 |
+| 3 | Lotes | 1.21.0 |
+| 4 | Programados y aviso de cambios | 1.22.0 |
+| 5 | Agente: sesiones guardadas, recetas y «En vivo» | 1.23.0 |
 | 6 | Extensión de Chrome | **2.0.0** |
+
+La base (etapa 1) se entrega en tres partes para que cada una se pueda revisar sola: la
+primera no cambia nada para quien usa Fisherboy, la segunda cambia de quién son las cosas y
+la tercera agrega el disco.
 
 Cada etapa es una rama `feat/`, un PR y una imagen publicada. La extensión cierra porque usa
 todo lo anterior: el dueño, el historial donde deja lo que pesca y las sesiones guardadas.

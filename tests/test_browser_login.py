@@ -105,6 +105,8 @@ def test_url_privada_se_rechaza():
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
+# El dueño de una ventana es el de `auth.dueno_de`, no el login: con clave por rol es el rol
+# (acá "dios"), con el hub federado la persona ("p:<sub>").
 def _as_role(monkeypatch, role, jti="jti-test"):
     monkeypatch.setattr(auth, "identity_from_request", lambda req: (role, jti if role else None))
     monkeypatch.setattr(auth, "role_from_request", lambda req: role)
@@ -133,7 +135,7 @@ def test_start_pide_url_y_nombre(client_factory, monkeypatch):
 
 
 def test_frame_404_si_no_es_tuyo(client_factory, monkeypatch):
-    bl._SESIONES["tok"] = _SesionFalsa(dueno="jti-otro")
+    bl._SESIONES["tok"] = _SesionFalsa(dueno="p:otra-persona")
     _as_role(monkeypatch, "dios", jti="jti-mio")
     c = client_factory()
     assert c.get("/api/browser-login/tok/frame").status_code == 404
@@ -141,7 +143,7 @@ def test_frame_404_si_no_es_tuyo(client_factory, monkeypatch):
 
 def test_frame_devuelve_jpeg(client_factory, monkeypatch):
     """JPEG y no PNG: la mitad de bytes por el mismo dibujo (medido: 54 vs 117 KB)."""
-    bl._SESIONES["tok"] = _SesionFalsa(dueno="jti-mio")
+    bl._SESIONES["tok"] = _SesionFalsa(dueno="dios")
     _as_role(monkeypatch, "dios", jti="jti-mio")
     c = client_factory()
     r = c.get("/api/browser-login/tok/frame")
@@ -153,7 +155,7 @@ def test_frame_devuelve_jpeg(client_factory, monkeypatch):
 def test_frame_204_si_la_pantalla_no_cambio(client_factory, monkeypatch):
     """Pantalla quieta = cero trafico. El cliente dice hasta que cuadro tiene y no se le
     remandan los mismos bytes."""
-    bl._SESIONES["tok"] = _SesionFalsa(dueno="jti-mio")     # seq = 1
+    bl._SESIONES["tok"] = _SesionFalsa(dueno="dios")     # seq = 1
     _as_role(monkeypatch, "dios", jti="jti-mio")
     c = client_factory()
     assert c.get("/api/browser-login/tok/frame?desde=1").status_code == 204
@@ -161,7 +163,7 @@ def test_frame_204_si_la_pantalla_no_cambio(client_factory, monkeypatch):
 
 
 def test_frame_202_mientras_arranca(client_factory, monkeypatch):
-    ses = _SesionFalsa(dueno="jti-mio")
+    ses = _SesionFalsa(dueno="dios")
     ses.frame, ses.seq = b"", 0        # todavia no hubo primer cuadro
     bl._SESIONES["tok"] = ses
     _as_role(monkeypatch, "dios", jti="jti-mio")
@@ -170,7 +172,7 @@ def test_frame_202_mientras_arranca(client_factory, monkeypatch):
 
 
 def test_evento_llega_a_la_sesion(client_factory, monkeypatch):
-    ses = _SesionFalsa(dueno="jti-mio")
+    ses = _SesionFalsa(dueno="dios")
     bl._SESIONES["tok"] = ses
     _as_role(monkeypatch, "dios", jti="jti-mio")
     c = client_factory()
@@ -180,7 +182,7 @@ def test_evento_llega_a_la_sesion(client_factory, monkeypatch):
 
 
 def test_evento_guardar_va_por_su_endpoint(client_factory, monkeypatch):
-    bl._SESIONES["tok"] = _SesionFalsa(dueno="jti-mio")
+    bl._SESIONES["tok"] = _SesionFalsa(dueno="dios")
     _as_role(monkeypatch, "dios", jti="jti-mio")
     c = client_factory()
     r = c.post("/api/browser-login/tok/event", json={"tipo": "guardar"})
@@ -188,7 +190,7 @@ def test_evento_guardar_va_por_su_endpoint(client_factory, monkeypatch):
 
 
 def test_save_guarda_y_cierra(client_factory, monkeypatch):
-    ses = _SesionFalsa(dueno="jti-mio", nombre="mi-x")
+    ses = _SesionFalsa(dueno="dios", nombre="mi-x")
     bl._SESIONES["tok"] = ses
     _as_role(monkeypatch, "dios", jti="jti-mio")
     c = client_factory()
@@ -280,7 +282,7 @@ def test_vnc_start_gateado_por_rol(client_factory, monkeypatch):
 
 
 def test_vnc_save_404_si_no_es_tuyo(client_factory, monkeypatch):
-    bv._SESIONES["tok"] = _VncFalsa(dueno="jti-otro")
+    bv._SESIONES["tok"] = _VncFalsa(dueno="p:otra-persona")
     _as_role(monkeypatch, "dios", jti="jti-mio")
     c = client_factory()
     assert c.post("/api/browser-login/vnc/tok/save").status_code == 404

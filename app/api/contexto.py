@@ -51,11 +51,16 @@ class Contexto:
         return BrowserSessionStore(self.queue()._r, ttl_s=self.settings.browser_session_ttl_s)
 
     def login_ident(self, request: Request) -> str:
-        """Dueño de la sesión de login. Namespacea igual que en los jobs."""
-        role, jti = auth.identity_from_request(request)
+        """Dueño de una ventana de navegador (login en pantalla, VNC, agente) y de la sesión
+        que guarde. Es el mismo dueño que el de los trabajos (`auth.dueno_de`), así lo que se
+        guarda acá lo encuentran después, también tras volver a entrar."""
+        role = auth.role_from_request(request)
         if role is None:
             raise HTTPException(status_code=401, detail="Necesitás iniciar sesión.")
         if not auth.caps_for(role).get("capture"):
             raise HTTPException(status_code=403,
                                 detail=f"Tu rol '{role}' no habilita abrir un navegador.")
-        return str(jti or role)
+        dueno = auth.dueno_de(request)
+        if dueno is None:       # no debería pasar: ningún rol anónimo tiene `capture`
+            raise HTTPException(status_code=401, detail="Necesitás iniciar sesión.")
+        return dueno
