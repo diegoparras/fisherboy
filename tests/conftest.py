@@ -139,7 +139,9 @@ def abrir_ui(chromium, servidor_ui):
     contextos = []
 
     def _abrir(ruta: str = "", *, rol: str = "dios", ancho: int = 1280, sobre=None):
-        ctx = chromium.new_context(viewport={"width": ancho, "height": 900})
+        # Idioma fijo: la interfaz elige el suyo por el del navegador, y el Chromium del CI
+        # arranca en inglés. Los tests afirman los textos en castellano.
+        ctx = chromium.new_context(viewport={"width": ancho, "height": 900}, locale="es-AR")
         contextos.append(ctx)
         # Como alguien que ya vio esta versión: sin el cartel de novedades tapando la página.
         ctx.add_init_script(f"try {{ localStorage.setItem('fb-version-vista', '{__version__}'); }} catch (e) {{}}")
