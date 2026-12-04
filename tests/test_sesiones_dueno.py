@@ -127,9 +127,49 @@ def test_el_video_usa_la_sesion_guardada_por_otro_login_del_rol(client_factory, 
     assert "de-la-sesion" in cookies
 
 
-def test_el_video_no_usa_la_sesion_de_otra_persona(client_factory, cerrado, fake_queue,
-                                                   monkeypatch):
-    BrowserSessionStore(fake_queue._r).save("p:u-ana", "yt", ESTADO)
+@pytest.mark.parametrize("guardada_por", ["p:u-ana", "angel"])
+def test_el_video_no_usa_la_sesion_de_otro_dueno(client_factory, cerrado, fake_queue,
+                                                 monkeypatch, guardada_por):
+    """Ni la de otra persona ni la del rol: Beto entró por el hub y es dueño sólo de lo suyo."""
+    BrowserSessionStore(fake_queue._r).save(guardada_por, "yt", ESTADO)
     cookies = _bajar_con_sesion(client_factory, fake_queue, monkeypatch,
                                 auth.make_token("angel", sub="u-beto"))
     assert "de-la-sesion" not in cookies
+
+
+# --------------------------------------------------------------------------- VNC en vivo
+class _VncFalsa:
+    def __init__(self, dueno):
+        self.dueno, self.nombre, self.estado = dueno, "s", "listo"
+
+    def vencida(self):
+        return False
+
+    def cerrar(self):
+        pass
+
+
+def _codigo_de_cierre(cliente, token_de_sesion) -> int:
+    """Abre el WebSocket del VNC con esa sesión y devuelve el código con que se cierra."""
+    from starlette.websockets import WebSocketDisconnect
+    cliente.cookies.clear()
+    cliente.cookies.set(auth.COOKIE_NAME, token_de_sesion)
+    try:
+        with cliente.websocket_connect("/api/browser-login/vnc/tok/ws") as ws:
+            ws.receive_bytes()
+    except WebSocketDisconnect as e:
+        return e.code
+    return 0
+
+
+def test_el_tunel_del_vnc_es_solo_para_el_dueno(client_factory, cerrado, monkeypatch):
+    from app.net import browser_vnc
+    monkeypatch.setattr(browser_vnc, "_SESIONES", {"tok": _VncFalsa("p:u-ana")})
+    monkeypatch.setattr(browser_vnc, "VNC_PORT", 1)        # nadie escucha ahí
+    c = client_factory(COOKIE_SECURE="0")
+    RECHAZADO, SIN_VNC = 1008, 1011
+    assert _codigo_de_cierre(c, auth.make_token("angel", sub="u-beto")) == RECHAZADO
+    assert _codigo_de_cierre(c, auth.make_token("angel")) == RECHAZADO          # el rol
+    assert _codigo_de_cierre(c, auth.make_token("dios")) == RECHAZADO           # ni dios
+    # La dueña pasa la puerta: lo que falla después es que no hay un VNC de verdad.
+    assert _codigo_de_cierre(c, auth.make_token("angel", sub="u-ana")) == SIN_VNC

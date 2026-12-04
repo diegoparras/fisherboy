@@ -42,9 +42,19 @@ def test_sin_name_se_usa_el_usuario(client_factory):
     assert p["nombre"] == "ana"
 
 
-def test_un_hub_que_no_dice_quien_es_deja_la_sesion_por_rol(client_factory):
-    _, p = _entrar(client_factory, {"role": "lector"})
-    assert p["role"] == "humano" and "sub" not in p and "nombre" not in p
+def test_sin_name_ni_usuario_se_usa_el_correo(client_factory):
+    _, p = _entrar(client_factory, {"sub": "u-ana", "email": "ana@example.com", "role": "dios"})
+    assert p["nombre"] == "ana@example.com"
+
+
+def test_un_hub_que_no_dice_quien_es_deja_la_sesion_aislada(client_factory, monkeypatch):
+    """Sin `sub` no hay persona: la sesión vale, pero lo que guarde es sólo de ese login."""
+    monkeypatch.setenv("AUTH_MODE", "federado")
+    monkeypatch.delenv("FISHERBOY_OPEN_GOD", raising=False)
+    c, p = _entrar(client_factory, {"role": "editor"})
+    assert p["role"] == "angel" and "sub" not in p and "nombre" not in p
+    job = c.post("/api/jobs", json={"url": "https://1.1.1.1/"}).json()["job_id"]
+    assert c.app.state.queue.get(job).meta["dueno"] == "s:" + p["jti"]
 
 
 def test_me_dice_el_nombre_de_quien_entro_por_el_hub(client_factory, monkeypatch):

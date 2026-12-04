@@ -153,7 +153,7 @@ again (the login cookie lasts 12 hours; your work shouldn't vanish with it).
 | How you get in | The owner is | So |
 |---|---|---|
 | Role password (`GOD/ANGEL/HUMAN_PASSWORD`) | the **role** | Everyone who knows the `angel` password shares the `angel` jobs and saved sessions. |
-| Federated login (`AUTH_MODE=federado`) | the **person** | Each person sees only their own, whatever their role. |
+| Federated login (`AUTH_MODE=federado`) | the **person** | Each person sees only their own, whatever their role. A session that doesn't say who the person is stays private to that one login. |
 | `API_TOKEN` | the token's role (`API_TOKEN_ROLE`) | Same pool as people logging in with that role's password. |
 | MCP | `MCP_ROLE` | Same pool as that role. |
 | `HUMAN_OPEN` (anonymous demo) | nobody | A job is fetched by its random id; saved sessions are not available. |
@@ -161,9 +161,16 @@ again (the login cookie lasts 12 hours; your work shouldn't vanish with it).
 `dios` can fetch any job by its id. If you need to keep people apart, use federated login:
 with role passwords there is no "person" to tell them apart by.
 
-Upgrading from 1.17 with role passwords: browser sessions saved before the upgrade were tied
-to the login that saved them and are no longer found. They expire on their own; log in on
-screen once more to save them again.
+Upgrading from 1.17:
+
+- **Update the API and the worker together.** A 1.18 API with an older worker saves sessions
+  under the owner while the worker still looks them up under the login: the job runs, but
+  logged out.
+- Browser sessions saved before the upgrade were tied to the login that saved them and are no
+  longer found (role passwords and federated login alike). They expire on their own; log in on
+  screen once more to save them again.
+- With federated login, whoever was already logged in keeps working, and what they start
+  until they log in again stays private to that login.
 
 ### AI model: env vars or the UI
 

@@ -110,7 +110,8 @@ def registrar_login(app: FastAPI, ctx: Contexto, lk: Callable[[], object]) -> No
         # La persona viaja en la sesión: es la dueña de lo que guarde (auth.dueno_de), y así
         # lo sigue siendo cuando vuelva a entrar.
         sesion = auth.make_token(role, sub=claims.get("sub"),
-                                 nombre=claims.get("name") or claims.get("preferred_username"))
+                                 nombre=(claims.get("name") or claims.get("preferred_username")
+                                         or claims.get("email")))
         resp = RedirectResponse("/", status_code=302)
         resp.delete_cookie(_OIDC_COOKIE, path="/")
         resp.set_cookie(auth.COOKIE_NAME, sesion, httponly=True,

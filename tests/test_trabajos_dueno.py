@@ -162,3 +162,65 @@ def test_un_visitante_anonimo_no_usa_sesiones_guardadas(client_factory, anonimo)
     c = _como(client_factory(), None)
     r = c.post("/api/jobs", json={"url": URL, "privacy_mode": "opaco", "session": "mi-sitio"})
     assert r.status_code == 403 and "iniciar sesión" in r.json()["detail"]
+
+
+# --------------------------------------------------------------------------- bordes
+def test_con_el_hub_una_cookie_sin_persona_no_comparte_con_el_rol(client_factory, cerrado,
+                                                                 monkeypatch):
+    """Las primeras horas después de actualizar, quien ya había entrado por el hub tiene una
+    cookie sin `sub`. No puede pasar a compartir trabajos con las demás personas de su rol."""
+    monkeypatch.setenv("AUTH_MODE", "federado")
+    de_ana, de_beto = auth.make_token("angel"), auth.make_token("angel")
+    c = client_factory(COOKIE_SECURE="0")
+    job = _encolar(_como(c, de_ana))
+    assert _como(c, de_beto).get(f"/api/jobs/{job}").status_code == 404
+    assert _como(c, de_ana).get(f"/api/jobs/{job}").status_code == 200
+
+
+def test_bajar_de_rol_en_el_pedido_no_cambia_el_dueno(client_factory, cerrado, fake_queue):
+    c = client_factory(COOKIE_SECURE="0")
+    job = _encolar(_como(c, auth.make_token("angel", sub="u-ana")), rol="humano")
+    sobre = fake_queue.get(job)
+    assert sobre.rol.value == "humano" and sobre.meta["dueno"] == "p:u-ana"
+    assert _como(c, auth.make_token("humano")).get(f"/api/jobs/{job}").status_code == 404
+
+
+def _mcp_get_job(fake_queue, job_id):
+    pytest.importorskip("fastmcp")
+    from fastmcp import Client
+
+    from app.mcp_server import build_server
+    from app.privacy_policy import get_policy
+    from tests.conftest import make_settings
+    mcp = build_server(queue=fake_queue, policy=get_policy(make_settings().privacy_matrix_path))
+
+    async def _correr():
+        async with Client(mcp) as cli:
+            res = await cli.call_tool("get_job", {"job_id": job_id})
+            return res.data if hasattr(res, "data") else res
+
+    return asyncio.run(_correr())
+
+
+def _sobre_de(fake_queue, job_id, dueno=None):
+    s = Sobre(job_id=job_id, source_url=URL, rol=Rol("humano"), privacy_mode="opaco")
+    if dueno:
+        s.meta["dueno"] = dueno
+    fake_queue.enqueue(s)
+
+
+def test_por_mcp_no_se_ve_el_trabajo_de_otro_dueno(fake_queue, monkeypatch):
+    """El MCP es del rol de MCP_ROLE: ve lo de ese rol, igual que el REST con ese token."""
+    monkeypatch.setenv("MCP_ROLE", "humano")
+    _sobre_de(fake_queue, "de-ana", "p:u-ana")
+    _sobre_de(fake_queue, "del-rol", "humano")
+    _sobre_de(fake_queue, "sin-dueno")
+    assert _mcp_get_job(fake_queue, "de-ana") == {"error": "job no encontrado", "job_id": "de-ana"}
+    assert _mcp_get_job(fake_queue, "del-rol")["job_id"] == "del-rol"
+    assert _mcp_get_job(fake_queue, "sin-dueno")["job_id"] == "sin-dueno"
+
+
+def test_por_mcp_como_dios_se_ve_cualquiera(fake_queue, monkeypatch):
+    monkeypatch.setenv("MCP_ROLE", "dios")
+    _sobre_de(fake_queue, "de-ana", "p:u-ana")
+    assert _mcp_get_job(fake_queue, "de-ana")["job_id"] == "de-ana"

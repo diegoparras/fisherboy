@@ -183,7 +183,11 @@ def build_server(*, queue=None, policy=None):
         """Devuelve el sobre de un job (estado y resultado), o un error si no existe.
         Sin los secretos por-job (proxy/captcha/cookies): ver public_dump."""
         sobre = queue.get(job_id)
-        if sobre is None:
+        # Lo que entra por MCP es del rol del servidor: ve lo de ese rol, igual que el REST
+        # con el mismo token. Un trabajo de otro dueño no existe para quien llama.
+        techo = _mcp_role()
+        dueno = sobre.meta.get("dueno") if sobre is not None else None
+        if sobre is None or (dueno and techo != "dios" and dueno != techo):
             return {"error": "job no encontrado", "job_id": job_id}
         return sobre.public_dump(mode="json")
 

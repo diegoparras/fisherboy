@@ -13,7 +13,7 @@ Versionado semántico. Cada versión publicada tiene su sección: sin ella, el C
   - Con **clave por rol**, el dueño es el rol: quienes comparten la clave de un rol comparten
     sus trabajos y sus sesiones guardadas.
   - Con el **ingreso federado**, el dueño es la persona: cada una ve sólo lo suyo, tenga el
-    rol que tenga.
+    rol que tenga. Una sesión que no dice quién es la persona queda aislada en ese login.
   - Con `API_TOKEN` es el rol del token, y por MCP el de `MCP_ROLE`.
   - `dios` sigue pudiendo pedir cualquier trabajo por su id.
 - **El menú dice quién entró.** Con el ingreso federado, el menú de usuario muestra el nombre
@@ -24,11 +24,14 @@ Versionado semántico. Cada versión publicada tiene su sección: sin ella, el C
   sin dueño no hay «mis sesiones».
 - Un trabajo lanzado con `API_TOKEN` ahora tiene dueño (el rol del token): un rol más bajo ya
   no puede pedirlo por su id.
+- Por MCP, `get_job` ya no devuelve el trabajo de otro dueño (salvo con `MCP_ROLE=dios`).
 
 ### Para quien despliega
-- Con clave por rol, las sesiones de navegador guardadas antes de actualizar quedaron atadas
-  al login que las guardó y ya no se encuentran. Vencen solas; hay que iniciar sesión en
-  pantalla una vez más para volver a guardarlas. Los trabajos en curso no se pierden.
+- **Actualizar la API y el worker juntos.** Con la API nueva y el worker viejo, un trabajo
+  con sesión guardada corre sin iniciar sesión.
+- Las sesiones de navegador guardadas antes de actualizar quedaron atadas al login que las
+  guardó y ya no se encuentran. Vencen solas; hay que iniciar sesión en pantalla una vez más
+  para volver a guardarlas. Los trabajos en curso no se pierden.
 - Quién es dueño de qué, en `docs/DEPLOY.md` («Who owns jobs and saved sessions»).
 
 ### Interno

@@ -56,6 +56,11 @@ def human_open() -> bool:
     return _env_truthy("HUMAN_OPEN")
 
 
+def federado() -> bool:
+    """AUTH_MODE=federado: quién es cada uno lo dice el hub, no una clave compartida."""
+    return (os.getenv("AUTH_MODE", "") or "").strip().lower() == "federado"
+
+
 def open_god() -> bool:
     """Modo abierto como dios: SOLO dev local, opt-in explícito. Nunca en prod."""
     return _env_truthy("FISHERBOY_OPEN_GOD")
@@ -148,9 +153,11 @@ def make_token(role: str, *, sub: str | None = None, nombre: str | None = None) 
     """Sesión firmada. `sub` y `nombre` los trae el hub federado: identifican a la persona
     (ver `dueno_de`). Con clave por rol no hay persona y no se escriben."""
     payload = {"role": role, "exp": int(time.time()) + SESSION_TTL, "jti": secrets.token_urlsafe(12)}
-    sub, nombre = str(sub or "").strip(), str(nombre or "").strip()
-    if sub:
-        payload["sub"] = sub[:128]
+    sub, nombre = str(sub or ""), str(nombre or "").strip()
+    if sub.strip():
+        # Entero, sin recortar: dos personas con el mismo comienzo no pueden ser la misma
+        # dueña. Uno desmedido se resume para que la cookie no crezca.
+        payload["sub"] = sub if len(sub) <= 200 else "h:" + hashlib.sha256(sub.encode()).hexdigest()
     if nombre:
         payload["nombre"] = nombre[:80]
     body = _b64e(json.dumps(payload, separators=(",", ":")).encode())
@@ -243,11 +250,15 @@ def dueno_de(request) -> str | None:
 
     A diferencia del jti, no cambia al volver a entrar:
       - hub federado → la persona: "p:<sub>" (el prefijo evita que un `sub` se haga pasar
-        por un rol);
+        por un rol). Si la sesión no dice quién es (una cookie anterior, o un hub que no
+        manda `sub`), es sólo de ese login: "s:<jti>". Con el hub no hay rol compartido;
       - clave por rol → el rol: quienes comparten la clave comparten lo guardado;
       - API_TOKEN → su rol;  FISHERBOY_OPEN_GOD → "dios";
       - visitante anónimo (HUMAN_OPEN) o sin sesión → None: nada es suyo.
     """
+    # La persona se lee una sola vez y antes que el rol: si la sesión vence entre las dos
+    # lecturas, el pedido se queda sin dueño en vez de caer al grupo del rol.
+    persona = (_sesion_firmada(request) or {}).get("sub")
     rol, jti = identity_from_request(request)
     if rol is None:
         return None
@@ -256,8 +267,9 @@ def dueno_de(request) -> str | None:
         if _api_role(request.headers) or open_god():
             return rol
         return None
-    sub = (_sesion_firmada(request) or {}).get("sub")
-    return f"p:{sub}" if sub else rol
+    if persona:
+        return f"p:{persona}"
+    return f"s:{jti}" if federado() else rol
 
 
 def nombre_de(request) -> str | None:
