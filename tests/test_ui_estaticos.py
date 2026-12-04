@@ -13,7 +13,8 @@ UI = Path(__file__).resolve().parent.parent / "app" / "ui"
 # El orden importa: son scripts clásicos que comparten el ámbito global, y `arranque` es el
 # único que echa a andar algo (sesión, estado del servidor).
 ORDEN = ["nucleo", "navegacion", "tabla", "sesion", "formulario", "ajustes", "proxy",
-         "resultado-base", "acciones", "login-pantalla", "resultado", "media", "envio", "historial", "editor",
+         "resultado-base", "acciones", "login-pantalla", "resultado", "media", "envio", "historial", "lote",
+         "editor",
          "arranque"]
 
 

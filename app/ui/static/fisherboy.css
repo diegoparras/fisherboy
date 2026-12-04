@@ -658,6 +658,27 @@ th[aria-sort="descending"] .tabla-orden svg { transform: rotate(180deg); }
 .fbtn.peligro:hover, .fbtn.peligro:focus-visible { color: var(--err); border-color: var(--err); }
 #result-body > .vista-aviso { margin: 0 0 12px; }
 
+/* Lote: la lista para pegar arriba; debajo, el avance del lote abierto y «Mis lotes». */
+.lote-entrada { margin-top: 0; }
+.lote-entrada textarea { display: block; min-height: 150px; resize: vertical; }
+.lote-barra { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; margin-top: 8px; }
+.lote-barra .help { margin: 0 0 0 auto; }
+#lote-limpiar { margin-top: 8px; }
+#lote-descartadas { margin-top: 10px; }
+.lote-zona > .panel { margin-top: 16px; }
+.lote-cab { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lote-tit { margin: 0; font-size: 15px; font-weight: 600; color: var(--text); }
+#lote-mios > .help { margin: 4px 0 12px; }
+.lote-avance { display: flex; align-items: center; gap: 12px; margin: 12px 0 10px; }
+.lote-progreso { flex: 1; height: 8px; border-radius: 999px; background: var(--card-2); border: 1px solid var(--border); overflow: hidden; }
+.lote-progreso > span { display: block; height: 100%; width: 0; border-radius: 999px; background: var(--accent); transition: width .3s ease; }
+.lote-cuenta { font-family: var(--mono); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted-2); }
+.lote-botones { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+.hist-estado.curso { color: var(--muted-2); background: var(--card-2); border-color: var(--border); }
+.lote-nota { display: inline-block; max-width: 26ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; font-size: 11.5px; color: var(--muted); }
+#lote-filas .facts, #lote-lista .facts { flex-wrap: nowrap; }
+@media (prefers-reduced-motion: reduce) { .lote-progreso > span { transition: none; } }
+
 /* Menú de usuario: el nombre de quien entró por el hub, arriba del rol. */
 .menu-nombre {
   display: block; max-width: 220px; margin-bottom: 5px;

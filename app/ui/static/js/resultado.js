@@ -426,6 +426,16 @@ async function dlZipAll() {
   }
 }
 
+// Muestra un resultado que ya se tiene (del historial, de un lote) con el visor de siempre.
+function abrirResultado(sobre) {
+  // Si había un trabajo en curso se deja de seguir (termina igual y queda en el historial).
+  if (polling) { clearInterval(polling); polling = null; }
+  btn.disabled = false;
+  irA(VISTA_INICIAL);
+  render(sobre);
+  wrap.scrollIntoView({ block: "start" });
+}
+
 async function poll(jobId) {
   try {
     const r = await fetch(`/api/jobs/${jobId}`);

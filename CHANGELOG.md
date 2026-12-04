@@ -3,6 +3,56 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 Versionado semántico. Cada versión publicada tiene su sección: sin ella, el CI no publica.
 
+## [1.21.0] - 2026-12-04
+
+### Agregado
+- **Lotes.** En el menú, bajo «Scrapear», hay una pantalla nueva: «Lote». Pegás una lista de
+  direcciones (una por línea) o subís un `.txt` o un `.csv`, elegís las opciones una sola vez
+  y las lanzás todas juntas. Cada dirección es un trabajo de una página.
+- **«Revisar la lista»** te dice, antes de lanzar, cuántas direcciones quedan, cuáles se
+  descartan (mal escritas o repetidas) y si te pasás del tope de tu rol.
+- **El avance a la vista**: cuántas van, una barra y una tabla con el estado de cada
+  dirección, que se actualiza sola. De cada una podés ver el resultado con el visor de siempre.
+- **Bajar todo junto**: un ZIP con un archivo por dirección y un índice, y —si los trabajos
+  trajeron registros— un CSV con todos, con la dirección de origen en la primera columna.
+- **«Mis lotes»**: tus lotes de las últimas 24 horas, para volver a abrirlos, bajarlos o
+  borrarlos. «Cancelar y borrar» frena lo que todavía no empezó; lo que ya terminó no se pierde.
+- En el historial, lo que vino de un lote dice «Lote» en el tipo.
+- Rutas nuevas: `POST /api/lotes/revisar`, `POST /api/lotes`, `GET /api/lotes`,
+  `GET /api/lotes/{id}`, `GET /api/lotes/{id}/descarga?formato=zip|csv` y
+  `DELETE /api/lotes/{id}`.
+
+### Cambiado
+- **Un lote no tapa la cola.** La API va pasando las direcciones de a pocas (3 por lote a la
+  vez): un trabajo suelto que mandes mientras tanto no espera detrás de 500 direcciones.
+- **Un lote no se queda trabado.** Si el worker se cae con una dirección a medias, a la media
+  hora de haberla sacado de la cola el lote la da por perdida —queda como error: «se cortó
+  antes de terminar»— y sigue con las demás. Si al final termina, la fila se corrige sola.
+
+### Seguridad
+- Las opciones de un lote pasan por **la misma puerta que un trabajo suelto** (rol, modo de
+  privacidad, proxy, direcciones internas): lo que no podés pedir de a uno, tampoco en lote.
+  Un lote es una página por dirección: no rastrea, no pagina y no scrapea redes.
+- **Cada uno ve sólo sus lotes**, también `dios`. Un visitante anónimo (`HUMAN_OPEN`) no tiene
+  lotes.
+- Topes: direcciones por lote según el rol (humano 20, ángel 100, dios 500), lotes por hora
+  (`MAX_LOTES_PER_HOUR`), y un lote cuenta como un pedido para `MAX_JOBS_PER_MIN`.
+- En el CSV de registros, una celda —o el nombre de una columna— que empieza como una fórmula
+  (`=`, `+`, `-`, `@`) va con un apóstrofo adelante: al abrirlo en una planilla no se ejecuta
+  nada. Los nombres de archivo del ZIP salen de las direcciones, pero no pueden escaparse de
+  la carpeta ni llevan el usuario y la clave, si la dirección los trae.
+- Al cerrar la sesión, la pantalla «Lote» se vacía: quien entre después en esa pestaña no ve
+  el lote ni las direcciones de quien estuvo antes.
+
+### Para quien despliega
+- No hace falta nada nuevo: un lote vive en Redis 24 horas, como sus trabajos, y el worker no
+  cambia. Lo que termina queda además en el historial, si lo tenés prendido.
+- Tres variables nuevas, sólo en la API: `LOTE_TANDA` (3; cuántos trabajos de un mismo lote
+  están en la cola a la vez — subila si corrés varios workers), `MAX_LOTES_PER_HOUR` (20
+  lotes por hora por IP; 0 lo deja sin tope) y `LOTE_CORTE_S` (1800; a los cuántos segundos
+  de haber salido de la cola se da por perdido un trabajo que no termina; 0 = nunca).
+- El detalle, en `docs/DEPLOY.md` («Batches: many URLs with the same options»).
+
 ## [1.20.0] - 2026-12-04
 
 ### Agregado

@@ -65,6 +65,8 @@ form.session.addEventListener("input", pintarAvanzadas);      // en «Redes» el
 form.addEventListener("submit", (ev) => {
   ev.preventDefault();
   avisoRelanzar("");
+  // En «Lote» no hay una dirección sino una lista: un Enter en un campo lanza el lote.
+  if (vistaActual() === "lote") { window.lanzarLote(); return; }
   const media = detectMedia(form.url.value.trim());
   if (vistaActual() === "video-y-audio") {
     // Acá no se scrapea: o hay algo para bajar de esa dirección, o se dice por qué no.

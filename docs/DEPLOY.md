@@ -258,6 +258,58 @@ Deleting and turning it off:
   volume shows up later, the API starts saving without a restart; while the disk can't be
   written (full, read-only), the jobs that finish in the meantime are not kept.
 
+### Batches: many URLs with the same options
+
+From **Scrape → Batch** you paste a list of URLs (or upload a `.txt` / `.csv` — of a CSV, the
+first column is read), choose the options once and launch them together. The screen shows the
+progress and the state of each URL, and downloads everything at once: a **ZIP** with one file
+per URL plus an `indice.csv`, and — when the jobs brought records — a **CSV** with all of
+them, with the source URL in the first column.
+
+How it works:
+
+- **One job per URL, one page each.** A batch doesn't crawl, paginate or scrape social
+  networks. Everything else applies to every URL: privacy mode, format, tier, proxy, cookies,
+  saved session, browser actions, API capture, and a `callback_url` (called once per URL).
+- **The options go through the same gate as a single job**, once: what a role can't ask for
+  one URL, it can't ask for a batch, and something wrong in the options rejects the whole
+  batch. A badly written or repeated URL is simply left out and reported — **Check the list**
+  tells you before launching.
+- **It doesn't flood the queue.** The API keeps `LOTE_TANDA` jobs of each batch in the queue
+  at a time and feeds the next ones as they finish, so a single job sent meanwhile doesn't
+  wait behind 500 URLs. The worker needs no changes. (With several API replicas feeding at
+  once, one job more can slip in for a moment.)
+- **A worker crash doesn't freeze a batch.** If a job left the queue more than `LOTE_CORTE_S`
+  seconds ago and still hasn't finished — the worker died holding it — the batch marks it as
+  an error (*stopped before finishing*) and moves on to the next URL. Time spent waiting in
+  the queue doesn't count. If that job does finish later, its row corrects itself.
+- **A batch lives 24 hours in Redis**, like its jobs; nothing of it goes to the volume. Each
+  finished job is in the [history](#history-what-fisherboy-keeps-of-what-you-scraped) like any
+  other (listed there as *Batch*), so the results outlive the batch. The downloads use the
+  history for the jobs that have already left Redis.
+- **Each owner sees only their own batches** — `dios` included. The anonymous demo
+  (`HUMAN_OPEN`) has none.
+- **Cancel and delete** stops what hasn't started and removes the batch. What is already
+  running finishes, and what finished stays as single jobs (and in the history).
+
+| Limit | Value | Notes |
+|---|---|---|
+| URLs per batch | `humano` 20 · `angel` 100 · `dios` 500 | After cleaning. The list sent can have up to 2000 lines. |
+| `LOTE_TANDA` | `3` | Jobs of one batch in the queue at the same time. Raise it if you run several workers. API only. |
+| `MAX_LOTES_PER_HOUR` | `20` | Batches per IP per hour (`0` = no limit). A rejected batch doesn't count. API only. |
+| `LOTE_CORTE_S` | `1800` | Seconds after leaving the queue at which an unfinished job of a batch is given up for lost (`0` = never). Raise it if single pages legitimately take longer. API only. |
+| `MAX_JOBS_PER_MIN` | `60` | A batch counts as one request. |
+
+The ZIP and the CSV are built from what the person can already see of each job. In the CSV, a
+cell or a column name that starts like a formula (`=`, `+`, `-`, `@`) gets a leading
+apostrophe, so opening it in a spreadsheet runs nothing. The file names inside the ZIP come
+from the URLs, without the `user:password@` part if a URL carries one.
+
+From the API: `POST /api/lotes/revisar` (cleans a list, launches nothing), `POST /api/lotes`
+(`{"urls": [...], ...the options of a job}` → `{"lote_id", "total", "descartadas"}`),
+`GET /api/lotes`, `GET /api/lotes/{id}`, `GET /api/lotes/{id}/descarga?formato=zip|csv` and
+`DELETE /api/lotes/{id}`.
+
 ### AI model: env vars or the UI
 
 LLM extraction (`output_format=json`) and the AI agent need a model. There are two ways to
@@ -401,6 +453,7 @@ Optional add‑ons: `docker-compose.observability.yml` (Prometheus + Loki + Graf
 | `LLM_PROVIDER` | — | Empty = OpenAI format at `LLM_API_BASE_URL`. `anthropic` = the Anthropic API (no URL needed). |
 | `DATA_DIR` | `/data` | Where the API stores what has to survive a restart: what is set from the UI, the saved browser sessions (encrypted) and the history. Mount a volume there, API only. |
 | `HISTORIAL_DIAS` / `HISTORIAL_MAX` / `HISTORIAL_MAX_MB` | `30` / `2000` / `20` | The history of what was scraped: days kept (`0` = off), results per owner, size of one result. API only — see [History](#history-what-fisherboy-keeps-of-what-you-scraped). |
+| `LOTE_TANDA` / `MAX_LOTES_PER_HOUR` / `LOTE_CORTE_S` | `3` / `20` / `1800` | Batches: jobs of one batch in the queue at a time, batches per IP per hour, and seconds before an unfinished job is given up for lost. API only — see [Batches](#batches-many-urls-with-the-same-options). |
 | `BROWSER_SESSION_TTL_S` | `2592000` | How long a saved browser session lives without being used (30 days). |
 | `ALLOW_PRIVATE_TARGETS` | `0` | Dev/test only — **disables SSRF protection**. Never in prod. |
 
