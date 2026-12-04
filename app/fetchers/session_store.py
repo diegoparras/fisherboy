@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import time
 
 _KEY_RE = re.compile(r"[^a-z0-9_.-]+")
 MAX_STATE_BYTES = 512 * 1024      # un storage_state sano pesa KBs; más que esto es sospechoso
@@ -33,6 +34,21 @@ def _key(owner: str, name: str) -> str:
     # El dueño va hasheado: la clave de Redis no tiene por qué exponer el jti de nadie.
     who = hashlib.sha256((owner or "anon").encode("utf-8")).hexdigest()[:16]
     return f"fisherboy:bsession:{who}:{_slug(name)}"
+
+
+def _key_fecha(owner: str, name: str) -> str:
+    # Al lado del estado: cuándo se guardó. El slug no admite ":", así que no choca con otra.
+    return _key(owner, name) + ":t"
+
+
+def _sello(fecha: int, blob: str) -> str:
+    """La fecha junto con un resumen del estado al que pertenece: si alguien cambia el estado
+    sin tocar la fecha (un worker anterior, una escritura a medias), se nota al leer."""
+    return f"{int(fecha)}:{hashlib.sha256(blob.encode('utf-8')).hexdigest()[:16]}"
+
+
+def _texto(crudo) -> str:
+    return crudo.decode("utf-8") if isinstance(crudo, bytes | bytearray) else str(crudo)
 
 
 class BrowserSessionStore:
@@ -58,9 +74,37 @@ class BrowserSessionStore:
         except (ValueError, TypeError):
             return None
 
-    def save(self, owner: str, name: str, state: dict, ttl_s: int | None = None) -> bool:
-        """`ttl_s`: cuánto dura esta copia, si no es el plazo de siempre (lo usa la API al
-        reponer una sesión desde el almacén, con el tiempo que le quedaba)."""
+    def load_con_fecha(self, owner: str, name: str) -> tuple[dict | None, int | None]:
+        """El estado y cuándo se guardó. La fecha es None cuando no se sabe (lo guardó una
+        versión anterior, o la fecha que hay al lado es de otro estado). La usa la API para
+        decidir cuál copia es la más nueva: ver `app/sesiones_guardadas.py`."""
+        if not (self._r and name):
+            return None, None
+        try:
+            crudo, sello = self._r.mget(_key(owner, name), _key_fecha(owner, name))
+        except Exception:  # noqa: BLE001 — Redis caído: seguimos sin sesión
+            return None, None
+        if not crudo:
+            return None, None
+        try:
+            blob = _texto(crudo)
+            data = json.loads(blob)
+        except (ValueError, TypeError):
+            return None, None
+        if not isinstance(data, dict):
+            return None, None
+        fecha = None
+        if sello:
+            cuando, _, resumen = _texto(sello).partition(":")
+            if cuando.isdigit() and _sello(int(cuando), blob) == f"{cuando}:{resumen}":
+                fecha = int(cuando)
+        return data, fecha
+
+    def save(self, owner: str, name: str, state: dict, ttl_s: int | None = None, *,
+             solo_si_falta: bool = False, fecha: int | None = None) -> bool:
+        """`ttl_s`: cuánto dura esta copia, si no es el plazo de siempre. `solo_si_falta`: no
+        pisa una copia que ya esté. `fecha`: cuándo es el estado, si no es de ahora. Los tres
+        los usa la API al reponer una sesión desde el almacén."""
         if not (self._r and name and isinstance(state, dict)):
             return False
         try:
@@ -69,16 +113,26 @@ class BrowserSessionStore:
             return False
         if len(blob) > MAX_STATE_BYTES:
             return False
+        ex = max(1, int(ttl_s)) if ttl_s else self._ttl
         try:
-            self._r.set(_key(owner, name), blob, ex=max(1, int(ttl_s)) if ttl_s else self._ttl)
-            return True
+            if solo_si_falta:
+                if not self._r.set(_key(owner, name), blob, ex=ex, nx=True):
+                    return False
+            else:
+                self._r.set(_key(owner, name), blob, ex=ex)
         except Exception:  # noqa: BLE001
             return False
+        try:        # la fecha es un dato de más: si no entra, el estado igual quedó guardado
+            self._r.set(_key_fecha(owner, name),
+                        _sello(time.time() if fecha is None else fecha, blob), ex=ex)
+        except Exception:  # noqa: BLE001
+            pass
+        return True
 
     def delete(self, owner: str, name: str) -> bool:
         if not (self._r and name):
             return False
         try:
-            return bool(self._r.delete(_key(owner, name)))
+            return bool(self._r.delete(_key(owner, name), _key_fecha(owner, name)))
         except Exception:  # noqa: BLE001
             return False

@@ -26,6 +26,7 @@ log = get_logger("fisherboy.almacen")
 ARCHIVO = "fisherboy.db"
 _ESPERA_S = 5.0            # cuánto espera una conexión si otra está escribiendo
 _REINTENTO_S = 60.0        # cada cuánto se vuelve a probar un almacén que no abrió
+_INTENTOS = 5              # al preparar el archivo, si otra réplica lo está preparando a la vez
 
 # La número N deja el archivo en la versión N (PRAGMA user_version).
 MIGRACIONES: list[str] = [
@@ -70,14 +71,24 @@ class Almacen:
             raise FileNotFoundError(carpeta)
         con = self._conectar()
         try:
-            con.execute("PRAGMA journal_mode=WAL")
-            version = con.execute("PRAGMA user_version").fetchone()[0]
-            for n, sql in enumerate(MIGRACIONES[version:], start=version + 1):
+            fallos = 0
+            while True:
                 try:
-                    con.executescript(f"BEGIN;\n{sql}\n;PRAGMA user_version = {n};\nCOMMIT;")
+                    con.execute("PRAGMA journal_mode=WAL")
+                    version = con.execute("PRAGMA user_version").fetchone()[0]
+                    if version >= len(MIGRACIONES):
+                        break
+                    con.executescript(f"BEGIN IMMEDIATE;\n{MIGRACIONES[version]}\n;"
+                                      f"PRAGMA user_version = {version + 1};\nCOMMIT;")
                 except sqlite3.Error:
+                    # Puede ser otra réplica de la API preparando el mismo archivo en este
+                    # instante (está ocupado, o la tabla ya la creó ella): se espera un
+                    # momento y se vuelve a mirar por dónde va.
                     con.rollback()
-                    raise
+                    fallos += 1
+                    if fallos >= _INTENTOS:
+                        raise
+                    time.sleep(0.05 * fallos)
         finally:
             con.close()
         try:

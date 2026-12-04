@@ -38,6 +38,24 @@ def _vaciar(fake_redis):
     fake_redis.flushall()
 
 
+def _clave(fake_redis) -> bytes:
+    """La clave de Redis donde está el estado (al lado va otra, `…:t`, con su fecha)."""
+    (clave,) = [k for k in fake_redis.keys("fisherboy:bsession:*") if not k.endswith(b":t")]
+    return clave
+
+
+def _foto(fake_redis) -> dict:
+    """Lo que Redis tiene ahora, como lo dejaría escrito un snapshot."""
+    return {k: fake_redis.get(k) for k in fake_redis.keys("*")}
+
+
+def _volver_a(fake_redis, foto: dict) -> None:
+    """Redis se cae y arranca desde un snapshot atrasado."""
+    fake_redis.flushall()
+    for k, v in foto.items():
+        fake_redis.set(k, v, ex=30 * DIA)
+
+
 # --------------------------------------------------------------------------- guardar
 def test_guardar_escribe_en_redis_y_en_el_archivo(tmp_path, fake_redis, reloj):
     s = _armar(tmp_path, fake_redis)
@@ -71,8 +89,7 @@ def test_al_reponer_dura_lo_que_le_quedaba(tmp_path, fake_redis, reloj):
     _vaciar(fake_redis)
     reloj["t"] += 20 * DIA
     s.conciliar("angel", "mi-sitio")
-    (clave,) = fake_redis.keys("fisherboy:bsession:*")
-    assert 10 * DIA - 60 <= fake_redis.ttl(clave) <= 10 * DIA
+    assert 10 * DIA - 60 <= fake_redis.ttl(_clave(fake_redis)) <= 10 * DIA
 
 
 def test_una_sesion_vencida_no_se_repone_y_se_borra(tmp_path, fake_redis, reloj):
@@ -130,6 +147,81 @@ def test_conciliar_sin_cambios_no_reescribe(tmp_path, fake_redis, reloj):
     reloj["t"] += 60
     s.conciliar("angel", "mi-sitio")
     assert _filas(tmp_path) == [antes]
+
+
+def test_una_sesion_de_plazo_corto_tambien_se_renueva_al_usarla(tmp_path, fake_redis, reloj):
+    s = _armar(tmp_path, fake_redis, ttl=3600)
+    s.save("angel", "mi-sitio", ESTADO)
+    reloj["t"] += 20 * 60
+    s.conciliar("angel", "mi-sitio")                # se usó a los 20 minutos
+    assert _filas(tmp_path)[0]["vence"] == reloj["t"] + 3600
+
+
+# --------------------------------------------------------------------------- cuál copia manda
+def test_si_redis_vuelve_con_una_copia_mas_vieja_manda_el_archivo(tmp_path, fake_redis, reloj):
+    """Redis con persistencia a medias (snapshots): se cae después de un login nuevo y vuelve
+    con el estado anterior. Lo nuevo está en el archivo y no se pisa."""
+    s = _armar(tmp_path, fake_redis)
+    s.save("angel", "mi-sitio", ESTADO)
+    foto = _foto(fake_redis)
+    reloj["t"] += DIA
+    s.save("angel", "mi-sitio", OTRO)               # el login nuevo, en pantalla
+    _volver_a(fake_redis, foto)
+    reloj["t"] += 60
+    s.conciliar("angel", "mi-sitio")
+    assert BrowserSessionStore(fake_redis).load("angel", "mi-sitio") == OTRO    # para el worker
+    _vaciar(fake_redis)
+    assert s.load("angel", "mi-sitio") == OTRO
+
+
+def test_una_copia_en_redis_sin_fecha_sigue_mandando(tmp_path, fake_redis, reloj):
+    """Quien escribe sin fecha (un worker de una versión anterior) es el más nuevo, como
+    siempre: la fecha vieja que quedó al lado no cuenta porque no es de ese estado."""
+    import json
+    s = _armar(tmp_path, fake_redis)
+    s.save("angel", "mi-sitio", ESTADO)
+    clave = _clave(fake_redis)
+    fecha_vieja = fake_redis.get(clave + b":t")     # la de ESTADO, de ayer
+    reloj["t"] += DIA
+    s.save("angel", "mi-sitio", ESTADO)             # el archivo queda con fecha de hoy
+    fake_redis.set(clave, json.dumps(OTRO), ex=30 * DIA)        # el worker anterior: sin fecha
+    fake_redis.set(clave + b":t", fecha_vieja, ex=30 * DIA)     # y al lado, una que no es suya
+    s.conciliar("angel", "mi-sitio")
+    _vaciar(fake_redis)
+    assert s.load("angel", "mi-sitio") == OTRO
+
+
+class _RedisQueTropieza:
+    """Un Redis de verdad al que le falla la próxima lectura (un timeout suelto)."""
+
+    def __init__(self, real):
+        self._real, self.fallar = real, 0
+
+    def __getattr__(self, nombre):
+        real = getattr(self._real, nombre)
+        if nombre in ("get", "mget") and self.fallar:
+            def _falla(*a, **k):
+                self.fallar -= 1
+                raise TimeoutError("redis no contestó a tiempo")
+            return _falla
+        return real
+
+
+def test_un_tropiezo_de_redis_al_leer_no_pisa_la_copia_nueva(tmp_path, fake_redis, reloj):
+    """Que una lectura falle no quiere decir que Redis perdió la sesión: reponer la del
+    archivo encima borraría lo que el worker acababa de renovar."""
+    tropieza = _RedisQueTropieza(fake_redis)
+    s = SesionesGuardadas(BrowserSessionStore(tropieza, ttl_s=30 * DIA), Almacen(str(tmp_path)),
+                          SECRETO, 30 * DIA)
+    s.save("angel", "mi-sitio", ESTADO)
+    reloj["t"] += DIA
+    BrowserSessionStore(fake_redis, ttl_s=30 * DIA).save("angel", "mi-sitio", OTRO)   # el worker
+    tropieza.fallar = 1
+    s.conciliar("angel", "mi-sitio")
+    assert BrowserSessionStore(fake_redis).load("angel", "mi-sitio") == OTRO
+    s.conciliar("angel", "mi-sitio")                # y a la siguiente pasa al archivo
+    _vaciar(fake_redis)
+    assert s.load("angel", "mi-sitio") == OTRO
 
 
 # --------------------------------------------------------------------------- de quién es

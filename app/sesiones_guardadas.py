@@ -9,7 +9,10 @@ mano se pierde. Esto le pone un original en el almacén (`app/almacen.py`), cifr
 
 Las dos se ponen de acuerdo en `conciliar`, que la API llama cada vez que toca una sesión:
 - si Redis tiene una copia, es la más nueva (el worker sólo escribe ahí) y pasa al almacén;
-- si Redis la perdió, se repone desde el almacén con el tiempo que le quedaba.
+- salvo que su fecha sea anterior a la del original: es un Redis que se cayó y volvió con un
+  snapshot atrasado, y ahí manda el almacén;
+- si Redis la perdió, se repone desde el almacén con el tiempo que le quedaba, sin pisar lo
+  que hubiera (una lectura que falla no quiere decir que la perdió).
 
 Misma interfaz que `BrowserSessionStore` (`load/save/delete`), así el login en pantalla, el
 VNC y el agente la usan sin enterarse. Sin almacén o sin `SECRET_KEY` se comporta exactamente
@@ -104,10 +107,11 @@ class SesionesGuardadas:
 
     def _fila(self, dueno: str, nombre: str):
         with self._almacen.conexion() as con:
-            return con.execute("SELECT cifrada, huella, vence FROM sesiones "
+            return con.execute("SELECT cifrada, huella, actualizada, vence FROM sesiones "
                                "WHERE dueno = ? AND nombre = ?", (dueno, nombre)).fetchone()
 
-    def _escribir(self, dueno: str, nombre: str, state: dict) -> bool:
+    def _escribir(self, dueno: str, nombre: str, state: dict, cuando: int | None = None) -> bool:
+        """`cuando`: de qué momento es el estado (la fecha con la que está en Redis)."""
         ahora = int(time.time())
         with self._almacen.conexion() as con:
             con.execute(
@@ -117,8 +121,18 @@ class SesionesGuardadas:
                 "huella = excluded.huella, actualizada = excluded.actualizada, "
                 "vence = excluded.vence",
                 (dueno, nombre, self._cifrar(dueno, nombre, state), self._huella(state),
-                 ahora, ahora + self._ttl))
+                 ahora if cuando is None else int(cuando), ahora + self._ttl))
         return True
+
+    def _reponer(self, owner: str, name: str, fila, ahora: int, *, pisar: bool) -> bool:
+        """Lleva a Redis el original del almacén, con su fecha y el tiempo que le queda."""
+        if fila["vence"] <= ahora:
+            return False
+        state = self._descifrar(fila["cifrada"], _dueno_h(owner), _slug(name))
+        if state is None:
+            return False
+        return self._redis.save(owner, name, state, ttl_s=fila["vence"] - ahora,
+                                solo_si_falta=not pisar, fecha=fila["actualizada"])
 
     def _borrar_fila(self, dueno: str, nombre: str) -> bool:
         with self._almacen.conexion() as con:
@@ -133,13 +147,16 @@ class SesionesGuardadas:
             return
         dueno = _dueno_h(owner)
         try:
-            en_redis = self._redis.load(owner, name)
+            en_redis, fecha = self._redis.load_con_fecha(owner, name)
             fila = self._fila(dueno, nombre)
             ahora = int(time.time())
-            if en_redis is not None:            # la de Redis es la más nueva: al almacén
+            if en_redis is not None:
                 if fila is None or fila["huella"] != self._huella(en_redis):
-                    self._escribir(dueno, nombre, en_redis)
-                elif ahora + self._ttl - fila["vence"] > _RENOVAR_SI_FALTA_S:
+                    if (fila is not None and fecha is not None and fecha < fila["actualizada"]
+                            and self._reponer(owner, name, fila, ahora, pisar=True)):
+                        return                  # Redis volvió con una copia vieja: manda el almacén
+                    self._escribir(dueno, nombre, en_redis, cuando=fecha)   # la de Redis es la nueva
+                elif ahora + self._ttl - fila["vence"] > min(_RENOVAR_SI_FALTA_S, self._ttl // 4):
                     with self._almacen.conexion() as con:      # se usó: vive un tiempo más
                         con.execute("UPDATE sesiones SET vence = ? WHERE dueno = ? AND nombre = ?",
                                     (ahora + self._ttl, dueno, nombre))
@@ -149,9 +166,8 @@ class SesionesGuardadas:
             if fila["vence"] <= ahora:
                 self._borrar_fila(dueno, nombre)
                 return
-            state = self._descifrar(fila["cifrada"], dueno, nombre)
-            if state is not None:               # Redis la perdió: se repone con lo que le queda
-                self._redis.save(owner, name, state, ttl_s=fila["vence"] - ahora)
+            # Redis la perdió… o no contestó: se repone sin pisar lo que hubiera.
+            self._reponer(owner, name, fila, ahora, pisar=False)
         except _ERRORES as e:
             log.warning("no se pudo conciliar una sesión guardada (%s)", type(e).__name__)
 
@@ -181,11 +197,12 @@ class SesionesGuardadas:
                 return False
         except (TypeError, ValueError):
             return False
-        en_redis = self._redis.save(owner, name, state)
+        ahora = int(time.time())
+        en_redis = self._redis.save(owner, name, state, fecha=ahora)
         en_disco = False
         if self.persistentes():
             try:
-                en_disco = self._escribir(_dueno_h(owner), nombre, state)
+                en_disco = self._escribir(_dueno_h(owner), nombre, state, cuando=ahora)
                 self.purgar()       # de paso: las vencidas que nadie volvió a pedir
             except _ERRORES as e:
                 log.warning("la sesión no se pudo guardar en el almacén (%s)", type(e).__name__)

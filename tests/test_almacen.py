@@ -106,3 +106,25 @@ def test_el_archivo_no_lo_lee_cualquiera(tmp_path):
     a.disponible()
     if os.name == "posix":
         assert stat.S_IMODE(os.stat(a.ruta).st_mode) == 0o600
+
+
+def test_varios_procesos_que_arrancan_juntos_no_se_traban(tmp_path):
+    """Varias réplicas de la API con el mismo volumen, todas en su primer pedido a la vez:
+    una crea el archivo y las demás esperan, ninguna se queda sin almacén."""
+    import threading
+    for vuelta in range(8):
+        carpeta = tmp_path / f"v{vuelta}"
+        carpeta.mkdir()
+        salida, juntos = [], threading.Barrier(4)
+
+        def _arrancar(carpeta=carpeta, salida=salida, juntos=juntos):
+            a = Almacen(str(carpeta))
+            juntos.wait()
+            salida.append(a.disponible())
+
+        hilos = [threading.Thread(target=_arrancar) for _ in range(4)]
+        for h in hilos:
+            h.start()
+        for h in hilos:
+            h.join()
+        assert salida == [True] * 4, f"vuelta {vuelta}: {salida}"

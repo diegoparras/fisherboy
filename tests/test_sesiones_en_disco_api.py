@@ -83,6 +83,32 @@ def test_lo_que_renovo_el_worker_queda_guardado_al_terminar_el_trabajo(cliente, 
     assert _guardadas(cliente).load("dios", "mi-sitio") == NUEVO
 
 
+def test_un_trabajo_sin_terminar_no_toca_lo_guardado(cliente, fake_queue):
+    """Mientras el worker trabaja, lo de Redis puede estar a medio camino."""
+    _guardadas(cliente).save("dios", "mi-sitio", ESTADO)
+    job = cliente.post("/api/jobs", json={"url": URL, "session": "mi-sitio"}).json()["job_id"]
+    BrowserSessionStore(fake_queue._r).save("dios", "mi-sitio", NUEVO)
+    assert cliente.get(f"/api/jobs/{job}").status_code == 200   # sigue pendiente
+    fake_queue._r.flushall()
+    assert _guardadas(cliente).load("dios", "mi-sitio") == ESTADO
+
+
+def test_al_mirar_un_trabajo_ajeno_se_guarda_la_sesion_de_su_dueno(cliente, fake_queue):
+    """`dios` puede pedir el trabajo de otro: lo renovado es del dueño del trabajo, no suyo."""
+    _guardadas(cliente).save("p:u-ana", "mi-sitio", ESTADO)
+    _guardadas(cliente).save("dios", "mi-sitio", ESTADO)
+    job = cliente.post("/api/jobs", json={"url": URL, "session": "mi-sitio"}).json()["job_id"]
+    sobre = fake_queue.get(job)
+    sobre.meta["dueno"] = "p:u-ana"                             # el trabajo era de Ana
+    sobre.status = JobStatus.OK
+    fake_queue.save(sobre)
+    BrowserSessionStore(fake_queue._r).save("p:u-ana", "mi-sitio", NUEVO)   # su worker
+    assert cliente.get(f"/api/jobs/{job}").status_code == 200
+    fake_queue._r.flushall()
+    assert _guardadas(cliente).load("p:u-ana", "mi-sitio") == NUEVO
+    assert _guardadas(cliente).load("dios", "mi-sitio") == ESTADO
+
+
 def test_sin_almacen_los_trabajos_con_sesion_siguen_como_antes(client_factory, fake_queue,
                                                               tmp_path):
     c = client_factory(DATA_DIR=str(tmp_path / "no-existe"))    # nadie montó dónde guardar

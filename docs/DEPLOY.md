@@ -153,14 +153,21 @@ Things worth knowing:
 
 - Your session cookies are **written to the server's disk**, encrypted. Whoever has both the
   volume and `SECRET_KEY` can read them. For personal use that's the right trade; just know
-  it's a trade.
+  it's a trade. The file keeps the session **name** readable and the owner as a plain hash:
+  that hides the identifier from a casual look, it is not a secret.
+- If your Redis persists to disk (the compose files do), its working copy of the session is
+  on disk too, **not encrypted** — that part is Redis's, not Fisherboy's.
+- A login done **by a job** (`actions` + `session`) is saved by the worker in Redis; it
+  reaches the encrypted file when the API sees that job finished or the session is used again.
 - **Change `SECRET_KEY` and the saved sessions can no longer be opened**: log in on screen
   again.
 - Sessions expire after `BROWSER_SESSION_TTL_S` (**30 days** by default) without being used.
 - The worker needs nothing new: no volume, the same `SECRET_KEY` as always.
 - **Redis persistence is no longer what keeps your login.** The compose files still run Redis
   with `--appendonly yes` and a volume, which spares you re-queuing jobs after a Redis
-  restart. On EasyPanel, where you create the Redis service by hand, that is now optional.
+  restart. On EasyPanel, where you create the Redis service by hand, that is now optional —
+  and a Redis that comes back from an old snapshot doesn't undo a newer login: the copy with
+  the latest date wins.
 
 ### Who owns jobs and saved sessions
 

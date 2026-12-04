@@ -22,8 +22,8 @@ Versionado semántico. Cada versión publicada tiene su sección: sin ella, el C
 ### Seguridad
 - Las cookies de una sesión guardada ahora quedan **escritas en el disco del servidor,
   cifradas** con una clave derivada de `SECRET_KEY`. Lo cifrado lleva adentro de quién es la
-  sesión, así que copiar una fila a otro dueño dentro del archivo no sirve; y el dueño se
-  guarda resumido, no en claro.
+  sesión, así que copiar una fila a otro dueño dentro del archivo no sirve. El nombre de la
+  sesión queda legible y el dueño va resumido (un hash: lo saca de la vista, no es un secreto).
 - Si cambiás `SECRET_KEY`, las sesiones guardadas dejan de poder abrirse: hay que iniciar
   sesión en pantalla otra vez.
 
@@ -32,6 +32,10 @@ Versionado semántico. Cada versión publicada tiene su sección: sin ella, el C
   API** (no en el worker) y una **`SECRET_KEY` fija**. Sin eso todo funciona como en 1.18.0.
 - El worker no cambia: sigue sin volumen y lee las sesiones de Redis.
 - Las sesiones que ya estaban guardadas entran solas al archivo la primera vez que se usan.
+- Si tu `.env` tiene `BROWSER_SESSION_TTL_S=604800` (venía así en el ejemplo), siguen durando
+  7 días: borrá esa línea o poné `2592000` para los 30.
+- Si Redis se cae y vuelve con una copia atrasada (persistencia por snapshots), no pisa un
+  login más nuevo: gana la copia de fecha más reciente.
 - La persistencia de Redis deja de ser lo que mantiene tu login. El detalle, en
   `docs/DEPLOY.md` («Saved browser sessions: what keeps your login»).
 
@@ -40,6 +44,8 @@ Versionado semántico. Cada versión publicada tiene su sección: sin ella, el C
   numeradas, que sólo toca la API. Es opcional: si no se puede abrir, se avisa una vez y lo
   demás sigue. Es la base del historial, los lotes y los trabajos programados que vienen.
 - `/api/me` informa `almacen` y `sesiones_persistentes`.
+- Cada sesión en Redis lleva al lado su fecha (`…:t`), que es lo que permite saber cuál copia
+  es la más nueva. La API y el worker tienen que actualizarse juntos, como en la 1.18.0.
 
 ## [1.18.0] - 2026-12-04
 
