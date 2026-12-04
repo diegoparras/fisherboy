@@ -194,3 +194,29 @@ def test_cada_vista_tiene_nombre_titulo_y_bajada(textos, nav_js):
 def test_los_textos_con_hueco_lo_conservan(textos, clave, marca):
     for idioma in IDIOMAS:
         assert marca in textos[idioma][clave], f"{idioma}: {clave}"
+
+
+# --- las opciones avanzadas, en un panel a la derecha -------------------------------------
+def test_las_avanzadas_son_un_panel_dentro_del_formulario(html):
+    form = html[html.index('<form id="job-form"'):html.index("</form>")]
+    # Dentro del formulario: sus campos siguen viajando con el trabajo.
+    assert '<aside class="adv-panel" id="adv-panel"' in form
+    panel = form[form.index('id="adv-panel"'):]
+    for campo in ('id="adv-cerrar"', 'id="tier"', 'id="proxy"', 'id="cookies"', 'id="actions"',
+                  'id="session"', 'id="capture_api"'):
+        assert campo in panel, campo
+    assert 'id="adv-scrim"' in form
+
+
+def test_el_boton_de_avanzadas_va_junto_al_de_enviar(html):
+    acciones = re.search(r'<div class="actions">(.*?)\n      </div>', html, re.S).group(1)
+    boton = re.search(r'<button[^>]*id="adv-toggle"[^>]*>', acciones).group(0)
+    assert 'type="button"' in boton and 'aria-controls="adv-panel"' in boton and 'aria-expanded="false"' in boton
+    assert 'id="adv-cuenta"' in acciones
+    assert acciones.index('id="adv-toggle"') < acciones.index('id="submit-btn"')
+
+
+def test_el_panel_abierto_se_aplica_antes_de_pintar(html):
+    cabeza = html[:html.index("</head>")]
+    arranque = re.search(r"<script>(.*?)</script>", cabeza, re.S).group(1)
+    assert "fb-avanzadas" in arranque and "data-avanzadas" in arranque

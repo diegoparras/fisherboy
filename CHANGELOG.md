@@ -12,6 +12,10 @@ Versionado semántico. Cada versión publicada tiene su sección: sin ella, el C
   iconos (y lo recuerda), y en el celular es un cajón que se abre con el botón de arriba.
 - **Cada pantalla tiene su dirección.** `#/rastrear`, `#/redes`, `#/novedades`…: se pueden
   guardar o compartir, y el botón Atrás del navegador vuelve a la pantalla anterior.
+- **Las opciones avanzadas, en un panel a la derecha.** Se abre con el botón que está junto al
+  de enviar y queda al costado del formulario, así se ven la dirección y las opciones a la
+  vez; abierto se recuerda. En pantallas angostas es un cajón. Cerrado, el botón dice cuántas
+  opciones hay cargadas, para no lanzar un trabajo con un proxy o unas cookies olvidadas.
 - **Cada rol ve sólo lo suyo.** Las pantallas que un rol no puede usar no aparecen en el menú,
   y entrar por la dirección lleva a «Una página».
 - **Tablas con filtro, orden y páginas.** Los registros extraídos, los endpoints capturados,

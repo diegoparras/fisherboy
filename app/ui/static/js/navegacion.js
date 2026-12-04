@@ -83,6 +83,10 @@ function mostrarVista(id) {
   document.querySelectorAll("section.vista").forEach((s) => s.classList.toggle("hidden", !esta(s.dataset.vistas)));
   document.querySelectorAll("[data-solo-vista]").forEach((el) => el.classList.toggle("hidden", !esta(el.dataset.soloVista)));
   document.querySelectorAll("[data-oculto-en]").forEach((el) => el.classList.toggle("hidden", esta(el.dataset.ocultoEn)));
+  // El panel de opciones avanzadas sólo acompaña al formulario de scraping.
+  document.documentElement.toggleAttribute("data-vista-form", !!VISTAS[id].form);
+  cerrarAvanzadasMovil();
+  pintarAvanzadas();
   pintarCabecera();
   pintarMenu();
   (ganchos.entrar[id] || []).forEach((f) => f(anterior));
@@ -121,7 +125,7 @@ function alternarNav() {
   const raiz = document.documentElement;
   if (navMovil()) {
     if (raiz.getAttribute("data-nav-movil") === "abierto") raiz.removeAttribute("data-nav-movil");
-    else raiz.setAttribute("data-nav-movil", "abierto");
+    else { cerrarAvanzadasMovil(); raiz.setAttribute("data-nav-movil", "abierto"); }
   } else {
     const plegar = raiz.getAttribute("data-nav") !== "min";
     if (plegar) raiz.setAttribute("data-nav", "min"); else raiz.removeAttribute("data-nav");
@@ -136,12 +140,56 @@ function medirTopbar() {
   if (h && h.offsetHeight) document.documentElement.style.setProperty("--top-h", h.offsetHeight + "px");
 }
 
+/* ---------- las opciones avanzadas: panel a la derecha, cajón en pantallas angostas ---------- */
+// En escritorio queda acoplado y corre el formulario (y se recuerda abierto); cuando no hay
+// lugar es un cajón sobre la página, que no se recuerda: taparía la pantalla al entrar.
+const advToggle = document.getElementById("adv-toggle");
+const advAngosto = () => matchMedia("(max-width: 1180px)").matches;
+function avanzadasAbiertas() {
+  const raiz = document.documentElement;
+  return raiz.getAttribute(advAngosto() ? "data-avanzadas-movil" : "data-avanzadas") === "abierto";
+}
+function syncAvanzadas() { advToggle.setAttribute("aria-expanded", String(avanzadasAbiertas())); }
+function abrirAvanzadas() {
+  const raiz = document.documentElement;
+  if (advAngosto()) { cerrarNavMovil(); raiz.setAttribute("data-avanzadas-movil", "abierto"); }
+  else {
+    raiz.setAttribute("data-avanzadas", "abierto");
+    try { localStorage.setItem("fb-avanzadas", "abierto"); } catch (e) {}
+  }
+  syncAvanzadas();
+  document.getElementById("adv-cerrar").focus({ preventScroll: true });
+}
+function cerrarAvanzadasMovil() { document.documentElement.removeAttribute("data-avanzadas-movil"); syncAvanzadas(); }
+function cerrarAvanzadas() {
+  const raiz = document.documentElement;
+  if (advAngosto()) raiz.removeAttribute("data-avanzadas-movil");
+  else {
+    raiz.removeAttribute("data-avanzadas");
+    try { localStorage.setItem("fb-avanzadas", "cerrado"); } catch (e) {}
+  }
+  syncAvanzadas();
+  advToggle.focus({ preventScroll: true });
+}
+advToggle.addEventListener("click", () => (avanzadasAbiertas() ? cerrarAvanzadas() : abrirAvanzadas()));
+document.getElementById("adv-cerrar").addEventListener("click", cerrarAvanzadas);
+document.getElementById("adv-scrim").addEventListener("click", cerrarAvanzadas);
+
 navBtn.addEventListener("click", alternarNav);
 document.getElementById("scrim").addEventListener("click", cerrarNavMovil);
-window.addEventListener("resize", () => { medirTopbar(); if (!navMovil()) cerrarNavMovil(); else syncNavBtn(); });
+window.addEventListener("resize", () => {
+  medirTopbar();
+  if (!navMovil()) cerrarNavMovil(); else syncNavBtn();
+  if (!advAngosto()) cerrarAvanzadasMovil(); else syncAvanzadas();
+});
 window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && document.documentElement.getAttribute("data-nav-movil") === "abierto") cerrarNavMovil();
+  if (e.key !== "Escape") return;
+  const raiz = document.documentElement;
+  if (raiz.getAttribute("data-nav-movil") === "abierto") cerrarNavMovil();
+  // El cajón de avanzadas se cierra con Escape salvo que haya una ventana encima.
+  else if (raiz.getAttribute("data-avanzadas-movil") === "abierto" && !document.querySelector(".modal-back:not(.hidden)")) cerrarAvanzadas();
 });
 window.addEventListener("hashchange", aplicarRuta);
 medirTopbar();
 syncNavBtn();
+syncAvanzadas();

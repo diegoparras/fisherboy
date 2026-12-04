@@ -24,6 +24,36 @@ function mediaAviso(txt) {
 alEntrar("video-y-audio", () => mediaAviso(""));
 form.url.addEventListener("input", () => mediaAviso(""));
 
+/* ---------- cuántas opciones avanzadas hay cargadas ---------- */
+// Con el panel cerrado no se ven: el botón lleva la cuenta. Sólo cuenta lo que el panel
+// muestra en esta vista (en «Redes» la sesión está en la pantalla; en «Video y audio» no hay
+// acciones ni captura).
+function contarAvanzadas() {
+  const vista = vistaActual(), video = vista === "video-y-audio";
+  let n = 0;
+  if (form.tier.value !== "") n++;
+  if (proxyCanonical()) n++;
+  if (form.cookies.value.trim() || cookiesBrowser) n++;
+  if (form.captcha_api_url.value.trim() && form.captcha_api_key.value.trim()) n++;
+  if (!video && actsEl && actsEl.value.trim()) n++;
+  if (vista !== "redes" && form.session.value.trim()) n++;
+  if (!video && form.capture_api.checked) n++;
+  return n;
+}
+function pintarAvanzadas() {
+  const el = document.getElementById("adv-cuenta");
+  if (!el || typeof form === "undefined") return;
+  const n = contarAvanzadas();
+  el.textContent = n;
+  el.title = T("vista.avanzadasN", { n });
+  el.classList.toggle("hidden", !n);
+}
+// Varias opciones se cargan con botones (proxy guardado, cookies del navegador, acciones
+// prearmadas) que no disparan `input`: se vuelve a contar después de cualquier clic del panel.
+["input", "change", "click"].forEach((ev) =>
+  document.getElementById("adv-panel").addEventListener(ev, () => setTimeout(pintarAvanzadas, 0)));
+form.session.addEventListener("input", pintarAvanzadas);      // en «Redes» el campo está fuera del panel
+
 /* ---------- enviar ---------- */
 form.addEventListener("submit", (ev) => {
   ev.preventDefault();

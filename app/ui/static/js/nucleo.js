@@ -101,14 +101,6 @@ document.getElementById("nov-ok").addEventListener("click", closeNov);
 novModal.addEventListener("click", (e) => { if (e.target === novModal) closeNov(); });
 window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !novModal.classList.contains("hidden")) closeNov(); });
 
-/* ---------- opciones avanzadas (toggle) ---------- */
-const advToggle = document.getElementById("adv-toggle");
-const advPanel = document.getElementById("adv-panel");
-advToggle.addEventListener("click", () => {
-  const open = advPanel.classList.toggle("hidden") === false;
-  advToggle.setAttribute("aria-expanded", String(open));
-});
-
 /* ---------- ayuda dinámica (privacidad / salida) ---------- */
 const T = (k, v) => (window.I18N ? window.I18N.t(k, v) : k);
 const privSel = document.getElementById("privacy_mode");
@@ -133,6 +125,7 @@ function reapplyI18n() {
   pintarCabecera();      // migas, título de la vista y texto del botón
   pintarMenu();
   repintarTablas();
+  pintarAvanzadas();     // el aviso de cuántas opciones avanzadas hay cargadas
   if (typeof currentSobre !== "undefined" && currentSobre) { try { render(currentSobre); } catch (e) {} }
 }
 (function initI18n() {

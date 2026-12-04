@@ -11,7 +11,7 @@
 <meta name="fb-auth-mode" content="" />
 <!-- Antes de pintar: el tema guardado (claro por defecto) y el menú lateral plegado, para
      que la página no parpadee al cargar. -->
-<script>try{var d=document.documentElement;d.setAttribute("data-theme",localStorage.getItem("fb-theme")||"light");if(localStorage.getItem("fb-nav")==="min")d.setAttribute("data-nav","min");}catch(e){}</script>
+<script>try{var d=document.documentElement;d.setAttribute("data-theme",localStorage.getItem("fb-theme")||"light");if(localStorage.getItem("fb-nav")==="min")d.setAttribute("data-nav","min");if(localStorage.getItem("fb-avanzadas")==="abierto")d.setAttribute("data-avanzadas","abierto");}catch(e){}</script>
 <script src="/i18n.js"></script>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230f8f6a'/%3E%3Cg fill='none' stroke='white' stroke-width='3' stroke-linecap='round'%3E%3Ccircle cx='39' cy='15.5' r='3.3' stroke-width='2.6'/%3E%3Cpath d='M39 18.8 V40 a9 9 0 0 1 -18 0 v-3'/%3E%3Cpath d='M21 39 l3.4 4.2 4.4 -2.6'/%3E%3C/g%3E%3C/svg%3E" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter/index.css" />
@@ -175,12 +175,16 @@
         <p class="vista-aviso hidden" id="media-aviso" role="status"></p>
       </div><!-- /video-y-audio -->
 
-      <button type="button" class="adv-toggle" id="adv-toggle" aria-expanded="false">
-        <span class="caret"><svg class="ico" viewBox="0 0 24 24" style="width:15px;height:15px"><polyline points="9 18 15 12 9 6"/></svg></span>
-        <span data-i18n="vista.avanzadas">Opciones avanzadas</span>
-      </button>
-
-      <div class="adv-panel hidden" id="adv-panel">
+      <!-- Opciones avanzadas: un panel a la derecha (cajón en pantallas angostas). Sigue dentro
+           del formulario, así sus campos viajan con el trabajo esté abierto o cerrado. -->
+      <div class="adv-scrim" id="adv-scrim"></div>
+      <aside class="adv-panel" id="adv-panel" aria-labelledby="adv-tit">
+        <div class="adv-panel-cab">
+          <h3 id="adv-tit" data-i18n="vista.avanzadas">Opciones avanzadas</h3>
+          <button type="button" class="icon-btn plano" id="adv-cerrar" data-i18n-aria="vista.avanzadasCerrar" aria-label="Cerrar las opciones avanzadas">
+            <svg class="ico" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
         <section class="adv-section">
           <div class="adv-head" data-i18n="adv.fetchHead">Fetch &amp; evasión</div>
           <div class="field">
@@ -307,9 +311,14 @@
           </label>
           <p class="help" data-i18n-html="adv.captureHelp">Trae el JSON que la página ya consume (SPAs, grids dinámicos). <b>Lo más confiable.</b></p>
         </section>
-      </div>
+      </aside>
 
       <div class="actions">
+        <button type="button" class="adv-toggle" id="adv-toggle" aria-controls="adv-panel" aria-expanded="false">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg>
+          <span data-i18n="vista.avanzadas">Opciones avanzadas</span>
+          <span class="adv-cuenta hidden" id="adv-cuenta"></span>
+        </button>
         <button type="submit" class="btn-pill" id="submit-btn">
           <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6"/><path d="M12 6.6V15a4 4 0 0 1-8 0v-1.5"/><path d="m4 13 1.4 1.9 2-1"/></svg>
           <span id="btn-label" data-i18n="form.submit">Pescar</span>

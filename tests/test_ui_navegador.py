@@ -262,3 +262,123 @@ def test_el_menu_cambia_de_idioma(abrir_ui):
     assert p.inner_text('#nav a[data-vista="redes"]').strip() == "Social media"
     assert p.inner_text("#btn-label") == "Crawl"
     assert p.errores == []
+
+
+# --- las opciones avanzadas: un panel a la derecha -----------------------------------------
+PANEL = "#adv-panel"
+ABIERTO = "document.documentElement.getAttribute('data-avanzadas')"
+ABIERTO_MOVIL = "document.documentElement.getAttribute('data-avanzadas-movil')"
+CAJA = "(s) => { const b = document.querySelector(s).getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right)]; }"
+
+
+def test_las_avanzadas_arrancan_cerradas_y_se_abren_a_la_derecha(abrir_ui):
+    p = abrir_ui(ancho=1440)
+    assert not p.is_visible(PANEL)
+    assert p.get_attribute("#adv-toggle", "aria-expanded") == "false"
+    p.click("#adv-toggle")
+    assert p.is_visible(PANEL) and p.is_visible("#tier")
+    assert p.get_attribute("#adv-toggle", "aria-expanded") == "true"
+    izq, der = p.evaluate(CAJA, PANEL)
+    assert der == 1440, "pegado al borde derecho"
+    assert p.evaluate(CAJA, "#main .panel")[1] <= izq, "el formulario se corre: el panel no lo tapa"
+    assert p.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    assert p.errores == []
+
+
+def test_las_avanzadas_abiertas_se_recuerdan_y_se_cierran_con_su_boton(abrir_ui):
+    p = abrir_ui(ancho=1440)
+    p.click("#adv-toggle")
+    p.reload()
+    p.wait_for_function("typeof SESION !== 'undefined' && SESION !== null")
+    assert p.is_visible(PANEL) and p.get_attribute("#adv-toggle", "aria-expanded") == "true"
+    ancho_con = p.evaluate(CAJA, "#main .panel")
+    p.click("#adv-cerrar")
+    assert not p.is_visible(PANEL)
+    assert p.evaluate(ABIERTO) is None
+    assert p.evaluate("document.activeElement.id") == "adv-toggle", "el foco vuelve al botón que lo abrió"
+    assert p.evaluate(CAJA, "#main .panel")[1] > ancho_con[1], "el formulario recupera el lugar"
+    p.reload()
+    assert not p.is_visible(PANEL)
+
+
+def test_lo_cargado_en_el_panel_viaja_abierto_o_cerrado(abrir_ui):
+    p = abrir_ui(ancho=1440)
+    p.click("#adv-toggle")
+    p.select_option("#tier", "3")
+    p.click("label.switch:has(#capture_api)")
+    p.fill("#session", "mi-sitio")
+    (trabajo,) = _enviar(p)
+    assert trabajo["tier_hint"] == 3 and trabajo["capture_api"] is True and trabajo["session"] == "mi-sitio"
+    p.click("#adv-cerrar")
+    (trabajo,) = _enviar(p)
+    assert trabajo["tier_hint"] == 3 and trabajo["capture_api"] is True and trabajo["session"] == "mi-sitio"
+
+
+def test_el_boton_dice_cuantas_opciones_hay_cargadas(abrir_ui):
+    p = abrir_ui(ancho=1440)
+    assert not p.is_visible("#adv-cuenta")
+    p.click("#adv-toggle")
+    p.select_option("#tier", "2")
+    p.click("label.switch:has(#capture_api)")
+    p.fill("#session", "mi-sitio")
+    p.click("#adv-cerrar")
+    assert p.is_visible("#adv-cuenta") and p.inner_text("#adv-cuenta") == "3"
+    assert "3" in p.get_attribute("#adv-cuenta", "title")
+    # En «Redes» la sesión está en la pantalla, no en el panel; en «Video y audio» no hay captura.
+    _ir(p, "redes")
+    assert p.inner_text("#adv-cuenta") == "2"
+    _ir(p, "video-y-audio")
+    assert p.inner_text("#adv-cuenta") == "2"       # tier y sesión
+    _ir(p, "una-pagina")
+    p.click("#adv-toggle")
+    p.select_option("#tier", "")
+    p.click("label.switch:has(#capture_api)")
+    p.fill("#session", "")
+    assert not p.is_visible("#adv-cuenta")
+
+
+def test_el_panel_solo_acompana_a_las_pantallas_de_scrapear(abrir_ui):
+    p = abrir_ui(ancho=1440)
+    p.click("#adv-toggle")
+    con = p.evaluate(CAJA, "#main .wrap")
+    _ir(p, "novedades")
+    assert not p.is_visible(PANEL)
+    assert p.evaluate(CAJA, "#main .wrap")[1] > con[1], "sin el panel, la pantalla usa todo el ancho"
+    _ir(p, "rastrear")
+    assert p.is_visible(PANEL), "al volver sigue abierto"
+
+
+def test_en_pantalla_angosta_las_avanzadas_son_un_cajon(abrir_ui):
+    p = abrir_ui(ancho=390)
+    assert not p.is_visible(PANEL)
+    p.click("#adv-toggle")
+    assert p.evaluate(ABIERTO_MOVIL) == "abierto" and p.is_visible(PANEL)
+    p.wait_for_function("document.getElementById('adv-panel').getAnimations().length === 0")   # entra deslizando
+    izq, der = p.evaluate(CAJA, PANEL)
+    assert der == 390 and izq >= 0
+    assert p.is_visible("#adv-scrim")
+    assert p.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    p.keyboard.press("Escape")
+    assert p.evaluate(ABIERTO_MOVIL) is None and not p.is_visible(PANEL)
+    p.click("#adv-toggle")
+    p.click("#adv-cerrar")
+    assert not p.is_visible(PANEL)
+    # En el celular no se recuerda abierto: taparía la pantalla al entrar.
+    p.click("#adv-toggle")
+    p.reload()
+    p.wait_for_function("typeof SESION !== 'undefined' && SESION !== null")
+    assert not p.is_visible(PANEL)
+    assert p.errores == []
+
+
+def test_el_cajon_de_avanzadas_y_el_del_menu_no_se_pisan(abrir_ui):
+    p = abrir_ui(ancho=390)
+    p.click("#navBtn")
+    assert p.evaluate("document.documentElement.getAttribute('data-nav-movil')") == "abierto"
+    p.evaluate("abrirAvanzadas()")
+    assert p.evaluate("document.documentElement.getAttribute('data-nav-movil')") is None
+    assert p.evaluate(ABIERTO_MOVIL) == "abierto"
+    p.click("#navBtn")
+    assert p.evaluate(ABIERTO_MOVIL) is None, "abrir el menú cierra las avanzadas"
+    _clic_menu(p, "novedades")
+    assert p.evaluate(ABIERTO_MOVIL) is None and not p.is_visible("#adv-scrim")
