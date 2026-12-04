@@ -188,3 +188,64 @@ def test_proxy_test_needs_auth(client_factory, monkeypatch):
     client = client_factory()
     r = client.post("/api/proxy/test", json={"proxy": "http://1.1.1.1:3128"})
     assert r.status_code == 401
+
+
+# ------------------------------------------------- proxy por pedido en las rutas directas
+# Las rutas que no encolan un trabajo (video, comentarios, login en pantalla) también reciben
+# un proxy: tiene que pasar por la misma denylist que el de un trabajo.
+_PROXY_INTERNO = "http://127.0.0.1:6379"
+
+
+def _como_dios(monkeypatch):
+    from app.security import auth
+    monkeypatch.setattr(auth, "identity_from_request", lambda req: ("dios", "jti-test"))
+    monkeypatch.setattr(auth, "role_from_request", lambda req: "dios")
+
+
+def _no_debe_llamarse(*a, **k):
+    raise AssertionError("se usó un proxy que apunta a la red interna")
+
+
+def test_video_con_proxy_interno_rechazado(client_factory, monkeypatch):
+    from app.net import media
+    _como_dios(monkeypatch)
+    monkeypatch.setattr(media, "ytdlp_available", lambda: True)
+    monkeypatch.setattr(media, "download_video", _no_debe_llamarse)
+    c = client_factory(FILE_DOWNLOAD_MODE="both")
+    r = c.post("/api/download/video", json={
+        "url": "https://www.youtube.com/watch?v=x", "proxy": _PROXY_INTERNO})
+    assert r.status_code == 400
+    assert "proxy" in r.json()["detail"].lower()
+
+
+def test_comentarios_con_proxy_interno_rechazado(client_factory, monkeypatch):
+    from app.net import comments
+    _como_dios(monkeypatch)
+    monkeypatch.setattr(comments, "get_comments", _no_debe_llamarse)
+    c = client_factory(FILE_DOWNLOAD_MODE="both")
+    r = c.post("/api/comments", json={
+        "url": "https://www.youtube.com/watch?v=x", "proxy": _PROXY_INTERNO})
+    assert r.status_code == 400
+    assert "proxy" in r.json()["detail"].lower()
+
+
+def test_vnc_con_proxy_interno_rechazado(client_factory, monkeypatch):
+    from app.net import browser_vnc
+    _como_dios(monkeypatch)
+    monkeypatch.setattr(browser_vnc, "abrir", _no_debe_llamarse)
+    c = client_factory()
+    r = c.post("/api/browser-login/vnc/start", json={
+        "url": "https://x.com/", "session": "s", "proxy": _PROXY_INTERNO})
+    assert r.status_code == 400
+    assert "proxy" in r.json()["detail"].lower()
+
+
+def test_login_en_pantalla_con_proxy_interno_rechazado(client_factory, monkeypatch):
+    from app.net import browser_login
+    _como_dios(monkeypatch)
+    monkeypatch.setattr(browser_login, "abrir", _no_debe_llamarse)
+    c = client_factory()
+    r = c.post("/api/browser-login/start", json={
+        "url": "https://x.com/", "session": "s", "proxy": _PROXY_INTERNO})
+    assert r.status_code == 400
+    assert "proxy" in r.json()["detail"].lower()
