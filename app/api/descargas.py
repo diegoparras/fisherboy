@@ -258,7 +258,7 @@ def registrar_medios(app: FastAPI, ctx: Contexto) -> None:
         plataformas conocidas (no es un proxy genérico). Tope de tamaño por formato.
         Si YouTube/la plataforma exige sesión (IP bloqueada) devuelve 422 needs_cookies en
         vez de un 502 (que el gateway se come y deja el error ilegible)."""
-        role, _jti = auth.identity_from_request(request)
+        role, _ = auth.identity_from_request(request)
         if role is None:
             raise HTTPException(status_code=401, detail="Necesitás iniciar sesión.")
         if not auth.caps_for(role).get("capture"):   # ángel/dios (operación cara)
@@ -310,9 +310,9 @@ def registrar_medios(app: FastAPI, ctx: Contexto) -> None:
             _sess = (body.get("session") or "").strip()[:64]
             if _sess:
                 from ..fetchers.session_store import BrowserSessionStore
-                _role_dueno = str(_jti or role)
+                _dueno = auth.dueno_de(request)      # el mismo que la guardó en pantalla
                 _estado = BrowserSessionStore(
-                    _queue()._r, ttl_s=settings.browser_session_ttl_s).load(_role_dueno, _sess)
+                    _queue()._r, ttl_s=settings.browser_session_ttl_s).load(_dueno, _sess)                     if _dueno else None
                 netscape = cookmod.storage_state_to_netscape(_estado)
         tmp_cookiefile = ""
         if netscape:
