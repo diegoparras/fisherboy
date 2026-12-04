@@ -125,11 +125,11 @@ tests `tests/test_ui_historial.py` (estáticos y en Chromium).
   **borrar**. Arriba: cuánto ocupa, los topes y «Borrar todo» (pide confirmación).
 - Sin almacén: un aviso en lugar de la tabla. Sin contenido guardado: «ver» lo dice.
 
-- [ ] Tests: por rol y por ruta; filtro, orden y paginación; cada acción; los 7 idiomas.
-- [ ] Implementar, verde, commit.
+- [x] Tests: por rol y por ruta; filtro, orden y paginación; cada acción; los 7 idiomas.
+- [x] Implementar, verde, commit.
 
 ### Tarea 5: documentación y cierre
 
-- [ ] `docs/DEPLOY.md` (qué guarda el historial, topes, cómo apagarlo o vaciarlo),
+- [x] `docs/DEPLOY.md` (qué guarda el historial, topes, cómo apagarlo o vaciarlo),
   `.env.example`, `README` si menciona la ventana de 24 horas.
-- [ ] `CHANGELOG.md` `[1.20.0]`, versión, `pytest` completo, `ruff`, commit.
+- [x] `CHANGELOG.md` `[1.20.0]`, versión, `pytest` completo, `ruff`, commit.

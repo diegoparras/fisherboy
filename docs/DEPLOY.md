@@ -196,6 +196,51 @@ Upgrading from 1.17:
 - With federated login, whoever was already logged in keeps working, and what they start
   until they log in again stays private to that login.
 
+### History: what Fisherboy keeps of what you scraped
+
+A job lives 24 hours in Redis. With a volume at `/data`, every finished job that has an owner
+is also kept in the **history** (in `fisherboy.db`, the same file as the saved sessions). From
+**Scrape → History** you can see a result again, download it, run it again or delete it.
+
+How it gets there: the worker has no volume, so when a job ends it leaves a note in Redis and
+the API writes the row — within a couple of seconds, and every time someone opens the history.
+If the API was down it catches up when it comes back, as long as the job is still in Redis.
+
+What is stored:
+
+- **The result exactly as the person received it** (what `GET /api/jobs/{id}` answers),
+  compressed: if the job asked for anonymization, what is kept is the anonymized text.
+  Screenshots and PDFs made by browser actions are copied to `/data/historial/<job id>/`.
+- **The request, to run it again**: a fixed list of options and nothing else — URL, privacy
+  mode, format, crawl / pagination / social options, the *name* of the saved session, and the
+  browser actions with their secret values blanked.
+- **No secrets.** Proxy, cookies, CAPTCHA key, login data and callback URL are never written.
+  Only the fact that the job had them is kept, so the screen can tell you what to load again.
+- The owner as a hash, as with saved sessions.
+
+**The history is not encrypted.** It is the scraped content, readable by whoever has the
+volume. If that doesn't suit what you scrape, turn it off.
+
+Who sees what: each owner sees only their own (the table above says who the owner is) —
+`dios` included, there is no "everyone's history". The anonymous demo (`HUMAN_OPEN`) has none.
+Once a job has left Redis, `GET /api/jobs/{id}` and its screenshots keep answering from the
+history, for its owner.
+
+| Variable | Default | What it limits |
+|---|---|---|
+| `HISTORIAL_DIAS` | `30` | Days a result is kept. **`0` turns the history off.** |
+| `HISTORIAL_MAX` | `2000` | Results kept per owner; past that, the oldest go first. |
+| `HISTORIAL_MAX_MB` | `20` | Size of one result. A bigger one keeps its row (URL, date, options to run it again) without the content, and the screen says so; screenshots that don't fit in what is left are skipped. |
+
+Deleting and turning it off:
+
+- **Delete** on a row, or **Delete all**, removes the row, its screenshots and the job's copy
+  in Redis. Each person deletes only their own.
+- **`HISTORIAL_DIAS=0` (API only) turns it off and empties it**: nothing more is saved, the
+  screen disappears from the menu, and what was saved — everybody's — is deleted when the API
+  starts. Set it back to a number of days to start keeping results again.
+- No volume at `/data`: nothing is saved and the screen says why. Nothing else changes.
+
 ### AI model: env vars or the UI
 
 LLM extraction (`output_format=json`) and the AI agent need a model. There are two ways to
@@ -337,7 +382,8 @@ Optional add‑ons: `docker-compose.observability.yml` (Prometheus + Loki + Graf
 | `YT_COOKIES` / `YT_PROXY` | — | Session cookies file + proxy for yt‑dlp. The answer to `Sign in to confirm you're not a bot` (burned datacenter IP) — a different wall than the PO token. |
 | `LLM_API_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | — | The AI model, for `output_format=json` (LLM extraction) and the AI agent. Set on API **and** worker. The UI setting overrides them — see [AI model](#ai-model-env-vars-or-the-ui). |
 | `LLM_PROVIDER` | — | Empty = OpenAI format at `LLM_API_BASE_URL`. `anthropic` = the Anthropic API (no URL needed). |
-| `DATA_DIR` | `/data` | Where the API stores what has to survive a restart: what is set from the UI and the saved browser sessions (encrypted). Mount a volume there, API only. |
+| `DATA_DIR` | `/data` | Where the API stores what has to survive a restart: what is set from the UI, the saved browser sessions (encrypted) and the history. Mount a volume there, API only. |
+| `HISTORIAL_DIAS` / `HISTORIAL_MAX` / `HISTORIAL_MAX_MB` | `30` / `2000` / `20` | The history of what was scraped: days kept (`0` = off), results per owner, size of one result. API only — see [History](#history-what-fisherboy-keeps-of-what-you-scraped). |
 | `BROWSER_SESSION_TTL_S` | `2592000` | How long a saved browser session lives without being used (30 days). |
 | `ALLOW_PRIVATE_TARGETS` | `0` | Dev/test only — **disables SSRF protection**. Never in prod. |
 
@@ -350,8 +396,10 @@ Full list with comments: [`.env.example`](../.env.example).
 Before exposing Fisherboy to anyone but you:
 
 - [ ] Set `SECRET_KEY` (same on all replicas **and the worker**) and `GOD/ANGEL/HUMAN_PASSWORD`.
-- [ ] A volume at `/data` on the API service: it keeps the saved browser sessions and the AI
-      model set from the UI.
+- [ ] A volume at `/data` on the API service: it keeps the saved browser sessions, the AI
+      model set from the UI and the history of what was scraped.
+- [ ] Decide whether you want the history: it keeps scraped content on disk, unencrypted
+      (`HISTORIAL_DIAS=0` turns it off).
 - [ ] **Do not** set `FISHERBOY_OPEN_GOD` or `HUMAN_OPEN`.
 - [ ] `COOKIE_SECURE=1` behind HTTPS (EasyPanel/your reverse proxy terminates TLS).
 - [ ] `ALLOW_PRIVATE_TARGETS=0`.
