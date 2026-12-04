@@ -5,6 +5,7 @@
 - `GET    /api/lotes`           los lotes de quien pregunta, con su avance
 - `GET    /api/lotes/{id}`      un lote con sus filas
 - `DELETE /api/lotes/{id}`      cancela lo que no empezó y borra el lote
+- `GET    /api/lotes/{id}/descarga?formato=zip|csv`   todo junto (ver `app/lotes_descarga.py`)
 
 Al admitir vale lo mismo que para un trabajo suelto, con el mismo código
 (`admision.armar_sobre`). Lo que está mal en las opciones rechaza el lote entero; una
@@ -15,14 +16,17 @@ dueño de nada, así que no tiene lotes.
 """
 from __future__ import annotations
 
+import tempfile
 import uuid
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from ..historial import pedido_de
 from ..logging import get_logger
 from ..lotes import limpiar_direcciones
+from ..lotes_descarga import armar_csv, escribir_zip
 from ..models import JobRequest, LoteRequest, Sobre
 from ..security import auth, ratelimit
 from .admision import Rechazo, armar_sobre
@@ -133,6 +137,53 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
         if lote is None:
             raise HTTPException(status_code=404, detail="ese lote no es tuyo o ya no está")
         return lote
+
+    @app.get("/api/lotes/{lote_id}/descarga")
+    async def descarga(lote_id: str, request: Request, formato: str = "zip"):
+        _, dueno = _dueno(request)
+        if formato not in ("zip", "csv"):
+            raise HTTPException(status_code=400, detail="formato: zip o csv")
+        lotes.alimentar()
+        lote = lotes.leer(dueno, lote_id)
+        if lote is None:
+            raise HTTPException(status_code=404, detail="ese lote no es tuyo o ya no está")
+        cola = ctx.queue()
+
+        def traer(job_id: str) -> dict | None:
+            """Lo que la persona ya puede ver de ese trabajo: de Redis, o del historial si
+            ya venció."""
+            sobre = cola.get(job_id)
+            if sobre is not None:
+                return sobre.public_dump(mode="json")
+            return ctx.historial.leer(dueno, job_id)
+
+        nombre = f"fisherboy-lote-{lote_id[:12]}"
+        if formato == "csv":
+            crudo = armar_csv(lote, traer)
+            if crudo is None:
+                raise HTTPException(status_code=404,
+                                    detail="Ningún trabajo de este lote trajo registros.")
+            return Response(content=crudo, media_type="text/csv; charset=utf-8",
+                            headers={"Content-Disposition": f'attachment; filename="{nombre}.csv"'})
+        # El ZIP puede ser grande: pasado un tamaño va a un archivo temporal, no a memoria.
+        temporal = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024)  # noqa: SIM115
+        try:
+            escribir_zip(temporal, lote, traer)
+            temporal.seek(0)
+        except Exception:
+            temporal.close()
+            raise
+
+        def _trozos():
+            try:
+                while trozo := temporal.read(64 * 1024):
+                    yield trozo
+            finally:
+                temporal.close()
+
+        return StreamingResponse(
+            _trozos(), media_type="application/zip",
+            headers={"Content-Disposition": f'attachment; filename="{nombre}.zip"'})
 
     @app.delete("/api/lotes/{lote_id}")
     async def borrar(lote_id: str, request: Request):

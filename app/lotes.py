@@ -103,12 +103,14 @@ def _peso(sobre: Sobre) -> int:
 def _fila_de(sobre: Sobre | None) -> dict | None:
     """Cómo terminó. None si todavía no terminó."""
     if sobre is None:
-        return {"estado": "error", "tier": None, "bytes": 0, "error": "vencido"}
+        return {"estado": "error", "tier": None, "bytes": 0, "error": "vencido", "registros": 0}
     if sobre.status not in _FINAL:
         return None
+    registros = sobre.meta.get("records")
     return {"estado": sobre.status.value,
             "tier": None if sobre.tier_usado is None else int(sobre.tier_usado),
-            "bytes": _peso(sobre), "error": sobre.error}
+            "bytes": _peso(sobre), "error": sobre.error,
+            "registros": len(registros) if isinstance(registros, list) else 0}
 
 
 class Lotes:
@@ -235,6 +237,8 @@ class Lotes:
                 "total": registro["total"], "hechos": len(filas), "errores": errores,
                 "estado": "corriendo" if activo or len(filas) < registro["total"] else "terminado",
                 "opciones": registro.get("opciones") or {},
+                # Cuántos registros trajeron entre todos (si hay, se pueden bajar en un CSV).
+                "registros": sum(int(f.get("registros") or 0) for f in filas.values()),
                 "descartadas": len(registro.get("descartadas") or [])}
 
     def _filas(self, r, lote_id: str) -> dict[str, dict]:
@@ -285,7 +289,7 @@ class Lotes:
                     filas[job_id] = fila
             if fila is None:
                 fila = {"estado": "espera" if job_id in espera else "corriendo",
-                        "tier": None, "bytes": 0, "error": None}
+                        "tier": None, "bytes": 0, "error": None, "registros": 0}
             salida.append({"job_id": job_id, "url": t["url"], **fila})
         return {**self._resumen(r, registro, filas), "filas": salida,
                 "descartadas": registro.get("descartadas") or []}
