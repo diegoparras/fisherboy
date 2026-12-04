@@ -324,3 +324,41 @@ def test_un_id_raro_es_un_404_y_no_toca_el_disco(c, tmp_path):
     for raro in ("..", "a b", "x" * 80, "a;b"):
         assert c.get(f"/api/historial/{raro}").status_code == 404
         assert c.delete(f"/api/historial/{raro}").status_code == 404
+
+
+# --------------------------------------------------------------------------- apagado
+def test_con_historial_dias_0_no_se_guarda_ni_se_ofrece(client_factory, cerrado, tmp_path,
+                                                         fake_queue):
+    cli = _como(client_factory(DATA_DIR=str(tmp_path), COOKIE_SECURE="0", HISTORIAL_DIAS="0"), ANA)
+    job = _terminado(cli, fake_queue)
+    assert cli.get("/api/me").json()["historial"] is False         # sale del menú
+    d = cli.get("/api/historial").json()
+    assert d["disponible"] is False and d["filas"] == []
+    assert cli.get(f"/api/jobs/{job}").status_code == 200           # Redis sigue como siempre
+    fake_queue._r.flushall()
+    assert cli.get(f"/api/jobs/{job}").status_code == 404           # y no quedó en ningún lado
+
+
+def test_apagarlo_vacia_lo_guardado_cuando_arranca_la_api(client_factory, cerrado, tmp_path,
+                                                           fake_queue, monkeypatch):
+    from app import historial as hmod
+    antes = _como(client_factory(DATA_DIR=str(tmp_path), COOKIE_SECURE="0"), ANA)
+    job = _terminado(antes, fake_queue, archivos={"foto.png": b"\x89PNG"})
+    assert len(_filas(antes)) == 1
+    fake_queue._r.flushall()
+    real = hmod.time.time
+    monkeypatch.setattr(hmod.time, "time", lambda: real() + 60)
+    with client_factory(DATA_DIR=str(tmp_path), HISTORIAL_DIAS="0"):   # arranca apagada
+        pass
+    assert not (tmp_path / "historial" / job).exists()
+    despues = _como(client_factory(DATA_DIR=str(tmp_path), COOKIE_SECURE="0"), ANA)
+    assert _filas(despues) == []                                        # prenderlo no lo trae
+
+
+def test_prendido_la_api_no_borra_nada_al_arrancar(client_factory, cerrado, tmp_path, fake_queue):
+    antes = _como(client_factory(DATA_DIR=str(tmp_path), COOKIE_SECURE="0"), ANA)
+    job = _terminado(antes, fake_queue)
+    assert len(_filas(antes)) == 1
+    with client_factory(DATA_DIR=str(tmp_path)):
+        pass
+    assert [f["id"] for f in _filas(antes)] == [job]

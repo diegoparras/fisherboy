@@ -174,7 +174,10 @@ def create_app(
 
     @asynccontextmanager
     async def _vida(app_):
-        _recolector.arrancar()
+        if not _recolector.arrancar():
+            # Sin hilo que purgue (historial apagado o sin almacén): una pasada al arrancar,
+            # así apagarlo no deja lo ya guardado escondido en el disco.
+            _historial.purgar()
         try:
             if _mcp is not None:
                 async with _mcp.lifespan(app_):

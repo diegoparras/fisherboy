@@ -96,8 +96,13 @@ class Historial:
         self.maximo = int(maximo)
         self._max_bytes = int(float(max_mb) * 1024 * 1024)
 
+    @property
+    def apagado(self) -> bool:
+        """Quien despliega lo apagó (`HISTORIAL_DIAS=0`): no se guarda ni se muestra nada."""
+        return self.dias <= 0 or self.maximo <= 0
+
     def disponible(self) -> bool:
-        return self._almacen.disponible()
+        return not self.apagado and self._almacen.disponible()
 
     # --- archivos (capturas y PDF) ---------------------------------------------------
     def _dir(self, job_id: str) -> str:
@@ -258,8 +263,9 @@ class Historial:
             return 0
 
     def purgar(self) -> int:
-        """Borra lo más viejo que el plazo y lo que pasa del máximo por dueño. → cuántos."""
-        if not self.disponible():
+        """Borra lo más viejo que el plazo y lo que pasa del máximo por dueño. → cuántos.
+        Apagado también corre: con el plazo en cero, todo lo guardado ya venció."""
+        if not self._almacen.disponible():
             return 0
         limite = int(time.time()) - self.dias * 24 * 3600
         try:

@@ -328,3 +328,24 @@ def test_las_opciones_tienen_sus_valores_por_defecto():
     assert (s.historial_dias, s.historial_max, s.historial_max_mb) == (30, 2000, 20)
     s = make_settings(HISTORIAL_DIAS=7, HISTORIAL_MAX=50, HISTORIAL_MAX_MB=5)
     assert (s.historial_dias, s.historial_max, s.historial_max_mb) == (7, 50, 5)
+
+
+# --------------------------------------------------------------------------- apagado
+@pytest.mark.parametrize("topes", [{"dias": 0}, {"maximo": 0}, {"dias": -3}])
+def test_con_un_tope_en_cero_esta_apagado(tmp_path, topes):
+    h = _armar(tmp_path, **topes)
+    assert h.apagado is True and h.disponible() is False
+    assert h.guardar(_sobre()) is False
+    assert h.listar("angel") == [] and h.ocupa("angel") == 0
+    assert _armar(tmp_path).apagado is False
+
+
+def test_apagarlo_vacia_lo_que_estaba_guardado(tmp_path, reloj):
+    """`HISTORIAL_DIAS=0` no deja lo viejo escondido en el disco: se borra, capturas incluidas."""
+    prendido = _armar(tmp_path)
+    s = _sobre(artifact_names=["foto.png"])
+    assert prendido.guardar(s, {"foto.png": b"\x89PNG"}) and prendido.guardar(_sobre(dueno="otro"))
+    reloj["t"] += 5
+    assert _armar(tmp_path, dias=0).purgar() == 2
+    assert prendido.listar("angel") == [] and prendido.listar("otro") == []
+    assert not (tmp_path / "historial" / s.job_id).exists()
