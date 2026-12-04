@@ -144,15 +144,22 @@ def _b64d(s: str) -> bytes:
     return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
 
 
-def make_token(role: str) -> str:
+def make_token(role: str, *, sub: str | None = None, nombre: str | None = None) -> str:
+    """Sesión firmada. `sub` y `nombre` los trae el hub federado: identifican a la persona
+    (ver `dueno_de`). Con clave por rol no hay persona y no se escriben."""
     payload = {"role": role, "exp": int(time.time()) + SESSION_TTL, "jti": secrets.token_urlsafe(12)}
+    sub, nombre = str(sub or "").strip(), str(nombre or "").strip()
+    if sub:
+        payload["sub"] = sub[:128]
+    if nombre:
+        payload["nombre"] = nombre[:80]
     body = _b64e(json.dumps(payload, separators=(",", ":")).encode())
     sig = _b64e(hmac.new(_SECRET, body.encode(), hashlib.sha256).digest())
     return f"{body}.{sig}"
 
 
 def verify_token_payload(token: str) -> dict | None:
-    """Verifica firma+exp y devuelve el payload {role, exp, jti} o None."""
+    """Verifica firma+exp y devuelve el payload {role, exp, jti[, sub, nombre]} o None."""
     try:
         body, sig = token.split(".", 1)
         expected = _b64e(hmac.new(_SECRET, body.encode(), hashlib.sha256).digest())
@@ -194,6 +201,16 @@ def _api_role(headers) -> str | None:
     return None
 
 
+def _sesion_firmada(request) -> dict | None:
+    """El payload de la sesión firmada que trae el pedido (cookie o Bearer), o None."""
+    token = request.cookies.get(COOKIE_NAME)
+    if not token:
+        auth = request.headers.get("authorization", "")
+        if auth.lower().startswith("bearer "):
+            token = auth[7:].strip()
+    return verify_token_payload(token) if token else None
+
+
 def identity_from_request(request) -> tuple[str | None, str | None]:
     """(rol, jti) del request. jti identifica la sesión (para ownership); None si
     el rol viene de API token o del modo abierto (no hay sesión individual).
@@ -204,12 +221,7 @@ def identity_from_request(request) -> tuple[str | None, str | None]:
     api = _api_role(request.headers)
     if api:
         return api, None
-    token = request.cookies.get(COOKIE_NAME)
-    if not token:
-        auth = request.headers.get("authorization", "")
-        if auth.lower().startswith("bearer "):
-            token = auth[7:].strip()
-    payload = verify_token_payload(token) if token else None
+    payload = _sesion_firmada(request)
     if payload:
         return payload.get("role"), payload.get("jti")
     # Sin credencial válida: solo el opt-in EXPLÍCITO de dev abre la puerta.
@@ -224,3 +236,30 @@ def identity_from_request(request) -> tuple[str | None, str | None]:
 def role_from_request(request) -> str | None:
     """Rol efectivo del request (sin la identidad). Ver identity_from_request."""
     return identity_from_request(request)[0]
+
+
+def dueno_de(request) -> str | None:
+    """De quién es este pedido: el dueño de lo que guarda (trabajos, sesiones de navegador).
+
+    A diferencia del jti, no cambia al volver a entrar:
+      - hub federado → la persona: "p:<sub>" (el prefijo evita que un `sub` se haga pasar
+        por un rol);
+      - clave por rol → el rol: quienes comparten la clave comparten lo guardado;
+      - API_TOKEN → su rol;  FISHERBOY_OPEN_GOD → "dios";
+      - visitante anónimo (HUMAN_OPEN) o sin sesión → None: nada es suyo.
+    """
+    rol, jti = identity_from_request(request)
+    if rol is None:
+        return None
+    if jti is None:
+        # Sin sesión individual: o es el API token, o es un modo abierto.
+        if _api_role(request.headers) or open_god():
+            return rol
+        return None
+    sub = (_sesion_firmada(request) or {}).get("sub")
+    return f"p:{sub}" if sub else rol
+
+
+def nombre_de(request) -> str | None:
+    """El nombre para mostrar de la persona (sólo con el hub federado), o None."""
+    return (_sesion_firmada(request) or {}).get("nombre") or None
