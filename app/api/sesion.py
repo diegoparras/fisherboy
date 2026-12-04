@@ -148,5 +148,10 @@ def registrar_me(app: FastAPI, ctx: Contexto) -> None:
                 "ia": _ajustes_ia().vigente() is not None,      # hay un modelo de IA configurado
                 # Lo que se guarda en disco: si falta, las sesiones viven sólo en Redis.
                 "almacen": ctx.almacen.disponible(),
+                # Tiene historial quien es dueño de algo (un visitante anónimo no). Que haya
+                # dónde guardarlo se ve en `almacen`.
+                "historial": (bool(auth.caps_for(role).get("historial"))
+                              and not ctx.historial.apagado
+                              and auth.dueno_de(request) is not None),
                 "sesiones_persistentes": ctx.sesiones_persistentes(),
                 "allowed_modes": allowed_modes, "default_mode": app.state.policy._default.value}

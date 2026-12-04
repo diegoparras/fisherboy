@@ -9,6 +9,7 @@ const VISTAS = {
   "rastrear": { grupo: "scrapear", clave: "rastrear", form: true, puede: (s) => !!(s.caps.crawl || s.caps.paginate || s.caps.tarantula) },
   "redes": { grupo: "scrapear", clave: "redes", form: true },
   "video-y-audio": { grupo: "scrapear", clave: "video", form: true, puede: (s) => !!s.media },
+  "historial": { grupo: "scrapear", clave: "historial", puede: (s) => !!s.historial },
   "modelo-de-ia": { grupo: "sistema", clave: "ia", solo: "dios" },
   "navegador-en-la-nube": { grupo: "sistema", clave: "nube", solo: "dios" },
   "novedades": { grupo: "sistema", clave: "novedades" },
@@ -16,7 +17,7 @@ const VISTAS = {
 // El texto del botón de enviar, según la vista del formulario.
 const ENVIAR = { "una-pagina": "form.submit", "rastrear": "enviar.rastrear", "redes": "enviar.redes", "video-y-audio": "enviar.video" };
 
-let SESION = null;        // { rol, caps, media } — lo que dijo /api/me. null = todavía no se sabe.
+let SESION = null;        // { rol, caps, media, historial } — lo que dijo /api/me. null = todavía no se sabe.
 let vistaVisible = null;
 const ganchos = { entrar: {}, salir: {} };
 

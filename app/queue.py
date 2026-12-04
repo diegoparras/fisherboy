@@ -12,6 +12,11 @@ _QUEUE_KEY = "fisherboy:queue"
 _SOBRE_PREFIX = "fisherboy:sobre:"
 # TTL del sobre en Redis. Cubre cola + proceso + ventana de consulta del resultado.
 _SOBRE_TTL_S = 24 * 60 * 60
+# Los trabajos terminados que la API todavía no pasó al historial (ver app/recolector.py).
+# Con tope: sin volumen de datos nadie la vacía, y no puede crecer para siempre.
+_TERMINADOS_KEY = "fisherboy:terminados"
+TERMINADOS_MAX = 5000
+_ARTEFACTO_PREFIX = "fisherboy:artifact:"
 
 
 class JobQueue:
@@ -60,6 +65,34 @@ class JobQueue:
 
     def depth(self) -> int:
         return int(self._r.llen(_QUEUE_KEY))
+
+    # --- lo terminado, camino al historial ------------------------------------------
+    def avisar_terminado(self, job_id: str) -> None:
+        """El worker avisa que este trabajo terminó (el sobre ya está guardado)."""
+        p = self._r.pipeline()
+        p.lpush(_TERMINADOS_KEY, job_id)
+        p.ltrim(_TERMINADOS_KEY, 0, TERMINADOS_MAX - 1)     # se caen los más viejos
+        p.execute()
+
+    def terminado_pendiente(self) -> str | None:
+        """El aviso más viejo, SIN sacarlo: se quita con `terminado_listo` una vez guardado."""
+        item = self._r.lindex(_TERMINADOS_KEY, -1)
+        if item is None:
+            return None
+        return item.decode("utf-8") if isinstance(item, bytes) else item
+
+    def terminado_listo(self, job_id: str) -> None:
+        self._r.lrem(_TERMINADOS_KEY, -1, job_id)
+
+    def olvidar(self, sobre: Sobre) -> None:
+        """Quita de Redis un trabajo y sus capturas (lo pidió su dueño al borrarlo)."""
+        self._r.delete(self._key(sobre.job_id),
+                       *(f"{_ARTEFACTO_PREFIX}{sobre.job_id}:{n}"
+                         for n in (sobre.meta.get("artifact_names") or [])))
+
+    def artefacto(self, job_id: str, nombre: str) -> bytes | None:
+        """Una captura o PDF que dejaron las acciones de navegador (vive lo que el sobre)."""
+        return self._r.get(f"{_ARTEFACTO_PREFIX}{job_id}:{nombre}")
 
 
 def build_redis(redis_url: str):

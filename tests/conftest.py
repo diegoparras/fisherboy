@@ -133,12 +133,14 @@ ME_HUMANO = {
 @pytest.fixture
 def abrir_ui(chromium, servidor_ui):
     """abrir_ui(ruta="", rol="dios", ancho=1280, me=None) → página ya cargada, con `.errores` (consola y
-    excepciones) y `.trabajos` (los cuerpos de cada POST /api/jobs, que no llegan al servidor)."""
+    excepciones) y `.trabajos` (los cuerpos de cada POST /api/jobs, que no llegan al servidor).
+    `antes(pagina)` corre antes de cargar la página: para atajar otras rutas de la API."""
     import json
 
     contextos = []
 
-    def _abrir(ruta: str = "", *, rol: str = "dios", ancho: int = 1280, sobre=None, me=None):
+    def _abrir(ruta: str = "", *, rol: str = "dios", ancho: int = 1280, sobre=None, me=None,
+               antes=None):
         # Idioma fijo: la interfaz elige el suyo por el del navegador, y el Chromium del CI
         # arranca en inglés. Los tests afirman los textos en castellano.
         ctx = chromium.new_context(viewport={"width": ancho, "height": 900}, locale="es-AR")
@@ -165,6 +167,8 @@ def abrir_ui(chromium, servidor_ui):
 
         pagina.route("**/api/jobs", _trabajos)
         pagina.route("**/api/jobs/*", _trabajos)
+        if antes is not None:
+            antes(pagina)
         pagina.goto(servidor_ui + "/" + ruta)
         pagina.wait_for_function("typeof SESION !== 'undefined' && SESION !== null")
         return pagina

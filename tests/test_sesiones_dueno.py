@@ -39,7 +39,7 @@ def cerrado(monkeypatch):
 def _ctx() -> Contexto:
     s = make_settings()
     return Contexto(settings=s, queue=lambda: None, ajustes_ia=lambda: None,
-                    almacen=Almacen(s.data_dir))
+                    almacen=Almacen(s.data_dir), historial=None, recolector=None)
 
 
 def _sobre(**meta) -> Sobre:

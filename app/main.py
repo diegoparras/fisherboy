@@ -6,17 +6,31 @@ viven en `app/api/`, un módulo por área. El router de UI se monta solo si APP_
 """
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
 from . import __version__, ajustes_api, ajustes_ia, novedades
 from .almacen import Almacen
-from .api import agente, cloudflare, descargas, login_pantalla, redes, sesion, sistema, trabajos
+from .api import (
+    agente,
+    cloudflare,
+    descargas,
+    historial,
+    login_pantalla,
+    redes,
+    sesion,
+    sistema,
+    trabajos,
+)
 from .api.contexto import Contexto
 from .config import Settings, get_settings
+from .historial import Historial
 from .logging import get_logger, setup_logging
 from .privacy_policy import PrivacyPolicy, get_policy
 from .queue import JobQueue, get_queue
+from .recolector import Recolector
 from .security import auth
 
 log = get_logger("fisherboy.api")
@@ -151,12 +165,34 @@ def create_app(
     # de streamable-http): sin engancharlo al de FastAPI el endpoint queda colgado.
     _mcp = _app_mcp(_queue, _policy, lambda: _ajustes_ia().asegurar_copia())
 
+    # Lo que sobrevive a un reinicio. El recolector también va antes de la app: su hilo
+    # arranca y para con ella (sin almacén no arranca y no pasa nada).
+    _almacen = Almacen(settings.data_dir)
+    _historial = Historial(_almacen, settings.data_dir, dias=settings.historial_dias,
+                           maximo=settings.historial_max, max_mb=settings.historial_max_mb)
+    _recolector = Recolector(_queue, _historial)
+
+    @asynccontextmanager
+    async def _vida(app_):
+        if not _recolector.arrancar():
+            # Sin hilo que purgue (historial apagado o sin almacén): una pasada al arrancar,
+            # así apagarlo no deja lo ya guardado escondido en el disco.
+            _historial.purgar()
+        try:
+            if _mcp is not None:
+                async with _mcp.lifespan(app_):
+                    yield
+            else:
+                yield
+        finally:
+            _recolector.detener()
+
     # La telemetría nativa de FastAPI (OpenTelemetry) va apagada: Fisherboy no exporta trazas
     # (las métricas salen por /metrics, con prometheus-client). Prendida, se activa sola según
     # qué versión de `opentelemetry-api` haya instalada, y una incompatible tumba cada pedido.
     # Un FastAPI anterior, que no la tiene, ignora el argumento.
     app = FastAPI(title="Fisherboy", version=__version__,
-                  lifespan=_mcp.lifespan if _mcp is not None else None,
+                  lifespan=_vida,
                   telemetry={"tracing": False, "metrics": False, "logs": False})
     app.state.settings = settings
     app.state.queue = queue
@@ -208,7 +244,7 @@ def create_app(
             return None
 
     ctx = Contexto(settings=settings, queue=_queue, ajustes_ia=_ajustes_ia,
-                   almacen=Almacen(settings.data_dir))
+                   almacen=_almacen, historial=_historial, recolector=_recolector)
     app.state.ctx = ctx
 
     # El orden de registro es el de siempre y no se toca: es el orden en que se prueban las rutas
@@ -220,6 +256,7 @@ def create_app(
     sistema.registrar_novedades(app)
     sesion.registrar_me(app, ctx)
     trabajos.registrar(app, ctx, _reversible)
+    historial.registrar(app, ctx)
     descargas.registrar_archivos(app, ctx)
     login_pantalla.registrar(app, ctx)
     agente.registrar(app, ctx)

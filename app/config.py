@@ -128,6 +128,12 @@ class Settings:
         # Acciones de browser (ADR-011): operar la página antes de extraerla.
         # TTL de las sesiones guardadas (cookies+localStorage de un login, en Redis).
         self.browser_session_ttl_s = int(e.get("BROWSER_SESSION_TTL_S", str(30 * 24 * 3600)))
+        # Historial (app/historial.py): cuánto se guarda de lo scrapeado. Días que dura una
+        # fila, filas por dueño, y el tamaño a partir del cual un resultado se anota sin su
+        # contenido.
+        self.historial_dias = int(e.get("HISTORIAL_DIAS", "30"))
+        self.historial_max = int(e.get("HISTORIAL_MAX", "2000"))
+        self.historial_max_mb = float(e.get("HISTORIAL_MAX_MB", "20"))
         # La acción `eval` corre JS ARBITRARIO en la página. Apagada por defecto a propósito:
         # un script puede pedirle cosas a la red interna desde el browser del server (un SSRF
         # que esquiva el chequeo de la URL). Encenderla es una decisión consciente, y aun

@@ -49,6 +49,8 @@ function render(sobre) {
 
   let html = "";
   tablasPendientes.length = 0;
+  // Un resultado del historial que pasó el tope: quedó la fila, no el contenido.
+  if (m.sin_contenido) html += `<p class="vista-aviso">${escapeHtml(T("hist.sinContenido"))}</p>`;
 
   // Capturas que dejaron las acciones. Son bytes: no vienen en el sobre, se piden por su
   // endpoint (con la cookie de sesión, por eso alcanza con un <img src>).
@@ -332,9 +334,11 @@ async function dlInstagram(encodedUrl, btn, kind) {
 // Modal de aviso genérico (confirmar antes de algo frágil/riesgoso).
 const warnModalEl = document.getElementById("warnmodal");
 let _warnOk = null;
-function warnModal(title, body, onOk) {
+// `okTexto`: cómo se llama el botón que confirma (por defecto «Continuar igual»).
+function warnModal(title, body, onOk, okTexto) {
   document.getElementById("warn-title").textContent = title;
   document.getElementById("warn-body").textContent = body;
+  document.getElementById("warn-ok").textContent = okTexto || T("warn.continue");
   _warnOk = onOk; warnModalEl.classList.remove("hidden");
 }
 function closeWarn() { warnModalEl.classList.add("hidden"); _warnOk = null; }

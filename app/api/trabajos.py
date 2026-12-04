@@ -120,6 +120,7 @@ def registrar(app: FastAPI, ctx: Contexto, reversible: Callable[[], object]) -> 
             output_format=req.output_format,
         )
         sobre.meta["max_tier"] = caps["max_tier"]   # cap del escalado automático por rol
+        sobre.meta["origen"] = "api" if auth.entra_con_token(request) else "pantalla"
         if dueno:
             sobre.meta["dueno"] = dueno              # ownership en lectura (ver _es_suyo)
         if owner_jti:
@@ -200,7 +201,12 @@ def registrar(app: FastAPI, ctx: Contexto, reversible: Callable[[], object]) -> 
             raise HTTPException(status_code=401, detail="Necesitás iniciar sesión.")
         sobre = _queue().get(job_id)
         if sobre is None:
-            raise HTTPException(status_code=404, detail="job no encontrado")
+            # Ya venció en Redis: si quedó en el historial de quien pregunta, sale de ahí.
+            dueno = auth.dueno_de(request)
+            guardado = ctx.historial.leer(dueno, job_id) if dueno else None
+            if guardado is None:
+                raise HTTPException(status_code=404, detail="job no encontrado")
+            return JSONResponse(guardado)
         # Ownership: si el job tiene dueño y no sos vos (ni dios), 404 (no filtra existencia).
         if not _es_suyo(sobre, request):
             raise HTTPException(status_code=404, detail="job no encontrado")
@@ -225,14 +231,20 @@ def registrar(app: FastAPI, ctx: Contexto, reversible: Callable[[], object]) -> 
             raise HTTPException(status_code=401, detail="Necesitás iniciar sesión.")
         sobre = _queue().get(job_id)
         if sobre is None:
-            raise HTTPException(status_code=404, detail="job no encontrado")
-        if not _es_suyo(sobre, request):
-            raise HTTPException(status_code=404, detail="job no encontrado")
-        if name not in (sobre.meta.get("artifact_names") or []):
-            raise HTTPException(status_code=404, detail="ese archivo no es de este job")
-        blob = _queue()._r.get(f"fisherboy:artifact:{job_id}:{name}")
-        if not blob:
-            raise HTTPException(status_code=404, detail="el archivo expiró o no está disponible")
+            # Ya venció en Redis: la copia que quedó en el historial de quien pregunta.
+            dueno = auth.dueno_de(request)
+            blob = ctx.historial.archivo(dueno, job_id, name) if dueno else None
+            if blob is None:
+                raise HTTPException(status_code=404, detail="job no encontrado")
+        else:
+            if not _es_suyo(sobre, request):
+                raise HTTPException(status_code=404, detail="job no encontrado")
+            if name not in (sobre.meta.get("artifact_names") or []):
+                raise HTTPException(status_code=404, detail="ese archivo no es de este job")
+            blob = _queue().artefacto(job_id, name)
+            if not blob:
+                raise HTTPException(status_code=404,
+                                    detail="el archivo expiró o no está disponible")
         ctype = "application/pdf" if name.endswith(".pdf") else "image/png"
         return Response(content=blob, media_type=ctype,
                         headers={"Content-Disposition": f'inline; filename="{name}"'})

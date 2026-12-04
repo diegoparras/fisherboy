@@ -12,6 +12,7 @@ publicada: los archivos que existen ya la corrieron.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import sqlite3
 import threading
@@ -44,7 +45,38 @@ MIGRACIONES: list[str] = [
     );
     CREATE INDEX sesiones_vence ON sesiones (vence);
     """,
+    # 2 — historial: una fila por trabajo terminado. `resultado` es el sobre público
+    #     comprimido; `pedido` no lleva secretos. Ver app/historial.py.
+    """
+    CREATE TABLE historial (
+        id            TEXT PRIMARY KEY,
+        dueno         TEXT NOT NULL,
+        rol           TEXT NOT NULL,
+        url           TEXT NOT NULL,
+        pedido_en     INTEGER NOT NULL,
+        terminado_en  INTEGER NOT NULL,
+        estado        TEXT NOT NULL,
+        tier          INTEGER,
+        modo          TEXT NOT NULL,
+        formato       TEXT NOT NULL,
+        origen        TEXT NOT NULL DEFAULT '',
+        vista         TEXT NOT NULL,
+        pedido        TEXT NOT NULL,
+        secretos      TEXT NOT NULL,
+        resultado     BLOB NOT NULL,
+        archivos      TEXT NOT NULL,
+        bytes         INTEGER NOT NULL,
+        sin_contenido INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX historial_dueno ON historial (dueno, terminado_en);
+    """,
 ]
+
+
+def resumen_dueno(dueno: str) -> str:
+    """El dueño como se guarda en el almacén: resumido, para que el identificador de una
+    persona no quede a la vista en el archivo. No es un secreto, es discreción."""
+    return hashlib.sha256((dueno or "anon").encode("utf-8")).hexdigest()
 
 
 class AlmacenNoDisponible(Exception):

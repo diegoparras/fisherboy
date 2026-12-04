@@ -67,9 +67,9 @@ def open_god() -> bool:
 
 # Capacidades por rol: gatean las armas caras (ADR-011, decisión del dueño).
 ROLE_CAPS = {
-    "dios":   {"max_tier": 3, "proxy": True,  "capture": True,  "solver": True,  "crawl": True,  "paginate": True,  "tarantula": True},
-    "angel":  {"max_tier": 2, "proxy": True,  "capture": True,  "solver": False, "crawl": True,  "paginate": True,  "tarantula": False},
-    "humano": {"max_tier": 1, "proxy": False, "capture": False, "solver": False, "crawl": False, "paginate": True,  "tarantula": False},
+    "dios":   {"max_tier": 3, "proxy": True,  "capture": True,  "solver": True,  "crawl": True,  "paginate": True,  "tarantula": True,  "historial": True},
+    "angel":  {"max_tier": 2, "proxy": True,  "capture": True,  "solver": False, "crawl": True,  "paginate": True,  "tarantula": False, "historial": True},
+    "humano": {"max_tier": 1, "proxy": False, "capture": False, "solver": False, "crawl": False, "paginate": True,  "tarantula": False, "historial": True},
 }
 
 
@@ -206,6 +206,11 @@ def _api_role(headers) -> str | None:
     if xkey and hmac.compare_digest(xkey, API_TOKEN):
         return API_TOKEN_ROLE if API_TOKEN_ROLE in ROLE_CAPS else "angel"
     return None
+
+
+def entra_con_token(request) -> bool:
+    """¿El pedido viene con `API_TOKEN` (un programa) y no desde la pantalla?"""
+    return _api_role(request.headers) is not None
 
 
 def _sesion_firmada(request) -> dict | None:

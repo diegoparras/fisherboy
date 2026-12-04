@@ -3,6 +3,47 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 Versionado semántico. Cada versión publicada tiene su sección: sin ella, el CI no publica.
 
+## [1.20.0] - 2026-12-04
+
+### Agregado
+- **Historial.** Lo que scrapeás queda guardado: en el menú, bajo «Scrapear», hay una
+  pantalla nueva con todos los trabajos terminados. De cada uno podés **ver** el resultado
+  con el visor de siempre, **bajarlo** completo, **volver a lanzarlo** (carga las opciones en
+  su pantalla para que las revises) y **borrarlo**. Sigue ahí después de las 24 horas que
+  dura un trabajo en la cola, con sus capturas.
+- La tabla del historial se filtra, se ordena y se pagina como las demás, y dice cuánto
+  ocupa lo guardado. «Borrar todo» pide confirmación.
+- Un trabajo que ya venció en la cola se sigue pudiendo pedir por su id (`GET /api/jobs/{id}`
+  y sus capturas): sale del historial de quien lo pide.
+- Rutas nuevas: `GET /api/historial`, `GET /api/historial/{id}`, `DELETE /api/historial/{id}`
+  y `DELETE /api/historial`.
+- Cada trabajo anota de dónde vino: la pantalla, la API (`API_TOKEN`) o el MCP.
+
+### Seguridad
+- **Los secretos de un pedido no se guardan nunca**: ni el proxy, ni las cookies, ni la clave
+  del solver, ni los datos de login, ni la dirección de aviso. Queda sólo el dato de que el
+  trabajo los llevaba, para que «volver a lanzar» te diga cuáles cargar de nuevo. Los textos
+  marcados como secretos en las acciones de navegador se guardan tapados.
+- «Volver a lanzar» **vacía** los campos de proxy, cookies y clave del solver: lo que había
+  quedado cargado para otro sitio no viaja con el trabajo relanzado.
+- La dirección se guarda tal como se escribió: no pongas usuario, clave ni tokens en la URL.
+- **Cada uno ve sólo lo suyo**, también `dios`: no hay un «historial de todos». Un visitante
+  anónimo (`HUMAN_OPEN`) no tiene historial.
+- El contenido guardado es el mismo que ya recibió la persona (si el trabajo pidió
+  anonimizar, lo que queda es el texto anonimizado) y va **sin cifrar** en el disco del
+  servidor. Si eso no te sirve para lo que scrapeás, apagalo con `HISTORIAL_DIAS=0`.
+- Borrar quita la fila, las capturas y la copia que quedaba en la cola.
+
+### Para quien despliega
+- Usa el mismo volumen que las sesiones guardadas: **`/data` en el servicio de la API**. Sin
+  volumen no se guarda nada y la pantalla lo dice; el resto funciona igual.
+- **Actualizá la API y el worker juntos**: es el worker el que avisa que un trabajo terminó.
+  Con un worker anterior, el historial queda vacío.
+- Tres variables nuevas, sólo en la API: `HISTORIAL_DIAS` (30; **0 lo apaga y borra lo
+  guardado**), `HISTORIAL_MAX` (2000 resultados por dueño; 0 también lo apaga) y
+  `HISTORIAL_MAX_MB` (20; un resultado más grande queda en la lista sin su contenido).
+- El detalle, en `docs/DEPLOY.md` («History: what Fisherboy keeps of what you scraped»).
+
 ## [1.19.0] - 2026-12-04
 
 ### Agregado
