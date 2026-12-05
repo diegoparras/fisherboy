@@ -98,6 +98,7 @@ class Disparador:
         sobre = self._armar(p["pedido"], p["rol"], dueno, p["webhook"])
         sobre.meta["programado"] = {"id": p["id"], "huella": p["huella"], "ignorar": p["ignorar"],
                                     "avisar": p["avisar"]}
+        sobre.meta["programado_id"] = p["id"]       # éste sí sale: en el aviso y en el historial
         return sobre
 
     def _encolar(self, cola, p: dict, sobre: Sobre, dueno: str, ahora: int, *, manual: bool) -> bool:

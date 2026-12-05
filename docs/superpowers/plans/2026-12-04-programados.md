@@ -185,13 +185,18 @@ corrida), `app/programados.py` (`anotar(sobre)`), `app/main.py`. Pruebas:
   si falló, `fallas + 1` y a la tercera seguida `activo = 0`; si anduvo, `fallas = 0`.
 - El recolector arranca si el historial está prendido **o** si hay programados; con el
   historial apagado sólo anota corridas.
+- Lo que quedó distinto al escribirlo: `avisar: siempre` avisa también cuando la corrida
+  falla; el sobre lleva además `meta["programado_id"]`, que sí sale en el aviso y en el
+  historial (`meta["programado"]` es interno); una corrida que el disparador ya dio por
+  perdida no se reabre si al final termina; de `meta["cambio"]` se guarda sólo lo esperado
+  y con tope (viene por Redis).
 
-- [ ] Pruebas: la primera corrida es la referencia y no avisa; la segunda igual no avisa y
+- [x] Pruebas: la primera corrida es la referencia y no avisa; la segunda igual no avisa y
   la distinta sí (según `avisar`); `nunca` no llama; un error no cambia la referencia; tres
   fallas seguidas pausan y una buena en el medio vuelve la cuenta a cero; anotar dos veces
   la misma corrida no duplica; un programado borrado mientras corría no rompe; con el
   historial apagado las corridas igual se anotan.
-- [ ] Implementar, commit.
+- [x] Implementar, commit.
 
 ### Tarea 5: las rutas
 

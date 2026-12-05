@@ -35,7 +35,7 @@ from datetime import datetime, timedelta
 from .almacen import Almacen, AlmacenNoDisponible, resumen_dueno
 from .historial import pedido_de
 from .logging import get_logger
-from .models import Sobre
+from .models import JobStatus, Sobre
 
 log = get_logger("fisherboy.programados")
 
@@ -66,6 +66,8 @@ _COLUMNAS = ("id, nombre, pedido, cada, avisar, webhook, ignorar, activo, creado
 _INTERNAS = ("id, dueno, de_quien, rol, pedido, cada, avisar, webhook, ignorar, activo, proxima, "
              "en_curso, en_curso_desde, huella")
 _MOTIVO_MAX = 300
+_CUENTAS = ("nuevos", "se_fueron", "cambiaron", "lineas_mas", "lineas_menos")
+_CAMPOS_MAX, _CAMPO_LARGO = 20, 60
 
 
 class Invalido(ValueError):
@@ -184,6 +186,21 @@ def _limpiar(datos: dict, min_minutos: int, *, completo: bool) -> dict:
         if not isinstance(webhook, str) or len(webhook) > _WEBHOOK_MAX:
             raise Invalido("El webhook es una dirección web.")
         out["webhook"] = webhook.strip()
+    return out
+
+
+def _resumen_de(cambio) -> dict:
+    """Lo que se guarda de la comparación de una corrida. Viene del worker por Redis: se
+    toma sólo lo esperado, y con tope."""
+    if not isinstance(cambio, dict):
+        return {}
+    out: dict = {"primera": cambio.get("primera") is True, "cambio": cambio.get("cambio") is True}
+    for cuenta in _CUENTAS:
+        valor = cambio.get(cuenta)
+        out[cuenta] = valor if _entero(valor) and valor >= 0 else 0
+    campos = cambio.get("campos")
+    out["campos"] = ([c[:_CAMPO_LARGO] for c in campos if isinstance(c, str)][:_CAMPOS_MAX]
+                     if isinstance(campos, list) else [])
     return out
 
 
@@ -509,5 +526,65 @@ class Programados:
                         (p["en_curso"] or uuid.uuid4().hex, p["id"], int(ahora),
                          json.dumps({"error": str(motivo)[:_MOTIVO_MAX]}, ensure_ascii=False)))
                 return hecho
+        except _ERRORES:
+            return False
+
+    # --- cuando la corrida termina -------------------------------------------------------
+    def anotar(self, sobre: Sobre) -> bool | None:
+        """Cierra la corrida que hizo ese trabajo: queda en la lista de corridas, se libera
+        el programado y, si anduvo, su huella pasa a ser la referencia para la próxima.
+        Un error no toca la referencia, suma una falla y a la tercera seguida lo pausa; una
+        corrida buena vuelve la cuenta a cero. Si cambió, suma a lo que falta mirar.
+
+        True: quedó anotada, o ya lo estaba (anotar dos veces no cuenta doble; una corrida
+        que ya se dio por perdida tampoco se reabre). None: no había nada que anotar (no es
+        de un programado, no terminó, o el programado ya no está). False: no se pudo, y vale
+        reintentar."""
+        programado = sobre.meta.get("programado")
+        prog_id = programado.get("id") if isinstance(programado, dict) else None
+        dueno = sobre.meta.get("dueno")
+        if (not isinstance(prog_id, str) or not _ID_RE.match(prog_id) or not dueno
+                or sobre.status not in (JobStatus.OK, JobStatus.ERROR)):
+            return None
+        bien = sobre.status is JobStatus.OK
+        resumen = (_resumen_de(sobre.meta.get("cambio")) if bien
+                   else {"error": str(sobre.error or "")[:_MOTIVO_MAX]})
+        cambio = bien and resumen.get("cambio") is True
+        ahora = _ahora()
+        try:
+            with self._almacen.conexion() as con:
+                con.execute("BEGIN IMMEDIATE")
+                if con.execute("SELECT 1 FROM programados WHERE id = ? AND dueno = ?",
+                               (prog_id, resumen_dueno(dueno))).fetchone() is None:
+                    return None
+                nueva = con.execute(
+                    "INSERT OR IGNORE INTO corridas (job_id, programado, cuando, estado, cambio, "
+                    "resumen) VALUES (?, ?, ?, ?, ?, ?)",
+                    (sobre.job_id, prog_id, ahora, "ok" if bien else "error", int(cambio),
+                     json.dumps(resumen, ensure_ascii=False))).rowcount > 0
+                if not nueva:
+                    return True
+                # Sólo se libera si la que está en curso es ésta (puede haber otra más nueva).
+                cambios = ["ultima_en = ?", "ultimo_estado = ?",
+                           "en_curso_desde = CASE WHEN en_curso = ? THEN 0 ELSE en_curso_desde END",
+                           "en_curso = CASE WHEN en_curso = ? THEN '' ELSE en_curso END"]
+                valores: list = [ahora, "ok" if bien else "error", sobre.job_id, sobre.job_id]
+                if bien:
+                    cambios.append("fallas = 0")
+                    huella = sobre.meta.get("huella")
+                    if isinstance(huella, dict):
+                        cambios.append("huella = ?")
+                        valores.append(json.dumps(huella, ensure_ascii=False))
+                    if cambio:
+                        cambios.append("ultimo_cambio_en = ?")
+                        cambios.append("sin_ver = sin_ver + 1")
+                        valores.append(ahora)
+                else:
+                    cambios.append("fallas = fallas + 1")
+                    cambios.append("activo = CASE WHEN fallas + 1 >= ? THEN 0 ELSE activo END")
+                    valores.append(FALLAS_MAX)
+                con.execute(f"UPDATE programados SET {', '.join(cambios)} WHERE id = ?",
+                            (*valores, prog_id))
+                return True
         except _ERRORES:
             return False

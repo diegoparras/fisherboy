@@ -175,13 +175,13 @@ def create_app(
     _almacen = Almacen(settings.data_dir)
     _historial = Historial(_almacen, settings.data_dir, dias=settings.historial_dias,
                            maximo=settings.historial_max, max_mb=settings.historial_max_mb)
-    _recolector = Recolector(_queue, _historial)
-    # Los lotes viven en Redis; el hilo los va metiendo en la cola de a tandas.
-    _lotes = Lotes(_queue, tanda=settings.lote_tanda, corte_s=settings.lote_corte_s)
     # Los programados viven en el almacén; el disparador pone en la cola los que vencieron,
-    # por la misma puerta de admisión que un pedido nuevo.
+    # por la misma puerta de admisión que un pedido nuevo, y el recolector anota cada corrida.
     _programados = Programados(_almacen, settings.secret_key,
                                min_minutos=settings.programado_min_minutos)
+    _recolector = Recolector(_queue, _historial, _programados)
+    # Los lotes viven en Redis; el hilo los va metiendo en la cola de a tandas.
+    _lotes = Lotes(_queue, tanda=settings.lote_tanda, corte_s=settings.lote_corte_s)
 
     def _armar_programado(pedido: dict, rol: str, dueno: str, webhook: str | None):
         return armar_guardado(settings, _policy, pedido, role=rol, dueno=dueno, webhook=webhook)
