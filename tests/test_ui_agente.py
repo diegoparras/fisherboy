@@ -666,7 +666,7 @@ def test_un_secreto_a_medio_escribir_no_deja_filas(abrir_ui):
     falso = Falso()
     pagina = _abrir(abrir_ui, falso)
     for nombre in ("c", "cl", "clave", "clave_portal"):
-        pagina.fill("#ag-receta", json.dumps([{"do": "type", "sel": "#c", "text": "{{secret:%s}}" % nombre}]))
+        pagina.fill("#ag-receta", json.dumps([{"do": "type", "sel": "#c", "text": "{{secret:" + nombre + "}}"}]))
     nombres = pagina.eval_on_selector_all(".ag-sec-nombre", "es => es.map(e => e.value)")
     assert nombres == ["clave_portal"]
     # Una que la persona ya llenó no se pierde aunque la receta deje de nombrarla.
