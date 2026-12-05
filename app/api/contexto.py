@@ -19,6 +19,7 @@ from ..historial import Historial
 from ..lotes import Lotes
 from ..programados import Programados
 from ..queue import JobQueue
+from ..recetas import Recetas
 from ..recolector import Recolector
 from ..security import auth
 from ..security.ssrf import SSRFError, validate_proxy_url
@@ -36,6 +37,7 @@ class Contexto:
     lotes: Lotes            # los lotes (en Redis) y el hilo que los mete en la cola de a tandas
     programados: Programados  # los trabajos que se repiten solos (viven en el almacén)
     disparador: Disparador  # el hilo que pone en la cola los programados que vencieron
+    recetas: Recetas        # la biblioteca de recetas del agente (vive en el almacén)
 
     def download_enabled(self) -> None:
         """Corta con 403 si la descarga vía Fisherboy está apagada. La usan descargas y redes."""
