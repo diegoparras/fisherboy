@@ -20,6 +20,8 @@ let HISTORIAL = false;   // ¿tiene historial? (lo tiene quien es dueño de lo q
 let LOTES = 0;           // cuántas direcciones admite un lote para este rol (0 = no tiene lotes)
 let PROGRAMAR = 0;       // cuántos programados admite este rol (0 = no programa)
 let PROGRAMAR_FALTA = null;   // qué le falta al servidor para programar: "clave", "almacen" o null
+let AGENTE = false;         // si el agente está prendido en este servidor (AGENT_ALLOWED_DOMAINS)
+let AGENTE_ABIERTO = false;  // AGENT_ALLOWED_DOMAINS=*: cada sesión tiene que decir sus dominios
 
 /* ---------- tema (íconos SVG, claro por defecto · ecosistema) ---------- */
 const themeBtn = document.getElementById("themeBtn");
@@ -131,6 +133,7 @@ function reapplyI18n() {
   if (window.histTraducir) window.histTraducir();   // los textos de sus filas, antes de repintarlas
   if (window.loteTraducir) window.loteTraducir();
   if (window.progTraducir) window.progTraducir();
+  if (window.agenteTraducir) window.agenteTraducir();
   repintarTablas();
   pintarAvanzadas();     // el aviso de cuántas opciones avanzadas hay cargadas
   if (typeof currentSobre !== "undefined" && currentSobre) { try { render(currentSobre); } catch (e) {} }

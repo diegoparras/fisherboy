@@ -24,7 +24,9 @@
   function traducir() {
     filas.forEach((f) => {
       // Lo que vino de un lote lo dice: fue una página, pero no se pidió suelta.
-      f.tipo = T("nav.v." + (f.origen === "lote" ? "lote" : TIPOS[f.vista] || TIPOS["una-pagina"]));
+      // Una sesión de agente no es un scrapeo: lo dice con el nombre del grupo.
+      f.tipo = f.vista === "agente" ? T("nav.g.agente")
+        : T("nav.v." + (f.origen === "lote" ? "lote" : TIPOS[f.vista] || TIPOS["una-pagina"]));
       f.estadoTxt = T("status." + f.estado) + (f.sin_contenido ? " " + T("hist.sinContenido.corto") : "");
     });
     pintarResumen();
@@ -57,7 +59,8 @@
     }
     if (col === "bytes") return tablaEsc(tamano(f.bytes));
     // «Programar este trabajo» sólo para quien puede programar en este servidor.
-    const programa = !!(window.progPuede && window.progPuede());
+    // Tampoco una sesión de agente: no es un trabajo que se pueda repetir solo.
+    const programa = !!(window.progPuede && window.progPuede()) && f.vista !== "agente";
     return `<span class="facts">` + ACCIONES.filter(([accion]) => accion !== "programar" || programa).map(([accion, clave, icono]) => {
       const nombre = tablaEsc(T(clave));
       return `<button type="button" class="fbtn ghost${accion === "borrar" ? " peligro" : ""}" data-hist="${accion}" data-id="${tablaEsc(f.id)}" title="${nombre}" aria-label="${nombre}">${icono}</button>`;
@@ -120,6 +123,11 @@
     _downloadBlob(JSON.stringify(sobre, null, 2), "application/json", `fisherboy-${f.id.slice(0, 12)}-completo.json`);
   }
   function relanzar(f) {
+    // Una sesión de agente se vuelve a abrir en «En vivo», con su dirección.
+    if (f.vista === "agente" && vistaPermitida("en-vivo") && window.agenteCargar) {
+      window.agenteCargar({ url: (f.pedido && f.pedido.url) || f.url });
+      return;
+    }
     irA(vistaPermitida(f.vista) && VISTAS[f.vista].form ? f.vista : VISTA_INICIAL);
     cargarPedido(f.pedido && f.pedido.url ? f.pedido : { url: f.url });
     const secretos = (f.secretos || []).map((s) => T("hist.secreto." + s));

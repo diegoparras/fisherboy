@@ -75,6 +75,8 @@
       <a class="nav-it hidden" href="#/lote" data-vista="lote"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 4.5-9 4.5-9-4.5z"/><path d="m3 12 9 4.5 9-4.5M3 16.5 12 21l9-4.5"/></svg><span data-i18n="nav.v.lote">Lote</span></a>
       <a class="nav-it hidden" href="#/programados" data-vista="programados"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6M12 2v3"/></svg><span data-i18n="nav.v.programados">Programados</span><b class="nav-num hidden" id="prog-num"></b></a>
       <a class="nav-it hidden" href="#/historial" data-vista="historial"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><span data-i18n="nav.v.historial">Historial</span></a>
+      <div class="nav-g hidden" data-i18n="nav.g.agente">Agente</div>
+      <a class="nav-it hidden" href="#/en-vivo" data-vista="en-vivo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/><path d="m10 8 4 2.5-4 2.5z"/></svg><span data-i18n="nav.v.enVivo">En vivo</span></a>
       <div class="nav-g" data-i18n="nav.g.sistema">Sistema</div>
       <a class="nav-it hidden" id="iaBtn" href="#/modelo-de-ia" data-vista="modelo-de-ia"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 10h4v4h-4zM9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg><span data-i18n="nav.v.ia">Modelo de IA</span></a>
       <a class="nav-it hidden" href="#/navegador-en-la-nube" data-vista="navegador-en-la-nube"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10h-1.3A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg><span data-i18n="nav.v.nube">Navegador en la nube</span></a>
@@ -462,6 +464,142 @@
   </div>
   </section>
 
+  <!-- En vivo: una sesión de agente (receta, IA y persona en el mismo navegador). agente.js -->
+  <section class="vista hidden" data-vistas="en-vivo">
+  <p class="vista-aviso hidden" id="ag-apagado" role="status" data-i18n="ag.apagado">El agente está apagado en este servidor. Para prenderlo, cargá en AGENT_ALLOWED_DOMAINS los dominios donde puede trabajar.</p>
+  <p class="vista-aviso hidden" id="ag-aviso" role="status"></p>
+  <div class="panel hidden" id="ag-form-caja">
+    <form id="ag-form" novalidate>
+      <div class="field">
+        <label class="field-label" for="ag-url" data-i18n="ag.url">Dirección de arranque</label>
+        <div class="cmd">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg>
+          <input id="ag-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://portal.example.com/" />
+        </div>
+      </div>
+      <div class="ag-fila">
+        <div class="field">
+          <label for="ag-dominios" data-i18n="ag.dominios">Dominios donde puede entrar</label>
+          <input id="ag-dominios" type="text" autocomplete="off" spellcheck="false" placeholder="portal.example.com" />
+          <p class="help" data-i18n="ag.dominios.ayuda">Separados por coma. Fuera de esos dominios la sesión no navega.</p>
+          <p class="help hidden" id="ag-dominios-falta" data-i18n="ag.dominios.falta">Este servidor deja entrar a cualquier dominio: cada sesión tiene que decir los suyos.</p>
+        </div>
+        <div class="field">
+          <label for="ag-sesion" data-i18n="ag.sesion">Sesión guardada</label>
+          <input id="ag-sesion" type="text" maxlength="80" autocomplete="off" spellcheck="false" list="ag-sesiones-lista" />
+          <datalist id="ag-sesiones-lista"></datalist>
+          <p class="help" data-i18n="ag.sesion.ayuda">Entra ya logueada y, al terminar, se vuelve a guardar con ese nombre.</p>
+        </div>
+      </div>
+      <div class="field">
+        <label for="ag-receta-sel" data-i18n="ag.receta.sel">Receta de la biblioteca</label>
+        <select id="ag-receta-sel"><option value="" data-i18n="ag.receta.ninguna">Ninguna (pegala abajo o usá la IA)</option></select>
+      </div>
+      <div class="field">
+        <label for="ag-receta" data-i18n="ag.receta">Receta (JSON)</label>
+        <textarea id="ag-receta" rows="6" spellcheck="false" autocomplete="off" class="mono" placeholder='[{"do": "click", "sel": "#entrar"}]'></textarea>
+        <p class="help" data-i18n="ag.receta.ayuda">La lista de pasos, o lo que baja «Exportar» en Recetas.</p>
+      </div>
+      <div class="ag-fila">
+        <div class="field">
+          <label for="ag-variables" data-i18n="ag.variables">Variables</label>
+          <textarea id="ag-variables" rows="3" spellcheck="false" autocomplete="off" class="mono" placeholder="cuit = 20111111112"></textarea>
+          <p class="help" data-i18n="ag.variables.ayuda">Una por línea, nombre = valor. La receta las usa como {{var:nombre}}.</p>
+        </div>
+        <div class="field">
+          <span class="field-label" id="ag-secretos-tit" data-i18n="ag.secretos">Secretos</span>
+          <div id="ag-secretos" role="group" aria-labelledby="ag-secretos-tit"></div>
+          <button type="button" class="fbtn ghost" id="ag-sec-agregar"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="ag.secretos.agregar">Agregar un secreto</span></button>
+          <p class="help" data-i18n="ag.secretos.ayuda">Se usan en esta sesión y no se guardan en ningún lado. La receta los nombra como {{secret:nombre}}.</p>
+        </div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="ag-ia" />
+        <span class="track"></span>
+        <span data-i18n="ag.ia">Que la IA siga si un paso falla</span>
+      </label>
+      <div class="field">
+        <label for="ag-objetivo" data-i18n="ag.objetivo">Objetivo para la IA</label>
+        <textarea id="ag-objetivo" rows="2" autocomplete="off" data-i18n-ph="ag.objetivo.ph" placeholder="Entrar y bajar el último comprobante"></textarea>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="ag-mantener" />
+        <span class="track"></span>
+        <span data-i18n="ag.mantener">Dejar el navegador abierto al terminar</span>
+      </label>
+      <label class="switch">
+        <input type="checkbox" id="ag-traza" />
+        <span class="track"></span>
+        <span data-i18n="ag.traza">Guardar la traza (para revisar después qué pasó)</span>
+      </label>
+      <p class="vista-aviso error hidden" id="ag-error" role="alert"></p>
+      <div class="actions">
+        <button type="submit" class="btn-primary" id="ag-arrancar"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 4 14 8-14 8z"/></svg><span data-i18n="ag.arrancar">Arrancar</span></button>
+      </div>
+    </form>
+  </div>
+
+  <div class="panel hidden" id="ag-vivo">
+    <div class="ag-cabeza">
+      <span class="ag-estado" id="ag-estado"></span>
+      <span class="ag-donde mono" id="ag-donde"></span>
+      <span class="ag-botones">
+        <button type="button" class="fbtn" id="ag-tomar"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.4l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15"/></svg><span data-i18n="ag.tomar">Tomar el control</span></button>
+        <button type="button" class="fbtn hidden" id="ag-devolver"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg><span data-i18n="ag.devolver">Devolverle el control</span></button>
+        <button type="button" class="fbtn peligro" id="ag-cerrar"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg><span data-i18n="ag.cerrar">Cerrar</span></button>
+      </span>
+    </div>
+    <p class="vista-aviso hidden" id="ag-motivo" role="status"></p>
+    <p class="vista-aviso error hidden" id="ag-alerta" role="status"></p>
+    <div class="vista-aviso ag-ok hidden" id="ag-ok" role="alert">
+      <p class="ag-ok-tit" data-i18n="ag.ok.tit">La sesión quiere hacer algo que no se deshace:</p>
+      <p><b id="ag-ok-texto"></b> <span id="ag-ok-motivo"></span></p>
+      <button type="button" class="fbtn" id="ag-ok-si" data-i18n="ag.ok.si">Dar el OK</button>
+      <button type="button" class="fbtn peligro" id="ag-ok-no" data-i18n="ag.ok.no">Negarlo</button>
+    </div>
+    <div class="ag-nav hidden" id="ag-nav">
+      <button type="button" class="mini-btn" id="ag-atras" data-i18n="ag.atras">Atrás</button>
+      <button type="button" class="mini-btn" id="ag-recargar" data-i18n="ag.recargar">Recargar</button>
+      <input class="rb-addr" id="ag-dir" autocomplete="off" spellcheck="false" data-i18n-aria="ag.dir" aria-label="Dirección" />
+      <button type="button" class="mini-btn" id="ag-ir" data-i18n="ag.ir">Ir</button>
+    </div>
+    <div class="ag-stage" id="ag-stage">
+      <div class="rb-wait" id="ag-espera" data-i18n="ag.espera">Abriendo el navegador en el servidor…</div>
+      <img id="ag-frame" alt="" hidden />
+      <input class="rb-typing" id="ag-tipeo" autocomplete="off" tabindex="-1" aria-hidden="true" />
+    </div>
+    <p class="help hidden" id="ag-manejo" data-i18n="ag.manejo">Hacé clic y escribí sobre la imagen como en cualquier navegador.</p>
+    <h3 class="lote-tit" data-i18n="ag.pasos">Pasos</h3>
+    <ol class="ag-log" id="ag-log"></ol>
+  </div>
+
+  <div class="panel hidden" id="ag-fin">
+    <h3 class="lote-tit" data-i18n="ag.fin">La sesión terminó</h3>
+    <p class="ag-resumen" id="ag-resumen"></p>
+    <p class="vista-aviso error hidden" id="ag-fin-error" role="status"></p>
+    <ul class="ag-archivos" id="ag-archivos"></ul>
+    <div class="ag-botones">
+      <button type="button" class="fbtn hidden" id="ag-ver-capturas"></button>
+      <button type="button" class="fbtn" id="ag-sugerida"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span data-i18n="ag.sugerida">Ver la receta sugerida</span></button>
+      <button type="button" class="fbtn" id="ag-nueva"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="ag.nueva">Nueva sesión</span></button>
+    </div>
+    <pre class="ag-json hidden" id="ag-capturas"></pre>
+    <p class="vista-aviso hidden" id="ag-sugerida-aviso" role="status"></p>
+    <div class="hidden" id="ag-sugerida-caja">
+      <p class="help" data-i18n="ag.sugerida.ayuda">Baja lo mismo que vio la sesión, sin manejar la pantalla. Revisala antes de usarla.</p>
+      <ul class="help" id="ag-sugerida-notas"></ul>
+      <pre class="ag-json" id="ag-sugerida-json"></pre>
+      <div class="ag-fila">
+        <div class="field">
+          <label for="ag-sugerida-nombre" data-i18n="ag.sugerida.nombre">Nombre de la receta</label>
+          <input id="ag-sugerida-nombre" type="text" maxlength="80" autocomplete="off" />
+        </div>
+      </div>
+      <button type="button" class="fbtn" id="ag-guardar-receta"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg><span data-i18n="ag.guardar">Guardar en Recetas</span></button>
+    </div>
+  </div>
+  </section>
+
   <!-- Modelo de IA (sólo dios; lee y guarda por /api/ajustes/ia) -->
   <section class="vista hidden" id="vista-modelo-de-ia" data-vistas="modelo-de-ia">
   <div class="panel ia-card">
@@ -830,6 +968,7 @@
 <script src="/ui/js/historial.js"></script>
 <script src="/ui/js/lote.js"></script>
 <script src="/ui/js/programados.js"></script>
+<script src="/ui/js/agente.js"></script>
 <script src="/ui/js/editor.js"></script>
 <script src="/ui/js/arranque.js"></script>
 </body>

@@ -596,3 +596,45 @@ def test_borrar_todo_pide_confirmacion_y_vacia(abrir_ui):
     assert p.locator("#hist-resumen").inner_text().startswith("0 guardados")
     assert not p.locator("#hist-borrar-todo").is_visible()
     assert p.errores == []
+
+
+# --------------------------------------------------------------------------- sesiones de agente
+def _con_programar(falso):
+    """El historial de mentira, con un servidor que además deja programar."""
+    def antes(pagina):
+        falso(pagina)
+        pagina.route("**/api/me", lambda r: r.fulfill(json={**r.fetch().json(), "programar": 10,
+                                                                   "programar_falta": None}))
+    return antes
+
+
+@pytest.mark.browser
+def test_una_sesion_de_agente_se_ve_como_tal_y_no_se_programa(abrir_ui):
+    agente = _fila(2, vista="agente", origen="agente", pedido={"url": "https://portal.example.com/"})
+    p = abrir_ui("#/historial", antes=_con_programar(Falso([agente, _fila(1)])))
+    p.wait_for_selector("#hist-tabla .paginador")
+    assert _celdas(p, 3)[0] == p.evaluate("T('nav.g.agente')")
+    nombres = [b.get_attribute("data-hist") for b in _accion(p, "ver", 0).locator("xpath=..").locator("button").all()]
+    assert "programar" not in nombres and "relanzar" in nombres
+    otra = [b.get_attribute("data-hist") for b in _accion(p, "ver", 1).locator("xpath=..").locator("button").all()]
+    assert "programar" in otra
+
+
+@pytest.mark.browser
+def test_volver_a_pedir_una_sesion_de_agente_abre_en_vivo(abrir_ui):
+    agente = _fila(2, vista="agente", origen="agente", url="https://portal.example.com/inicio",
+                   pedido={"url": "https://portal.example.com/inicio"})
+    p = _abrir(abrir_ui, Falso([agente]))
+    _accion(p, "relanzar").click()
+    assert p.evaluate("location.hash") == "#/en-vivo"
+    assert p.locator("#ag-url").input_value() == "https://portal.example.com/inicio"
+
+
+@pytest.mark.browser
+def test_sin_el_agente_volver_a_pedir_una_sesion_cae_en_una_pagina(abrir_ui):
+    from tests.conftest import ME_HUMANO
+    agente = _fila(2, vista="agente", origen="agente", pedido={"url": "https://portal.example.com/"})
+    p = _abrir(abrir_ui, Falso([agente]), me={**ME_HUMANO, "historial": True})
+    _accion(p, "relanzar").click()
+    assert p.evaluate("location.hash") == "#/una-pagina"
+    assert p.locator("#url").input_value() == "https://portal.example.com/"
