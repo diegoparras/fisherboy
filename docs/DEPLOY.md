@@ -310,6 +310,86 @@ From the API: `POST /api/lotes/revisar` (cleans a list, launches nothing), `POST
 `GET /api/lotes`, `GET /api/lotes/{id}`, `GET /api/lotes/{id}/descarga?formato=zip|csv` and
 `DELETE /api/lotes/{id}`.
 
+### Scheduled jobs: a saved job that repeats on its own
+
+From **Scrape → Scheduled** a job runs again by itself — every so many hours, every day or
+one day a week — and tells you when what it brings back has changed. A scheduled job is
+created from one you already ran: in the **History**, *Schedule this job* on its row. You give
+it a name, how often, whether to notify, an optional webhook, and texts to ignore when
+comparing (a date, a visit counter).
+
+**What it needs.** `SECRET_KEY` (the same value on the API **and** the worker) and the data
+volume (`DATA_DIR`, API only). Without one of them the screen says which is missing and the
+routes answer `503`. Nothing else changes in the deployment: there is no new service.
+
+How it works:
+
+- **The API launches them.** Every `PROGRAMADO_CADA_S` seconds it looks at what is due and
+  puts those jobs in the queue, in the name of their owner. Each one goes through **the same
+  gate as a job sent by hand**, with the role it was saved with: what that role can't ask
+  today, the schedule can't run (it counts as a failed run, with that reason). With several
+  API replicas on the same volume a schedule is still launched once.
+- **The time is the server's.** *Every day at 08:30* means 08:30 in the container's time zone
+  (`TZ`; UTC if you don't set it).
+- **How it compares.** The worker reduces each result to a fingerprint — one keyed digest
+  (HMAC with `SECRET_KEY`) per line, or per field of each record — **before anonymizing**, and
+  compares it with the one from the previous run. The schedule stores those digests, never the
+  content. The first run is the reference. Lines are compared regardless of their order;
+  records, by what they bring (new, gone, changed, and which fields changed); a job with API
+  capture compares its records, a tarantula both the records and the text of the pages, and a
+  JSON extraction compares the page it was extracted from (the model's wording doesn't count
+  as a change). A line or a field that contains one of the *ignore* texts is left out. The
+  order in which the site shows things doesn't count. If you edit what is compared — the
+  request or the *ignore* texts — it starts over: the next run is the reference again.
+- **Notifying.** With a webhook, the worker calls it when the result changed (or on every
+  run, or never — your choice per schedule); the first run never notifies, and *every run*
+  also tells you about failed runs. The body is the same public envelope a `callback_url`
+  gets, plus `meta.programado_id` and `meta.cambio`
+  (`{primera, cambio, nuevos, se_fueron, cambiaron, campos, lineas_mas, lineas_menos}`).
+  Without a webhook the changes still show on the screen: the menu carries the number of
+  changes you haven't looked at.
+- **No secrets are stored.** A request with a proxy, cookies, login data, a CAPTCHA solver
+  key, a `callback_url` or browser actions with secret texts is rejected, saying which one
+  and what to use instead (a saved session, the server's proxy, the schedule's webhook). The
+  webhook is checked like any `callback_url` (no internal addresses; `CALLBACK_ALLOWLIST`),
+  stored encrypted and never returned by the API. Who the schedule belongs to is stored
+  encrypted too.
+- **When things go wrong.** Three failed runs in a row pause the schedule (*paused after
+  failures*); resume it from the screen once it is fixed. A run that hasn't come back after
+  `PROGRAMADO_CORTE_S` seconds — or that vanished from Redis because the worker restarted — is
+  counted as a failure and the schedule is freed. If the previous run is still going when the
+  next one is due, that turn is skipped. A run that brought the page but **can't be
+  compared** — the worker has no `SECRET_KEY`, or not the same one as the API — is also a
+  failed run and says so: otherwise the schedule would run forever without telling you anything.
+- **Run now** launches it without waiting (also when paused) and doesn't move its next time.
+  It counts for `MAX_JOBS_PER_MIN`.
+- **Each owner sees only their own schedules** — `dios` included. The anonymous demo
+  (`HUMAN_OPEN`), and a hub session that doesn't say who the person is, can't schedule: what
+  they saved would keep running with nobody able to see it again.
+- **A schedule runs with the role it was saved with.** If that person's role later stops
+  allowing schedules, theirs are paused the next time they open Fisherboy (they are still
+  there if the role comes back). The schedules of someone who never signs in again keep
+  running until they fail: there is no screen to manage other people's schedules.
+- **The results are ordinary jobs**: each run is in the
+  [history](#history-what-fisherboy-keeps-of-what-you-scraped). Deleting a schedule removes
+  its list of runs, not those results. If you change `SECRET_KEY`, existing schedules can't be
+  read any more: delete them and create them again.
+
+| Limit | Value | Notes |
+|---|---|---|
+| Schedules per owner | `humano` 0 · `angel` 10 · `dios` 50 | `humano` can't schedule. |
+| Runs kept per schedule | 500 | The list of runs keeps the latest 500; older ones drop off the list (their results stay in the history for as long as it keeps them). |
+| `PROGRAMADO_MIN_MINUTOS` | `60` | Minimum time between two runs of one schedule. API only. |
+| `PROGRAMADO_CADA_S` | `30` | How often the API looks for schedules that are due. API only. |
+| `PROGRAMADO_CORTE_S` | `7200` | Seconds after which a run that hasn't finished is given up for lost (minimum 60). Raise it if your jobs legitimately take longer. API only. |
+
+From the API: `GET` and `POST /api/programados` (`{"nombre", "cada", "avisar", "webhook",
+"ignorar", "pedido": {...the fields of a job}}`; `cada` is `{"tipo": "horas", "n": 6}`,
+`{"tipo": "diario", "hora": "08:30"}` or `{"tipo": "semanal", "dia": 0, "hora": "08:30"}`, with
+`0` = Monday), `GET`, `PUT` and `DELETE /api/programados/{id}` (pausing is
+`PUT {"activo": false}`), `POST /api/programados/{id}/correr`,
+`GET /api/programados/{id}/corridas` and `GET /api/programados/novedades`.
+
 ### AI model: env vars or the UI
 
 LLM extraction (`output_format=json`) and the AI agent need a model. There are two ways to
@@ -437,7 +517,7 @@ Optional add‑ons: `docker-compose.observability.yml` (Prometheus + Loki + Graf
 | Variable | Default | What it does |
 |---|---|---|
 | `APP_MODE` | `sidekick` | `standalone` (mounts the web UI) or `sidekick` (headless). |
-| `SECRET_KEY` | — | **Required with auth.** Signs the session cookie and encrypts the AI key saved from the UI; use the same value on every replica **and on the worker**. |
+| `SECRET_KEY` | — | **Required with auth.** Signs the session cookie, encrypts the AI key saved from the UI and is what scheduled jobs are compared and stored with; use the same value on every replica **and on the worker**. |
 | `GOD_PASSWORD` / `ANGEL_PASSWORD` / `HUMAN_PASSWORD` | — | Role passwords. Set at least one to enable login. |
 | `FISHERBOY_OPEN_GOD` | off | Dev only: open access as `dios` with no login. **Never in production.** |
 | `COOKIE_SECURE` | `1` | Send the session cookie only over HTTPS. Set `0` for local http. |
@@ -454,6 +534,7 @@ Optional add‑ons: `docker-compose.observability.yml` (Prometheus + Loki + Graf
 | `DATA_DIR` | `/data` | Where the API stores what has to survive a restart: what is set from the UI, the saved browser sessions (encrypted) and the history. Mount a volume there, API only. |
 | `HISTORIAL_DIAS` / `HISTORIAL_MAX` / `HISTORIAL_MAX_MB` | `30` / `2000` / `20` | The history of what was scraped: days kept (`0` = off), results per owner, size of one result. API only — see [History](#history-what-fisherboy-keeps-of-what-you-scraped). |
 | `LOTE_TANDA` / `MAX_LOTES_PER_HOUR` / `LOTE_CORTE_S` | `3` / `20` / `1800` | Batches: jobs of one batch in the queue at a time, batches per IP per hour, and seconds before an unfinished job is given up for lost. API only — see [Batches](#batches-many-urls-with-the-same-options). |
+| `PROGRAMADO_MIN_MINUTOS` / `PROGRAMADO_CADA_S` / `PROGRAMADO_CORTE_S` | `60` / `30` / `7200` | Scheduled jobs: minimum minutes between runs, how often the API looks for what is due, and seconds before an unfinished run is given up for lost. They need `SECRET_KEY` and the data volume. API only — see [Scheduled jobs](#scheduled-jobs-a-saved-job-that-repeats-on-its-own). |
 | `BROWSER_SESSION_TTL_S` | `2592000` | How long a saved browser session lives without being used (30 days). |
 | `ALLOW_PRIVATE_TARGETS` | `0` | Dev/test only — **disables SSRF protection**. Never in prod. |
 

@@ -7,11 +7,12 @@ pytestmark = pytest.mark.browser
 
 VISTAS = {
     "una-pagina": "Una página", "rastrear": "Rastrear un sitio", "redes": "Redes sociales",
-    "video-y-audio": "Video y audio", "lote": "Lote", "historial": "Historial",
+    "video-y-audio": "Video y audio", "lote": "Lote", "programados": "Programados",
+    "historial": "Historial",
     "modelo-de-ia": "Modelo de IA",
     "navegador-en-la-nube": "Navegador en la nube", "novedades": "Novedades",
 }
-SOLO_CON_PERMISO = ["rastrear", "video-y-audio", "lote", "historial", "modelo-de-ia",
+SOLO_CON_PERMISO = ["rastrear", "video-y-audio", "lote", "programados", "historial", "modelo-de-ia",
                     "navegador-en-la-nube"]
 
 

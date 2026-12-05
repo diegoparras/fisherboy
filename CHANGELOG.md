@@ -3,6 +3,67 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 Versionado semántico. Cada versión publicada tiene su sección: sin ella, el CI no publica.
 
+## [1.22.0] - 2026-12-04
+
+### Agregado
+- **Programados.** Un trabajo que ya hiciste puede repetirse solo: cada tantas horas, todos
+  los días o un día de la semana. En el menú, bajo «Scrapear», hay una pantalla nueva con tus
+  programados: cada cuánto corren, cuándo les toca, cuándo fue la última corrida y el último
+  cambio. Podés pausarlos, reanudarlos, editarlos, correrlos ya o borrarlos.
+- **Se crean desde el historial**: en la fila del trabajo que querés repetir, «Programar este
+  trabajo». Le ponés un nombre, cada cuánto corre y, si querés, textos para ignorar al
+  comparar (una fecha, un contador de visitas).
+- **Te dice cuándo cambió.** Cada corrida se compara con la anterior: qué hay de nuevo, qué
+  ya no está y qué cambió (en los registros, también qué campos). El menú muestra cuántos
+  cambios todavía no miraste, y «Ver las corridas» lista cada una con lo que pasó; desde ahí
+  abrís el resultado con el visor de siempre.
+- **La pantalla se actualiza sola**: una corrida que arranca o termina mientras la mirás
+  aparece sin recargar, y el número del menú se refresca aunque estés en otra pantalla. Si
+  el servidor no contesta, reintenta cada vez más espaciado y te avisa.
+- Guardar un programado sin cambiarle la frecuencia no le mueve la próxima corrida.
+- Si editás qué se compara —el pedido o los textos a ignorar— la comparación empieza de
+  nuevo: la corrida siguiente queda como referencia, sin avisar un cambio que no hubo. El
+  orden en que el sitio muestra las cosas tampoco cuenta como cambio.
+- **Aviso por webhook** (opcional): cuando cambia, siempre que corre o nunca. Llega el mismo
+  resultado que a un `callback_url`, con el detalle del cambio en `meta.cambio`.
+- Rutas nuevas: `GET` y `POST /api/programados`, `GET`, `PUT` y `DELETE /api/programados/{id}`,
+  `POST /api/programados/{id}/correr`, `GET /api/programados/{id}/corridas` y
+  `GET /api/programados/novedades`.
+
+### Seguridad
+- Cada corrida pasa por **la misma puerta que un trabajo lanzado a mano** (rol, modo de
+  privacidad, direcciones internas): lo que hoy no podés pedir, tampoco corre programado.
+- **Un programado no guarda secretos.** Un pedido con proxy, cookies, datos de login, clave
+  del solver de CAPTCHA o acciones con textos secretos se rechaza diciendo cuál y qué usar en
+  su lugar (una sesión guardada, el proxy del servidor, el webhook del programado).
+- **No se guarda el contenido para comparar**: de cada resultado queda una huella (resúmenes
+  con clave de cada renglón o campo), calculada antes de anonimizar. El webhook y el dueño de
+  cada programado van cifrados; el webhook no vuelve en ninguna respuesta y se revisa como
+  cualquier dirección de aviso (nada de direcciones internas).
+- **Cada uno ve sólo sus programados**, también `dios`. Un visitante anónimo (`HUMAN_OPEN`) y
+  una sesión que no dice quién es la persona no pueden programar.
+- Topes: programados por dueño según el rol (ángel 10, dios 50; humano no programa), un mínimo
+  entre corridas (`PROGRAMADO_MIN_MINUTOS`), y «Correr ahora» cuenta para `MAX_JOBS_PER_MIN`.
+- Tres corridas fallidas seguidas pausan el programado, para que no insista contra un sitio
+  que ya no responde.
+- De cada programado se guardan las últimas 500 corridas: la lista no crece para siempre.
+- Cada programado corre con el rol con el que se guardó. Si a esa persona después le sacan
+  el permiso de programar, lo suyo se pausa la próxima vez que entra.
+- Si el worker no tiene la misma `SECRET_KEY` que la API, la corrida queda como fallida y lo
+  dice: sin eso no hay con qué comparar, y el programado correría sin avisar nunca nada.
+
+### Para quien despliega
+- Los programados necesitan **`SECRET_KEY` (la misma en la API y en el worker) y el volumen de
+  datos** (`DATA_DIR`, sólo en la API). Si falta alguno, la pantalla dice cuál. No hay ningún
+  servicio nuevo: la API los lanza y el worker de siempre los corre.
+- Las horas son las de la zona horaria del contenedor (`TZ`).
+- Tres variables nuevas, sólo en la API: `PROGRAMADO_MIN_MINUTOS` (60; mínimo entre corridas),
+  `PROGRAMADO_CADA_S` (30; cada cuánto se mira qué venció) y `PROGRAMADO_CORTE_S` (7200; a los
+  cuántos segundos se da por perdida una corrida que no termina).
+- Si cambiás `SECRET_KEY`, los programados que ya había no se pueden leer: hay que borrarlos
+  y crearlos de nuevo.
+- El detalle, en `docs/DEPLOY.md` («Scheduled jobs: a saved job that repeats on its own»).
+
 ## [1.21.0] - 2026-12-04
 
 ### Agregado

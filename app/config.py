@@ -142,6 +142,11 @@ class Settings:
         # Si el worker se cae con un trabajo de un lote en la mano, a los cuántos segundos de
         # haber salido de la cola se lo da por perdido para que entre el siguiente (0 = nunca).
         self.lote_corte_s = max(0, int(e.get("LOTE_CORTE_S", "1800")))
+        # Programados: el mínimo entre dos corridas de uno, cada cuánto se mira cuáles
+        # vencieron, y a los cuántos segundos se da por perdida una corrida que no vuelve.
+        self.programado_min_minutos = max(1, int(e.get("PROGRAMADO_MIN_MINUTOS", "60")))
+        self.programado_cada_s = max(1, int(e.get("PROGRAMADO_CADA_S", "30")))
+        self.programado_corte_s = max(60, int(e.get("PROGRAMADO_CORTE_S", "7200")))
         # La acción `eval` corre JS ARBITRARIO en la página. Apagada por defecto a propósito:
         # un script puede pedirle cosas a la red interna desde el browser del server (un SSRF
         # que esquiva el chequeo de la URL). Encenderla es una decisión consciente, y aun

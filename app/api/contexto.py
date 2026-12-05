@@ -14,8 +14,10 @@ from fastapi import HTTPException, Request
 from ..ajustes_ia import AjustesIA
 from ..almacen import Almacen
 from ..config import Settings
+from ..disparador import Disparador
 from ..historial import Historial
 from ..lotes import Lotes
+from ..programados import Programados
 from ..queue import JobQueue
 from ..recolector import Recolector
 from ..security import auth
@@ -32,6 +34,8 @@ class Contexto:
     historial: Historial    # lo scrapeado que queda guardado (vive en el almacén)
     recolector: Recolector  # pasa al historial lo que el worker avisa que terminó
     lotes: Lotes            # los lotes (en Redis) y el hilo que los mete en la cola de a tandas
+    programados: Programados  # los trabajos que se repiten solos (viven en el almacén)
+    disparador: Disparador  # el hilo que pone en la cola los programados que vencieron
 
     def download_enabled(self) -> None:
         """Corta con 403 si la descarga vía Fisherboy está apagada. La usan descargas y redes."""

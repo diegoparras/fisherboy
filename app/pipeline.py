@@ -31,6 +31,7 @@ from .extractors.documents import filename_from_url, is_document
 from .extractors.llm_extract import LLMError, extract_structured
 from .extractors.text_main import ExtractError
 from .fetchers.base import FetchError, FetchResult
+from .huella import huella_de
 from .logging import get_logger
 from .models import FetchTier, JobStatus, OutputFormat, PrivacyMode, Sobre
 from .output.formats import bundle_pages, title_from_markdown, to_llms_txt
@@ -61,6 +62,28 @@ class PipelineDeps:
     save_artifact: Callable[[str, str, bytes], bool] | None = None  # (job_id, name, blob) — screenshots/PDF
     redis: object | None = None                                 # cache de anclas aprendidas (ADR-014)
     file_download_mode: str = "both"                            # both|direct|proxy|off (FILE_DOWNLOAD_MODE)
+    huella_secreto: str = ""                                    # SECRET_KEY: la clave de la huella
+
+
+def _huella(sobre: Sobre, deps: PipelineDeps, *, texto: str | None = None,
+            registros: list | None = None) -> None:
+    """Deja en el sobre la huella del resultado (ver huella.py). Sólo para los trabajos de un
+    programado, que son los que se comparan con la corrida anterior.
+
+    Se llama con lo que se trajo **antes** de anonimizar: los marcadores de la anonimización
+    pueden cambiar de una corrida a otra y todo parecería distinto. La huella no lleva
+    contenido. Y nunca tumba el trabajo: sin huella, esa corrida no se compara y listo."""
+    programado = sobre.meta.get("programado")
+    if not isinstance(programado, dict):
+        return
+    try:
+        huella = huella_de(deps.huella_secreto, texto=texto, registros=registros,
+                           ignorar=programado.get("ignorar") or ())
+    except Exception:  # noqa: BLE001 — comparar es un extra: el trabajo sale igual
+        log.warning("no se pudo sacar la huella", extra={"job_id": sobre.job_id})
+        return
+    if huella is not None:
+        sobre.meta["huella"] = huella
 
 
 def _report(deps: PipelineDeps, sobre: Sobre, msg: str) -> None:
@@ -204,6 +227,7 @@ def build_default_deps(settings, *, redis_client=None) -> PipelineDeps:
         save_artifact=_save_artifact,
         redis=redis_client,
         file_download_mode=settings.file_download_mode,
+        huella_secreto=settings.secret_key,
     )
 
     # Sub-pipeline documental: delega PDFs/docs a Escriba si ESCRIBA_URL está.
@@ -655,6 +679,7 @@ def _social_branch(sobre: Sobre, deps: PipelineDeps) -> Sobre:
             "plataforma todavia no tiene extractor propio: " + ", ".join(social.supported())
         )
 
+    _huella(sobre, deps, registros=posts)
     body = json.dumps(posts, ensure_ascii=False, indent=2)
     if sobre.privacy_mode is PrivacyMode.DIRECTO:
         sobre.content_json = {"posts": posts}
@@ -689,6 +714,9 @@ def _capture_branch(sobre: Sobre, deps: PipelineDeps) -> Sobre:
         from .extractors.records import flatten_records
         records = flatten_records(endpoints[0]["json"])
     body = json.dumps(endpoints, ensure_ascii=False, indent=2)
+    # Con registros se comparan los registros (lo demás que devuelve la página suele ser
+    # ruido que cambia en cada visita); sin registros, todo lo que se capturó.
+    _huella(sobre, deps, texto=None if records else body, registros=records)
 
     if sobre.privacy_mode is PrivacyMode.DIRECTO:
         sobre.content_json = {"endpoints": endpoints}
@@ -813,6 +841,13 @@ def _tarantula_branch(sobre: Sobre, deps: PipelineDeps) -> Sobre:
     all_recs = [r for u in order for r in nodes[u].get("records", [])]
 
     full = json.dumps({"tree": tree}, ensure_ascii=False, indent=2)
+    # La huella: los registros y además el texto de cada página, línea por línea. Sin
+    # registros, también lo que se capturó de cada nodo.
+    texto_nodos = "\n".join(nodes[u].get("markdown") or "" for u in order)
+    if not all_recs:
+        texto_nodos += "\n" + json.dumps([nodes[u].get("endpoints") for u in order],
+                                         ensure_ascii=False, indent=2)
+    _huella(sobre, deps, texto=texto_nodos, registros=all_recs)
     if sobre.privacy_mode is PrivacyMode.DIRECTO:
         sobre.content_json = {"tree": tree}        # datos crudos
         sobre.anonimizado = False
@@ -871,6 +906,9 @@ def process_job(sobre: Sobre, deps: PipelineDeps) -> Sobre:
         combined = bundle_pages(sections) if len(sections) > 1 else sections[0][1]
         if not combined or not combined.strip():
             raise ExtractError("No se encontró contenido utilizable.")
+        # También con salida JSON: se compara lo que se trajo, no lo que redactó el modelo
+        # (que puede decir lo mismo de otra manera en cada corrida).
+        _huella(sobre, deps, texto=combined)
 
         if sobre.output_format is OutputFormat.JSON:
             _report(deps, sobre, "Extrayendo datos con el LLM…")
@@ -934,7 +972,7 @@ def process_job(sobre: Sobre, deps: PipelineDeps) -> Sobre:
         sobre.content_json = None
         sobre.anonimizado = False
         # También los campos derivados de meta que podrían llevar PII cruda.
-        for _k in ("records", "api_urls", "files"):
+        for _k in ("records", "api_urls", "files", "huella"):
             sobre.meta.pop(_k, None)
         sobre.status = JobStatus.ERROR
         sobre.error = f"Anonimización falló, no se devuelve contenido: {e}"

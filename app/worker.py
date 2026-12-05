@@ -11,8 +11,9 @@ from . import novedades
 from .ajustes_ia import completar_para_worker
 from .callbacks import post_callback
 from .config import get_settings
+from .huella import comparar
 from .logging import get_logger, setup_logging
-from .models import Sobre
+from .models import JobStatus, Sobre
 from .pipeline import PipelineDeps, build_default_deps, process_job
 from .queue import JobQueue, get_queue
 
@@ -27,6 +28,25 @@ def _stop(*_args) -> None:
     log.info("worker recibió señal de apagado")
 
 
+def _cerrar_programado(sobre: Sobre) -> bool:
+    """La corrida de un programado terminó: se compara con la anterior. Dice si hay que avisar.
+
+    Deja en `meta["cambio"]` qué cambió (sale en el aviso y queda en el historial) y saca del
+    sobre la huella anterior: ya se usó, y pesa. La primera corrida es la referencia, no un
+    cambio. Sin huella —el worker sin `SECRET_KEY`, o un trabajo que falló— no hay con qué
+    comparar. Avisa según lo que eligió la persona: siempre, sólo si cambió, o nunca."""
+    programado = sobre.meta["programado"]
+    referencia = programado.pop("huella", None)
+    cambio = None
+    if sobre.status is JobStatus.OK and sobre.meta.get("huella"):
+        cambio = comparar(referencia, sobre.meta["huella"])
+        sobre.meta["cambio"] = cambio
+    avisar = programado.get("avisar")
+    if avisar == "siempre":
+        return True
+    return avisar == "cambio" and bool(cambio and cambio["cambio"])
+
+
 def handle_one(queue: JobQueue, deps: PipelineDeps, settings, job_id: str) -> Sobre | None:
     sobre = queue.get(job_id)
     if sobre is None:
@@ -36,6 +56,13 @@ def handle_one(queue: JobQueue, deps: PipelineDeps, settings, job_id: str) -> So
     # El modelo de IA se resuelve por trabajo: si se cambió desde la pantalla, vale ya.
     deps.llm_complete = completar_para_worker(settings, queue._r)
     sobre = process_job(sobre, deps)
+    avisar = True
+    if isinstance(sobre.meta.get("programado"), dict):
+        try:
+            avisar = _cerrar_programado(sobre)
+        except Exception:  # noqa: BLE001 — comparar es un extra: el trabajo igual terminó
+            log.warning("no se pudo comparar la corrida", extra={"job_id": job_id})
+            avisar = False
     queue.save(sobre)
     # Camino al historial: la API lo recoge de esta lista (el worker no tiene el volumen de
     # datos). Lo que no tiene dueño no se guarda. Si el aviso falla, el trabajo igual terminó.
@@ -47,7 +74,7 @@ def handle_one(queue: JobQueue, deps: PipelineDeps, settings, job_id: str) -> So
 
     # El callback_url viaja en meta (el Sobre del contrato no lo incluye).
     callback_url = sobre.meta.get("callback_url")
-    if callback_url:
+    if callback_url and avisar:
         post_callback(
             sobre,
             callback_url,

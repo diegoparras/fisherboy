@@ -1,8 +1,10 @@
-"""Del worker a la API: lo que termina pasa al historial.
+"""Del worker a la API: lo que termina pasa al historial, y la corrida de un programado se anota.
 
 El worker no tiene el volumen de datos. Cuando termina un trabajo con dueño, empuja su id a
 una lista de Redis (`JobQueue.avisar_terminado`). Acá, del lado de la API, se vacía esa lista
-y se escribe cada trabajo en el historial (`app/historial.py`).
+y se escribe cada trabajo en el historial (`app/historial.py`). Si el trabajo es la corrida
+de un programado, antes se anota en él (`Programados.anotar`): eso corre también con el
+historial apagado.
 
 Para no perder nada por el camino:
 - el id se mira sin sacarlo y se quita recién cuando el trabajo quedó guardado; si la API se
@@ -35,10 +37,11 @@ _DE_REDIS = (RedisError, OSError)
 
 
 class Recolector:
-    def __init__(self, cola: Callable[[], object], historial, *, cada_s: float = 2.0,
-                 purga_s: float = 3600.0, por_pasada: int = 200) -> None:
+    def __init__(self, cola: Callable[[], object], historial, programados=None, *,
+                 cada_s: float = 2.0, purga_s: float = 3600.0, por_pasada: int = 200) -> None:
         self._cola = cola               # perezosa: Redis se resuelve recién al usarla
         self._historial = historial
+        self._programados = programados
         self._cada_s = cada_s
         self._purga_s = purga_s
         self._por_pasada = por_pasada
@@ -49,8 +52,9 @@ class Recolector:
 
     # --- una pasada ------------------------------------------------------------------
     def pasada(self) -> int:
-        """Guarda en el historial lo que el worker avisó. Devuelve cuántos. Nunca lanza."""
-        if not self._historial.disponible() or not self._candado.acquire(blocking=False):
+        """Guarda en el historial lo que el worker avisó y anota las corridas de los
+        programados. Devuelve cuántos. Nunca lanza."""
+        if not (self._historial.disponible() or self._anota()) or not self._candado.acquire(blocking=False):
             return 0
         hechos = 0
         try:
@@ -66,8 +70,8 @@ class Recolector:
                     self._fallas[job_id] = self._fallas.get(job_id, 0) + 1
                     if self._fallas[job_id] < _INTENTOS:
                         break                   # queda en la lista para la próxima pasada
-                    log.warning("un trabajo terminado no se pudo guardar en el historial "
-                                "y se descarta", extra={"job_id": job_id})
+                    log.warning("un trabajo terminado no se pudo guardar y se descarta",
+                                extra={"job_id": job_id})
                 # Guardado, sin sobre (ya venció), sin dueño o descartado: sale de la lista.
                 self._fallas.pop(job_id, None)
                 cola.terminado_listo(job_id)
@@ -77,6 +81,10 @@ class Recolector:
             self._candado.release()
         return hechos
 
+    def _anota(self) -> bool:
+        """¿Hay programados donde anotar corridas?"""
+        return self._programados is not None and self._programados.disponible()
+
     def _uno(self, cola, job_id: str) -> bool | None:
         """True: quedó guardado. None: no había nada que guardar. False: falló."""
         try:
@@ -84,9 +92,18 @@ class Recolector:
             if (sobre is None or not sobre.meta.get("dueno")
                     or sobre.status not in (JobStatus.OK, JobStatus.ERROR)):
                 return None
-            archivos = {n: cola.artefacto(job_id, n)
-                        for n in (sobre.meta.get("artifact_names") or [])}
-            return bool(self._historial.guardar(sobre, archivos))
+            hecho = None
+            # Primero la corrida: si después falla el historial, se reintenta y anotar de
+            # nuevo no cuenta doble.
+            if self._anota() and isinstance(sobre.meta.get("programado"), dict):
+                hecho = self._programados.anotar(sobre)
+                if hecho is False:
+                    return False
+            if self._historial.disponible():
+                archivos = {n: cola.artefacto(job_id, n)
+                            for n in (sobre.meta.get("artifact_names") or [])}
+                return bool(self._historial.guardar(sobre, archivos))
+            return hecho
         except _DE_REDIS:
             raise
         except Exception as e:  # noqa: BLE001 — un sobre ilegible, por ejemplo: es una falla más
@@ -110,11 +127,13 @@ class Recolector:
         return self._hilo is not None and self._hilo.is_alive()
 
     def arrancar(self) -> bool:
-        """Deja el hilo recogiendo. False (y no arranca) si el historial está apagado.
+        """Deja el hilo recogiendo. False (y no arranca) si no hay para qué: el historial
+        está apagado y no puede haber programados (falta `SECRET_KEY`).
         Sin almacén arranca igual: si el volumen aparece después, empieza a guardar solo."""
         if self.andando():
             return True
-        if self._historial.apagado:
+        if self._historial.apagado and not (self._programados is not None
+                                            and self._programados.con_clave):
             return False
         self._parar = threading.Event()
         self._hilo = threading.Thread(target=self._bucle, args=(self._parar,),

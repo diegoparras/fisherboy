@@ -73,6 +73,7 @@
       <a class="nav-it" href="#/redes" data-vista="redes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg><span data-i18n="nav.v.redes">Redes sociales</span></a>
       <a class="nav-it hidden" href="#/video-y-audio" data-vista="video-y-audio"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="m22 8-6 4 6 4z"/></svg><span data-i18n="nav.v.video">Video y audio</span></a>
       <a class="nav-it hidden" href="#/lote" data-vista="lote"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 4.5-9 4.5-9-4.5z"/><path d="m3 12 9 4.5 9-4.5M3 16.5 12 21l9-4.5"/></svg><span data-i18n="nav.v.lote">Lote</span></a>
+      <a class="nav-it hidden" href="#/programados" data-vista="programados"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6M12 2v3"/></svg><span data-i18n="nav.v.programados">Programados</span><b class="nav-num hidden" id="prog-num"></b></a>
       <a class="nav-it hidden" href="#/historial" data-vista="historial"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><span data-i18n="nav.v.historial">Historial</span></a>
       <div class="nav-g" data-i18n="nav.g.sistema">Sistema</div>
       <a class="nav-it hidden" id="iaBtn" href="#/modelo-de-ia" data-vista="modelo-de-ia"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 10h4v4h-4zM9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg><span data-i18n="nav.v.ia">Modelo de IA</span></a>
@@ -418,6 +419,34 @@
   </div>
   </section>
 
+  <!-- Programados: trabajos guardados que se repiten solos (/api/programados) -->
+  <section class="vista hidden" data-vistas="programados">
+  <div class="panel">
+    <p class="vista-aviso hidden" id="prog-falta" role="status"></p>
+    <p class="vista-aviso hidden" id="prog-aviso" role="status"></p>
+    <div id="prog-cuerpo">
+      <div class="hist-barra">
+        <p class="help" id="prog-resumen" role="status"></p>
+        <button type="button" class="fbtn" id="prog-nuevo" aria-controls="prog-como"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="prog.nuevo">Nuevo</span></button>
+      </div>
+      <div class="vista-aviso prog-como hidden" id="prog-como">
+        <span data-i18n="prog.como">Un programado se crea a partir de un trabajo que ya hiciste: en el Historial, usá «Programar este trabajo» en la fila que quieras repetir.</span>
+        <button type="button" class="linkbtn" id="prog-ir-historial" data-i18n="prog.irHistorial">Ir al historial</button>
+      </div>
+      <div id="prog-tabla"></div>
+    </div>
+  </div>
+  <div class="panel hidden" id="prog-corridas">
+    <div class="hist-barra">
+      <h3 class="lote-tit" id="prog-corridas-tit"></h3>
+      <button type="button" class="fbtn ghost" id="prog-corridas-cerrar" data-i18n-aria="prog.corridas.cerrar" data-i18n-title="prog.corridas.cerrar" aria-label="Cerrar las corridas"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+    <p class="help" data-i18n="prog.corridas.nota">Cada corrida se compara con la anterior. Los resultados quedan en el historial.</p>
+    <p class="vista-aviso hidden" id="prog-corridas-aviso" role="status"></p>
+    <div id="prog-corridas-tabla"></div>
+  </div>
+  </section>
+
   <!-- Historial: lo que quedó guardado de lo scrapeado (/api/historial) -->
   <section class="vista hidden" data-vistas="historial">
   <div class="panel">
@@ -643,6 +672,81 @@
   </div>
 </div>
 
+<!-- Modal: programar un trabajo, o editar un programado -->
+<div class="modal-back hidden" id="progModal">
+  <div class="modal-card prog-card" role="dialog" aria-modal="true" aria-labelledby="prog-form-tit">
+    <button type="button" class="modal-x" id="prog-form-cerrar" data-i18n-aria="about.close" aria-label="Cerrar"><svg class="ico" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    <h3 class="modal-tit" id="prog-form-tit"></h3>
+    <p class="prog-url mono" id="prog-f-url"></p>
+    <p class="vista-aviso hidden" id="prog-f-secretos" role="status"></p>
+    <form id="prog-form" novalidate>
+      <div class="field">
+        <label for="prog-f-nombre" data-i18n="prog.form.nombre">Nombre</label>
+        <input id="prog-f-nombre" type="text" maxlength="80" autocomplete="off" />
+      </div>
+      <div class="prog-fila">
+        <div class="field">
+          <label for="prog-f-tipo" data-i18n="prog.form.cada">Cada cuánto</label>
+          <select id="prog-f-tipo">
+            <option value="horas" data-i18n="prog.form.tipo.horas">Cada tantas horas</option>
+            <option value="diario" data-i18n="prog.form.tipo.diario">Todos los días</option>
+            <option value="semanal" data-i18n="prog.form.tipo.semanal">Un día de la semana</option>
+          </select>
+        </div>
+        <div class="field" id="prog-f-n-caja">
+          <label for="prog-f-n" data-i18n="prog.form.horas">Horas</label>
+          <input id="prog-f-n" type="number" min="1" max="8760" step="1" inputmode="numeric" />
+        </div>
+        <div class="field" id="prog-f-dia-caja">
+          <label for="prog-f-dia" data-i18n="prog.form.dia">Día</label>
+          <select id="prog-f-dia">
+            <option value="0" data-i18n="prog.dia.0">lunes</option>
+            <option value="1" data-i18n="prog.dia.1">martes</option>
+            <option value="2" data-i18n="prog.dia.2">miércoles</option>
+            <option value="3" data-i18n="prog.dia.3">jueves</option>
+            <option value="4" data-i18n="prog.dia.4">viernes</option>
+            <option value="5" data-i18n="prog.dia.5">sábado</option>
+            <option value="6" data-i18n="prog.dia.6">domingo</option>
+          </select>
+        </div>
+        <div class="field" id="prog-f-hora-caja">
+          <label for="prog-f-hora" data-i18n="prog.form.hora">Hora</label>
+          <input id="prog-f-hora" type="time" />
+        </div>
+      </div>
+      <p class="help" data-i18n="prog.form.horaNota">La hora es la del servidor.</p>
+      <div class="field">
+        <label for="prog-f-avisar" data-i18n="prog.form.avisar">Avisar</label>
+        <select id="prog-f-avisar">
+          <option value="cambio" data-i18n="prog.form.avisar.cambio">Cuando cambia</option>
+          <option value="siempre" data-i18n="prog.form.avisar.siempre">Siempre que corre</option>
+          <option value="nunca" data-i18n="prog.form.avisar.nunca">Nunca</option>
+        </select>
+        <p class="help" data-i18n="prog.form.avisarNota">Los cambios se ven siempre en esta pantalla. Con un webhook, además se avisa ahí.</p>
+      </div>
+      <div class="field">
+        <label for="prog-f-webhook" data-i18n="prog.form.webhook">Webhook (opcional)</label>
+        <input id="prog-f-webhook" type="url" maxlength="2048" autocomplete="off" spellcheck="false" />
+        <label class="switch hidden" id="prog-f-quitar-caja">
+          <input type="checkbox" id="prog-f-quitar" />
+          <span class="track"></span>
+          <span data-i18n="prog.form.quitar">Quitar el webhook guardado</span>
+        </label>
+      </div>
+      <div class="field">
+        <label for="prog-f-ignorar" data-i18n="prog.form.ignorar">Ignorar al comparar (opcional)</label>
+        <textarea id="prog-f-ignorar" rows="3" spellcheck="false" autocomplete="off"></textarea>
+        <p class="help" data-i18n="prog.form.ignorarNota">Un texto por renglón. Los renglones que lo contengan no cuentan como cambio (una fecha, un contador de visitas).</p>
+      </div>
+      <p class="vista-aviso error hidden" id="prog-f-error" role="alert"></p>
+      <div class="modal-acciones">
+        <button type="button" class="ghost" id="prog-f-cancelar" data-i18n="warn.cancel">Cancelar</button>
+        <button type="submit" id="prog-f-guardar" data-i18n="prog.form.guardar">Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <!-- Modal: novedades (qué cambió desde la última versión vista; sale del CHANGELOG.md) -->
 <div class="modal-back hidden" id="novModal">
   <div class="modal-card nov-card" role="dialog" aria-modal="true" aria-labelledby="nov-tit">
@@ -725,6 +829,7 @@
 <script src="/ui/js/envio.js"></script>
 <script src="/ui/js/historial.js"></script>
 <script src="/ui/js/lote.js"></script>
+<script src="/ui/js/programados.js"></script>
 <script src="/ui/js/editor.js"></script>
 <script src="/ui/js/arranque.js"></script>
 </body>
