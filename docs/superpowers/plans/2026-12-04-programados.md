@@ -211,11 +211,18 @@ El cuerpo de `POST`/`PUT`: `nombre`, `cada`, `avisar`, `webhook`, `ignorar`, `ac
 `pedido` (los campos de `JobRequest`). El `pedido` pasa por `armar_sobre` en seco: lo que el
 rol no puede pedir, tampoco se puede programar.
 
-- [ ] Pruebas: sin sesión 401, visitante anónimo 403, rol sin `programar` 403; crear, leer,
+Lo que quedó distinto al escribirlo: `/api/me` informa además `programar_falta` (`"clave"`,
+`"almacen"` o nada) y da `programar: 0` a quien no podría volver a ver lo que programe (el
+visitante anónimo, una sesión que no dice quién es); al cambiar el pedido el programado pasa
+a correr con el rol de quien lo edita (el `rol` del pedido puede bajarlo, nunca subirlo);
+`correr` responde 409 si ya hay una corrida en curso y cuenta para `MAX_JOBS_PER_MIN`; de
+cada programado se guardan las últimas 500 corridas (`CORRIDAS_MAX`).
+
+- [x] Pruebas: sin sesión 401, visitante anónimo 403, rol sin `programar` 403; crear, leer,
   cambiar, pausar, borrar; lo de otro es 404 también para `dios`; el tope del rol; un
   secreto en el pedido es 400 diciendo cuál; un webhook a una dirección interna es 400; el
   webhook no vuelve en las respuestas (sólo si hay o no); sin almacén 503; `correr` encola.
-- [ ] Implementar, commit.
+- [x] Implementar, commit.
 
 ### Tarea 6: la pantalla
 
@@ -234,13 +241,22 @@ rol no puede pedir, tampoco se puede programar.
   cada fila abre el resultado con el visor de siempre.
 - El ítem del menú lleva un número con los cambios sin ver (se pide al cargar y al entrar).
 - Sin almacén: un aviso en lugar de la tabla.
+- Lo que quedó distinto al escribirlo: si el trabajo original llevaba secretos (proxy,
+  cookies, login), el formulario **avisa cuáles no se guardan y deja programar** — el
+  historial nunca los guardó, así que el pedido ya viene sin ellos —; sólo traba el guardado
+  cuando eran acciones con textos secretos, porque sin ellas el trabajo no es el mismo. La
+  tabla quedó en seis columnas para que entre en una pantalla de 1280 sin correrla de
+  costado: nombre (debajo, cada cuánto y la dirección), próxima, última corrida, último
+  cambio, estado y acciones; las fechas van en dos renglones. Mientras hay una corrida en
+  curso la pantalla se actualiza sola; el aviso de qué le falta al servidor (clave o
+  volumen) sale de `/api/me`.
 
-- [ ] Pruebas estáticas y con Chromium (API falsa), claro y oscuro, 1280 y 390.
-- [ ] Implementar, mirar capturas, commit.
+- [x] Pruebas estáticas y con Chromium (API falsa), claro y oscuro, 1280 y 390.
+- [x] Implementar, mirar capturas, commit.
 
 ### Tarea 7: documentación y versión
 
-- [ ] `docs/DEPLOY.md` (sección «Scheduled jobs», variables), `.env.example`, `README.md`,
+- [x] `docs/DEPLOY.md` (sección «Scheduled jobs», variables), `.env.example`, `README.md`,
   `CHANGELOG.md` `[1.22.0]`, versión en `pyproject.toml` y `app/__init__.py`.
 - [ ] Batería completa en los dos entornos, ruff, revisión independiente.
 - [ ] PR.
