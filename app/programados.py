@@ -437,14 +437,15 @@ class Programados:
                 if rol:
                     cambios["rol"] = rol
             cada = limpio.get("cada", json.loads(f["cada"]))
+            otra_frecuencia = cada != json.loads(f["cada"])    # el formulario la manda siempre
             reanuda = limpio.get("activo") is True and not f["activo"]
-            if "cada" in limpio:
+            if otra_frecuencia:
                 cambios["cada"] = json.dumps(cada)
             if "activo" in limpio:
                 cambios["activo"] = int(limpio["activo"])
             if reanuda:
                 cambios["fallas"] = 0       # arranca de cero, y de ahora: no corre lo perdido
-            if "cada" in limpio or reanuda:
+            if otra_frecuencia or reanuda:
                 cambios["proxima"] = proxima(cada, ahora)
             if cambios:
                 con.execute(f"UPDATE programados SET {', '.join(c + ' = ?' for c in cambios)} "

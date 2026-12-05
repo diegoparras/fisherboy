@@ -31,10 +31,19 @@
   };
   const FALTA = { clave: "prog.falta.clave", almacen: "prog.falta.almacen" };
   const DIAS = ["prog.dia.0", "prog.dia.1", "prog.dia.2", "prog.dia.3", "prog.dia.4", "prog.dia.5", "prog.dia.6"];
-  const SONDEO_MS = 4000;
+  // Cada cuánto se vuelve a mirar: seguido mientras algo corre, y de tanto en tanto si no
+  // (una corrida puede arrancar sola, por horario). Si el servidor no contesta, cada vez más
+  // espaciado. El número del menú se refresca aparte, estando en otra vista.
+  const SONDEO_MS = 4000, CALMA_MS = 30000, ESPERA_MAX_MS = 30000, NOVEDADES_MS = 60000;
+  const FALLOS_AVISO = 3;
   const filas = [], corridas = [];
+  const ocupadas = new Set();           // filas con un pedido en viaje: no se les manda otro
   let tope = 0, minimo = 60, hayTabla = false, hayCorridas = false, corridasDe = null;
   let sondeo = null, enForm = null;
+  // `turno` cambia con cada carga y con cada cosa que hace el usuario: una lista que venía
+  // viajando desde antes se descarta al llegar. `turnoCorridas`, lo mismo para el panel.
+  let turno = 0, turnoCorridas = 0, fallos = 0, cortado = false, conError = false;
+  let firma = "", corridasUltima = null, sinVer = 0;
 
   /* ---------- cómo se muestra cada dato ---------- */
   const raya = "—";
@@ -97,6 +106,7 @@
 
   /* ---------- el número del menú: cambios que todavía no miró ---------- */
   function pintarNumero(n) {
+    sinVer = n;
     const hay = n > 0;
     numero.textContent = hay ? (n > 99 ? "99+" : String(n)) : "";
     numero.classList.toggle("hidden", !hay);
@@ -156,34 +166,51 @@
 
   /* ---------- cargar ---------- */
   function dejarDeSondear() { if (sondeo) { clearTimeout(sondeo); sondeo = null; } }
-  // Mientras alguno esté corriendo y la vista siga a la vista, se vuelve a mirar.
+  // Mientras la vista siga a la vista, se vuelve a mirar (con la pestaña tapada, se espera).
   function seguir() {
     dejarDeSondear();
-    if (vistaActual() === "programados" && filas.some((f) => f.en_curso)) {
-      sondeo = setTimeout(() => cargar(true), SONDEO_MS);
-    }
+    if (vistaActual() !== "programados" || cortado) return;
+    const espera = fallos ? Math.min(ESPERA_MAX_MS, SONDEO_MS * 2 ** fallos)
+      : filas.some((f) => f.en_curso) ? SONDEO_MS : CALMA_MS;
+    sondeo = setTimeout(() => (document.hidden ? seguir() : cargar(true)), espera);
   }
+  // Lo que hace el usuario manda sobre una lista que venía viajando: esa se descarta.
+  function porHacer() { turno += 1; firma = ""; dejarDeSondear(); }
   async function cargar(callado) {
     dejarDeSondear();
-    if (!callado) avisar("");
+    const vuelta = ++turno;
+    if (!callado) { avisar(""); conError = false; fallos = 0; cortado = false; }
     const sin = SESION && SESION.programarFalta;
     falta.textContent = FALTA[sin] ? T(FALTA[sin]) : "";
     falta.classList.toggle("hidden", !FALTA[sin]);
     cuerpo.classList.toggle("hidden", !!FALTA[sin]);
     if (FALTA[sin]) { cerrarCorridas(); pintarNumero(0); return; }
-    let d;
+    let d, codigo = 0;
     try {
       const r = await fetch("/api/programados");
+      codigo = r.status;
       if (!r.ok) throw new Error(String(r.status));
       d = await r.json();
     } catch (e) {
-      if (callado) { seguir(); return; }         // un sondeo que falla no borra lo que se ve
-      cuerpo.classList.add("hidden");
-      cerrarCorridas();
-      avisar(T("prog.error"));
+      if (vuelta !== turno) return;
+      fallos += 1;
+      cortado = codigo === 401 || codigo === 403;      // la sesión se venció: insistir no sirve
+      if (!callado || cortado) {
+        cuerpo.classList.add("hidden");
+        cerrarCorridas();
+      }
+      // Un sondeo que falla no borra lo que se ve; si siguen fallando, se avisa.
+      if (!callado || cortado || fallos >= FALLOS_AVISO) { avisar(T("prog.error")); conError = true; }
+      seguir();
       return;
     }
+    if (vuelta !== turno) return;                // mientras viajaba, pasó otra cosa: vale lo nuevo
+    fallos = 0;
+    if (conError) { avisar(""); conError = false; }
     cuerpo.classList.remove("hidden");
+    const nueva = JSON.stringify(d);
+    if (callado && hayTabla && nueva === firma) { seguir(); return; }   // nada cambió: no se rehace nada
+    firma = nueva;
     tope = Number(d.tope) || 0;
     minimo = Number(d.minimo_minutos) || 60;
     filas.splice(0, filas.length, ...(d.programados || []));
@@ -204,13 +231,24 @@
       });
       hayTabla = true;
     }
-    if (corridasDe && !filas.some((f) => f.id === corridasDe)) cerrarCorridas();
+    const abierta = corridasDe && filas.find((f) => f.id === corridasDe);
+    if (corridasDe && !abierta) cerrarCorridas();
+    // Con las corridas a la vista, la que acaba de terminar aparece sola.
+    else if (abierta && abierta.ultima_en !== corridasUltima) abrirCorridas(abierta, true).catch(() => {});
     seguir();
   }
   function poner(vista) {
     const i = filas.findIndex((f) => f.id === vista.id);
     if (i < 0) filas.unshift(vista); else filas[i] = vista;
     traducir();
+    repintarTabla(caja);
+  }
+  // Ya no está (se borró acá, o desde otro lado): se va de la tabla.
+  function quitar(id) {
+    const i = filas.findIndex((x) => x.id === id);
+    if (i >= 0) filas.splice(i, 1);
+    if (corridasDe === id) cerrarCorridas();
+    pintarResumen();
     repintarTabla(caja);
   }
 
@@ -237,27 +275,26 @@
 
   /* ---------- las acciones de una fila ---------- */
   async function correr(f) {
+    porHacer();
     await pedir(ruta(f.id, "/correr"), { method: "POST" }, "prog.noCorrio");
-    f.en_curso = true;
+    const fila = filas.find((x) => x.id === f.id);       // la de ahora: la lista pudo recargarse
+    if (fila) fila.en_curso = true;
     traducir();
     repintarTabla(caja);
     avisar(T("prog.corriendo"));
-    seguir();
   }
   async function activar(f, activo) {
+    porHacer();
     poner(await pedir(ruta(f.id), conJson("PUT", { activo }), "prog.noGuardo"));
-    seguir();
   }
   function borrar(f) {
     warnModal(T("prog.borrar.tit"), T("prog.borrar.cuerpo", { nombre: f.nombre }), async () => {
       avisar("");
+      porHacer();
       try { await pedir(ruta(f.id), { method: "DELETE" }, "prog.noBorro"); }
-      catch (err) { if (err.message !== T("prog.noEsta")) { avisar(err.message); return; } }
-      const i = filas.findIndex((x) => x.id === f.id);
-      if (i >= 0) filas.splice(i, 1);
-      if (corridasDe === f.id) cerrarCorridas();
-      pintarResumen();
-      repintarTabla(caja);
+      catch (err) { if (err.message !== T("prog.noEsta")) { avisar(err.message); seguir(); return; } }
+      quitar(f.id);
+      seguir();
     }, T("prog.borrar"));
   }
 
@@ -267,14 +304,22 @@
     titCorridas.textContent = T("prog.corridas.tit", { nombre: f ? f.nombre : "" });
   }
   function cerrarCorridas() {
+    turnoCorridas += 1;                     // lo que venía viajando ya no abre nada
     corridasDe = null;
     panelCorridas.classList.add("hidden");
   }
-  async function abrirCorridas(f) {
+  // `callado`: refrescar las que ya están a la vista, sin mover la página.
+  async function abrirCorridas(f, callado) {
+    const vuelta = ++turnoCorridas;
+    if (!callado) porHacer();
     const d = await pedir(ruta(f.id, "/corridas"), undefined, "prog.error");
+    if (vuelta !== turnoCorridas) return;   // se pidieron las de otro, o se cerró el panel
     corridasDe = f.id;
     corridas.splice(0, corridas.length, ...((d && d.corridas) || []).map((c) => ({ ...c, cuandoTxt: cuando(c.cuando) })));
-    f.sin_ver = 0;                          // mirarlas es darse por enterado
+    const fila = filas.find((x) => x.id === f.id);
+    if (fila) fila.sin_ver = 0;             // mirarlas es darse por enterado
+    corridasUltima = fila ? fila.ultima_en : null;
+    firma = "";
     traducir();
     repintarTabla(caja);
     avisarCorridas("");
@@ -293,7 +338,7 @@
       });
       hayCorridas = true;
     }
-    panelCorridas.scrollIntoView({ block: "nearest" });
+    if (!callado) panelCorridas.scrollIntoView({ block: "nearest" });
   }
   async function verCorrida(jobId) {
     let r;
@@ -379,9 +424,10 @@
       nombre, cada, avisar: campo.avisar.value,
       ignorar: campo.ignorar.value.split("\n").map((t) => t.trim()).filter(Boolean),
     };
+    // Una dirección escrita vale más que «quitar»; "" lo quita; sin mandarlo queda como está.
     const webhook = campo.webhook.value.trim();
-    if (campo.quitar.checked) datos.webhook = "";       // "" lo quita; sin mandarlo queda como está
-    else if (webhook) datos.webhook = webhook;
+    if (webhook) datos.webhook = webhook;
+    else if (campo.quitar.checked) datos.webhook = "";
     return datos;
   }
   formu.addEventListener("submit", async (e) => {
@@ -391,43 +437,60 @@
     if (!datos) return;
     errorForm("");
     guardarBtn.disabled = true;
+    // Mientras viaja, el formulario se puede cerrar y hasta abrir para otro: lo que vuelve
+    // es de `este`, y no toca un formulario que ya no es el suyo.
+    const este = enForm, nuevo = !este.id;
+    porHacer();
     try {
-      const vista = enForm.id
-        ? await pedir(ruta(enForm.id), conJson("PUT", datos), "prog.noGuardo")
-        : await pedir("/api/programados", conJson("POST", { ...datos, pedido: enForm.pedido }), "prog.noGuardo");
-      const nuevo = !enForm.id;
-      cerrarForm();
+      const vista = nuevo
+        ? await pedir("/api/programados", conJson("POST", { ...datos, pedido: este.pedido }), "prog.noGuardo")
+        : await pedir(ruta(este.id), conJson("PUT", datos), "prog.noGuardo");
+      if (enForm === este) cerrarForm();
       if (nuevo && vistaActual() !== "programados") irA("programados");     // al entrar se carga
-      else if (vista) { poner(vista); seguir(); }
+      else if (vista) poner(vista);
       avisar(T(nuevo ? "prog.creado" : "prog.guardado"));
     } catch (err) {
-      errorForm(err.message);
+      if (enForm === este) errorForm(err.message); else avisar(err.message);
     } finally {
-      guardarBtn.disabled = false;
+      if (enForm === este) guardarBtn.disabled = false;
+      seguir();
     }
   });
   campo.tipo.addEventListener("change", pintarTipo);
   el("prog-f-cancelar").addEventListener("click", cerrarForm);
   el("prog-form-cerrar").addEventListener("click", cerrarForm);
-  modal.addEventListener("click", (e) => { if (e.target === modal) cerrarForm(); });
+  // Clic en el fondo: cierra. Pero no si el botón se apretó adentro (seleccionar un texto
+  // arrastrando y soltar afuera también termina en un «click» sobre el fondo).
+  let apretadoEn = null;
+  modal.addEventListener("mousedown", (e) => { apretadoEn = e.target; });
+  modal.addEventListener("click", (e) => { if (e.target === modal && apretadoEn === modal) cerrarForm(); });
   window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !modal.classList.contains("hidden")) cerrarForm(); });
 
   /* ---------- los botones ---------- */
   caja.addEventListener("click", async (e) => {
     const b = e.target.closest("button[data-prog]");
-    if (!b || b.disabled) return;
+    // El segundo clic de un doble clic no cuenta: caería sobre el botón que quedó en ese lugar.
+    if (!b || b.disabled || e.detail > 1) return;
     const f = filas.find((x) => x.id === b.dataset.id);
     if (!f) return;
-    avisar("");
     const accion = b.dataset.prog;
+    if (accion === "editar") { avisar(""); abrirForm({ fila: f }); return; }
+    if (accion === "borrar") { avisar(""); borrar(f); return; }
+    if (ocupadas.has(f.id)) return;                      // ya hay un pedido suyo en viaje
+    ocupadas.add(f.id);
+    avisar("");
     try {
       if (accion === "corridas") await abrirCorridas(f);
       else if (accion === "correr") await correr(f);
       else if (accion === "pausar") await activar(f, false);
       else if (accion === "reanudar") await activar(f, true);
-      else if (accion === "editar") abrirForm({ fila: f });
-      else if (accion === "borrar") borrar(f);
-    } catch (err) { avisar(err.message); }
+    } catch (err) {
+      avisar(err.message);
+      if (err.message === T("prog.noEsta")) quitar(f.id);
+    } finally {
+      ocupadas.delete(f.id);
+      seguir();
+    }
   });
   cajaCorridas.addEventListener("click", async (e) => {
     const b = e.target.closest('button[data-prog="ver"]');
@@ -445,6 +508,12 @@
     cargar();
   });
   alSalir("programados", dejarDeSondear);
+  // Al volver a la pestaña, se mira ya. Y estando en otra vista, el número del menú se
+  // refresca de tanto en tanto (en ésta lo trae la lista).
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && vistaActual() === "programados" && sondeo) cargar(true);
+  });
+  setInterval(() => { if (!document.hidden && vistaActual() !== "programados") novedades(); }, NOVEDADES_MS);
 
   // Desde el historial: programar el trabajo de esa fila.
   window.progProgramar = (fila) => {
@@ -454,14 +523,20 @@
   // Cuando se sabe quién entró (o salió): el número del menú.
   window.progNovedades = novedades;
   window.progOlvidar = () => {
-    dejarDeSondear();
+    porHacer();                             // lo que venía viajando era del que se fue
     filas.length = 0; corridas.length = 0;
     cerrarCorridas();
     cerrarForm();
     pintarNumero(0);
+    resumen.textContent = "";
+    avisar("");
     if (hayTabla) repintarTabla(caja);
     if (hayCorridas) repintarTabla(cajaCorridas);
   };
   // Al cambiar de idioma (lo llama `reapplyI18n` antes de repintar las tablas).
-  window.progTraducir = () => { if (hayTabla) traducir(); };
+  window.progTraducir = () => {
+    const sin = SESION && SESION.programarFalta;
+    if (FALTA[sin]) falta.textContent = T(FALTA[sin]);
+    if (hayTabla) traducir(); else pintarNumero(sinVer);
+  };
 })();

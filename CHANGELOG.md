@@ -17,6 +17,10 @@ Versionado semántico. Cada versión publicada tiene su sección: sin ella, el C
   ya no está y qué cambió (en los registros, también qué campos). El menú muestra cuántos
   cambios todavía no miraste, y «Ver las corridas» lista cada una con lo que pasó; desde ahí
   abrís el resultado con el visor de siempre.
+- **La pantalla se actualiza sola**: una corrida que arranca o termina mientras la mirás
+  aparece sin recargar, y el número del menú se refresca aunque estés en otra pantalla. Si
+  el servidor no contesta, reintenta cada vez más espaciado y te avisa.
+- Guardar un programado sin cambiarle la frecuencia no le mueve la próxima corrida.
 - Si editás qué se compara —el pedido o los textos a ignorar— la comparación empieza de
   nuevo: la corrida siguiente queda como referencia, sin avisar un cambio que no hubo. El
   orden en que el sitio muestra las cosas tampoco cuenta como cambio.

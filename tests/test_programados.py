@@ -344,6 +344,18 @@ def test_cambiar_cada_cuanto_recalcula_cuando_le_toca(tmp_path, reloj):
     assert p.cambiar("angel", prog_id, {"nombre": "X"})["proxima"] == _ts(2026, 12, 4, 8, 30)
 
 
+def test_guardar_la_misma_frecuencia_no_le_patea_la_proxima_corrida(tmp_path, reloj):
+    """El formulario manda siempre cada cuánto. Si no cambió, corregir el nombre de uno que
+    corre cada 24 horas no puede hacerlo esperar otras 24."""
+    p = _prog(tmp_path)
+    nuevo = _crear(p, cada={"tipo": "horas", "n": 24})
+    reloj["t"] += 23 * 3600
+    igual = p.cambiar("angel", nuevo["id"], {"nombre": "Otro", "cada": {"tipo": "horas", "n": 24}})
+    assert igual["proxima"] == nuevo["proxima"]
+    distinta = p.cambiar("angel", nuevo["id"], {"cada": {"tipo": "horas", "n": 12}})
+    assert distinta["proxima"] == reloj["t"] + 12 * 3600
+
+
 def test_pausar_y_reanudar(tmp_path, reloj):
     p = _prog(tmp_path)
     prog_id = _crear(p)["id"]

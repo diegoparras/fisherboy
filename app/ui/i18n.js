@@ -1434,7 +1434,7 @@
       "prog.cada.hora": "a cada hora",
       "prog.cada.horas": "a cada {n} horas",
       "prog.cada.diario": "todos os dias às {hora}",
-      "prog.cada.semanal": "toda {dia} às {hora}",
+      "prog.cada.semanal": "toda semana, {dia} às {hora}",
       "prog.dia.0": "segunda",
       "prog.dia.1": "terça",
       "prog.dia.2": "quarta",
@@ -3008,7 +3008,7 @@
   let cur = "es";
   function t(key, vars) {
     let s = (D[cur] && D[cur][key]) || (D.es && D.es[key]) || key;
-    if (vars) for (const k in vars) s = s.replace(new RegExp("\\{" + k + "\\}", "g"), vars[k]);
+    if (vars) for (const k in vars) s = s.replace(new RegExp("\\{" + k + "\\}", "g"), () => vars[k]);
     return s;
   }
   function apply(root) {
