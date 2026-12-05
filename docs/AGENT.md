@@ -22,8 +22,8 @@ prenderlo; «Recetas» y «Sesiones» funcionan igual.
 - **En vivo.** Un formulario arma el `start`: dirección, dominios (obligatorios si el servidor
   está en `*`), una sesión guardada, la receta (pegada a mano o elegida de «Recetas»), las
   variables (`nombre=valor`, una por línea), los secretos que la receta pide con
-  `{{secret:...}}` (en campos de clave que se vacían al arrancar y nunca se guardan en el
-  navegador), el objetivo para la IA y los interruptores de `ia`, `mantener` y `traza`. Al
+  `{{secret:...}}` (en campos de clave que se vacían al arrancar; la pantalla no los guarda en
+  ningún lado, y si el navegador ofrece recordar la clave, conviene decirle que no), el objetivo para la IA y los interruptores de `ia`, `mantener` y `traza`. Al
   arrancar se ve la pantalla del navegador del servidor casi al instante, con el estado, la
   dirección en la que está y el log. «Tomar el control» deja hacer clic, escribir, hacer
   scroll y navegar; «Devolverle el control» se lo pasa de nuevo a la receta o a la IA. Si la sesión pide un
@@ -38,7 +38,8 @@ prenderlo; «Recetas» y «Sesiones» funcionan igual.
   sitio, cuándo se guardó y cuándo vence. Se borran desde ahí y «Nueva» abre el login en
   pantalla. Nunca se muestran sus cookies.
 
-Las tres tablas tienen filtro, orden y paginación. Una sesión de agente que termina sola deja
+Las tablas de «Recetas» y «Sesiones» tienen filtro, orden y paginación. Al cerrar la sesión
+de la pantalla, «En vivo» olvida el formulario y lo que dejó la última sesión. Una sesión de agente que termina sola deja
 su fila en el **Historial** (tipo «Agente»): dirección, resumen, error, pasos y archivos; sin
 la traza, las variables ni los secretos. «Volver a lanzar» abre «En vivo» con esa dirección.
 
@@ -50,7 +51,7 @@ que la abrió: la de otro devuelve 404.
 | Método | Ruta | Qué hace |
 |---|---|---|
 | POST | `/api/agent/start` | Abre la sesión. Body abajo. Devuelve `{token, estado, ia, ancho, alto}` |
-| GET | `/api/agent` | Las sesiones del dueño, vivas o terminadas hace poco: `{encendido, max, sesiones: [{token, estado, url, ia, hace_s}]}`. Sirve para retomar una después de recargar |
+| GET | `/api/agent` | Las sesiones del dueño, vivas o terminadas hace poco: `{encendido, max, sesiones: [{token, estado, url, ia, hace_s, inicio, dominios}]}` (`url` es donde está ahora; `inicio` y `dominios`, con qué arrancó). Sirve para retomar una después de recargar |
 | GET | `/api/agent/{t}` | Estado, log, archivos y capturas (sin secretos) |
 | GET | `/api/agent/{t}/frame?desde=N` | Última foto JPEG. 204 si no cambió desde `N`, 202 si todavía no hay. Con `esperar_ms`, espera la próxima (ver abajo) |
 | POST | `/api/agent/{t}/event` | Evento humano. 409 si la sesión no está en modo humano |
@@ -275,7 +276,8 @@ Las dos con la misma puerta que el agente (`capture`). Lo de otro dueño es 404,
   («Paso #2: ...»). Un paso de clave (`secret: true`) con el texto escrito a mano también es 400:
   en una receta las claves van como `{{secret:nombre}}`.
 - Tope por dueño: `RECETAS_MAX` (200); pasado, 409. Cada receta, hasta 64 KB.
-- Las recetas viven en el almacén (`DATA_DIR`); sin él, 503. `persistentes: false` en las
+- Las recetas viven en el almacén (`DATA_DIR`); sin él, la lista dice `disponible: false` y
+  crear, cambiar o borrar da 503. `persistentes: false` en las
   sesiones avisa que viven en memoria y se pierden al reiniciar.
 - El sitio de una sesión se deduce de sus cookies y va cifrado en el almacén, como el resto de
   la fila.

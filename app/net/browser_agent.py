@@ -1158,8 +1158,10 @@ def listar(dueno: str) -> list[dict]:
         suyas = [(tok, s) for tok, s in _SESIONES.items() if s.dueno == dueno]
     ahora = time.monotonic()
     suyas.sort(key=lambda par: par[1].creada, reverse=True)
+    # `url` es donde está ahora; `inicio` y `dominios`, con qué arrancó.
     return [{"token": tok, "estado": s.estado, "url": s.url_actual, "ia": bool(s.ia),
-             "hace_s": int(ahora - s.creada)} for tok, s in suyas]
+             "hace_s": int(ahora - s.creada), "inicio": s.url, "dominios": list(s.dominios)}
+            for tok, s in suyas]
 
 
 def obtener(token: str, dueno: str) -> _SesionAgente | None:

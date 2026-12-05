@@ -373,3 +373,16 @@ def test_humano_no_ve_recetas(abrir_ui):
     p = abrir_ui("#/recetas", rol="humano")
     assert p.evaluate("vistaActual()") == "una-pagina"
     assert p.is_hidden(".nav-it[data-vista='recetas']")
+
+
+@pytest.mark.browser
+def test_lo_que_llega_despues_de_cerrar_sesion_no_se_pinta(abrir_ui):
+    p = _abrir(abrir_ui, Falso([_receta(1)]))
+    p.evaluate("irA('una-pagina')")
+    # La lista tarda en llegar; mientras, se cierra la sesión: lo que llegue tarde no se pinta.
+    p.evaluate("""() => { const f = window.fetch;
+      window.fetch = (...a) => new Promise((r) => setTimeout(() => r(f(...a)), 800)); }""")
+    p.evaluate("irA('recetas')")
+    p.evaluate("window.recetasOlvidar()")
+    p.wait_for_timeout(1500)
+    assert "Receta 1" not in _celdas(p, 1)

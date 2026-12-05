@@ -107,8 +107,10 @@
   document.getElementById("rb-save").addEventListener("click", async () => {
     if (!token) return;
     // Si no le pusiste nombre, se deduce del dominio donde estás: "youtube.com" → "youtube".
+    // Abierto desde otra vista (Sesiones), el nombre ya vino de ahí: el campo del formulario
+    // de scrapear no se toca, o el próximo trabajo saldría con esa sesión.
     const campo = document.getElementById("session");
-    if (!(campo.value || "").trim()) {
+    if (!alGuardar && !(campo.value || "").trim()) {
       try {
         const h = new URL(urlEl.value).hostname.replace(/^www\./, "");
         campo.value = h.split(".")[0] || "sesion";

@@ -13,8 +13,9 @@ Versionado semántico. Cada versión publicada tiene su sección: sin ella, el C
   instante. Podés tomar el control (clic, escribir, scroll, ir a otra dirección) y
   devolverlo, darle o negarle el OK a lo que no se deshace y, al terminar, bajar los archivos,
   ver las respuestas capturadas y guardar la receta sugerida. Si recargás, la sesión se
-  retoma. Los secretos se escriben en campos de clave, se vacían al arrancar y nunca se
-  guardan en el navegador.
+  retoma. Los secretos se escriben en campos de clave y se vacían al arrancar: la pantalla no
+  los guarda en ningún lado. Al cerrar la sesión de la pantalla, «En vivo» olvida el
+  formulario y lo que dejó la última sesión.
 - **Recetas.** Una biblioteca de recetas por persona: crear, editar, duplicar, exportar a
   `.json`, importar y borrar; «Correr en vivo» la abre en «En vivo». Tope por persona con
   `RECETAS_MAX` (200). Nunca guardan el valor de un secreto.

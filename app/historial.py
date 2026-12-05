@@ -39,7 +39,7 @@ log = get_logger("fisherboy.historial")
 CARPETA = "historial"                   # dentro de DATA_DIR: las capturas y PDF de cada trabajo
 _ERRORES = (AlmacenNoDisponible, sqlite3.Error, OSError)
 _ID_RE = re.compile(r"^[0-9a-zA-Z_-]{1,64}$")
-_ARCHIVO_RE = re.compile(r"^[\w][\w.-]{0,119}$")
+_ARCHIVO_RE = re.compile(r"^[\w][\w.-]{0,119}$", re.ASCII)
 
 # Del pedido se guarda esto y nada más (lo demás de `meta` es resultado o es secreto).
 _OPCIONES = ("tier_hint", "crawl_depth", "max_pages", "paginate", "crawl_scope", "capture_api",
@@ -89,7 +89,7 @@ def _vista(pedido: dict) -> str:
 
 
 _PASOS_MAX = 300      # del registro de una sesión de agente, los que entran en la fila
-_NO_ARCHIVO = re.compile(r"[^\w.-]+")
+_NO_ARCHIVO = re.compile(r"[^\w.-]+", re.ASCII)   # el nombre viaja en un encabezado (latin-1)
 
 
 def _nombre_archivo(nombre, n: int, usados: set) -> str:

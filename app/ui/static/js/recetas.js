@@ -56,15 +56,19 @@
   }
 
   /* ---------- cargar ---------- */
+  let vuelta = 0;                 // sube al cerrar sesión: lo que llegue después no se pinta
   async function cargar() {
     avisar("");
+    const mia = vuelta;
     let d;
     try { d = await pedir("/api/recetas", undefined, "rec.error"); } catch (e) {
+      if (mia !== vuelta) return;
       cuerpo.classList.add("hidden");
       sinAlmacen.classList.add("hidden");
       avisar(T("rec.error"));
       return;
     }
+    if (mia !== vuelta) return;
     const hay = d.disponible !== false;
     sinAlmacen.classList.toggle("hidden", hay);
     cuerpo.classList.toggle("hidden", !hay);
@@ -200,6 +204,7 @@
 
   alEntrar("recetas", cargar);
   window.recetasOlvidar = () => {
+    vuelta++;
     filas.length = 0; tope = 0;
     cerrarForm();
     avisar("");

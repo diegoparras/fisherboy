@@ -241,6 +241,8 @@ def test_nueva_abre_el_login_en_pantalla_y_al_guardar_aparece(abrir_ui):
     p.wait_for_selector("#rbmodal", state="hidden")
     _esperar(p, lambda: "mi-banco" in _celdas(p, 1), "la nueva en la tabla")
     assert p.text_content("#ses-aviso") == p.evaluate("T('ses.guardada', { nombre: 'mi-banco' })")
+    # El formulario de scrapear no se entera: su campo «Sesión» queda como estaba.
+    assert p.input_value("#session") == ""
 
 
 @pytest.mark.browser
@@ -248,3 +250,17 @@ def test_humano_no_ve_sesiones(abrir_ui):
     p = abrir_ui("#/sesiones", rol="humano")
     assert p.evaluate("vistaActual()") == "una-pagina"
     assert p.is_hidden(".nav-it[data-vista='sesiones']")
+
+
+@pytest.mark.browser
+def test_lo_que_llega_despues_de_cerrar_sesion_no_se_pinta(abrir_ui):
+    falso = Falso([_ses(1)])
+    p = _abrir(abrir_ui, falso)
+    p.evaluate("irA('una-pagina')")
+    # La lista tarda en llegar; mientras, se cierra la sesión: lo que llegue tarde no se pinta.
+    p.evaluate("""() => { const f = window.fetch;
+      window.fetch = (...a) => new Promise((r) => setTimeout(() => r(f(...a)), 800)); }""")
+    p.evaluate("irA('sesiones')")
+    p.evaluate("window.sesionesOlvidar()")
+    p.wait_for_timeout(1500)
+    assert "portal-1" not in _celdas(p, 1)

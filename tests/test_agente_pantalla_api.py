@@ -32,6 +32,7 @@ class _Falsa:
     def __init__(self, dueno="dios", estado="corriendo", *, hace_s=0.0, ia=False):
         self.dueno, self.estado, self.ia = dueno, estado, ia
         self.url, self.url_actual = URL, URL + "?paso=3"
+        self.dominios = [DOMINIO]
         self.creada = time.monotonic() - hace_s
         self.error, self.resumen_texto, self.session = "", "", ""
         self.log = [{"do": "click", "sel": "#entrar", "ok": True},
@@ -58,8 +59,10 @@ def test_la_lista_trae_solo_las_del_dueno_lo_mas_nuevo_primero():
                          "ajena": _Falsa(dueno="p:otro")})
     lista = ba.listar("dios")
     assert [s["token"] for s in lista] == ["nueva", "vieja"]
+    # `url` es donde está ahora; `inicio` y `dominios`, con qué arrancó (para guardar la receta
+    # sugerida de una sesión retomada después de recargar).
     assert lista[0] == {"token": "nueva", "estado": "humano", "url": URL + "?paso=3", "ia": True,
-                        "hace_s": 0}
+                        "hace_s": 0, "inicio": URL, "dominios": [DOMINIO]}
     assert lista[1]["hace_s"] >= 59
     assert ba.listar("p:otro")[0]["token"] == "ajena" and ba.listar("p:nadie") == []
 
@@ -194,3 +197,17 @@ def test_un_archivo_que_no_es_imagen_ni_pdf_se_baja_no_se_abre(client_factory, t
     assert r.headers["content-type"].startswith("application/octet-stream")
     assert r.headers["content-disposition"].startswith("attachment")
     assert r.headers.get("x-content-type-options") == "nosniff"
+
+
+def test_un_archivo_con_letras_de_otro_alfabeto_se_puede_bajar(client_factory, tmp_path):
+    """Los nombres los pone el sitio: uno con letras que no son latinas no puede tirar un 500
+    al bajarlo (el encabezado de la respuesta va en latin-1)."""
+    c = client_factory(DATA_DIR=str(tmp_path))
+    ses = _Falsa(estado="terminado")
+    ses.archivos = [{"n": 0, "nombre": "Factura 日本 ñandú.csv", "tipo": "text/csv", "bytes": 7}]
+    ses._blobs = [b"a;b\n1;2"]
+    c.app.state.ctx.historial.guardar_agente(ses, dueno="dios", rol="dios")
+    (nombre,) = c.get("/api/historial").json()["filas"][0]["archivos"]
+    assert nombre.endswith(".csv") and nombre.isascii()
+    r = c.get(f"/api/jobs/{c.get('/api/historial').json()['filas'][0]['id']}/artifacts/{nombre}")
+    assert r.status_code == 200 and r.content == b"a;b\n1;2"

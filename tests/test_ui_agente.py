@@ -157,6 +157,7 @@ class Falso:
         self.capturas = list(capturas)
         self.llamadas: list[tuple] = []     # (método, ruta, cuerpo)
         self.fotos: list[dict] = []         # los parámetros de cada pedido de foto
+        self.vencido = False                # el login de la pantalla venció: todo da 401
 
     def __call__(self, pagina):
         pagina.route("**/api/me", self._me)
@@ -189,6 +190,10 @@ class Falso:
             return ruta.fulfill(json={"token": TOKEN, "estado": "arrancando", "ia": bool(cuerpo.get("ia")),
                                       "ancho": 1280, "alto": 800})
         token, _, accion = resto.partition("/")
+        if self.vencido:
+            if accion == "frame":
+                self.fotos.append({})
+            return ruta.fulfill(status=401, json={"detail": "Necesitás iniciar sesión."})
         if token != TOKEN:
             return ruta.fulfill(status=404, json={"detail": "Esa sesión de agente no existe."})
         if accion == "frame":
@@ -545,6 +550,30 @@ def test_al_recargar_retoma_la_sesion_viva(abrir_ui):
 
 
 @pytest.mark.browser
+def test_la_sugerida_de_una_sesion_retomada_guarda_con_que_arranco(abrir_ui):
+    """Después de recargar, la receta se guarda con la dirección y los dominios del arranque,
+    no con la página en la que quedó el navegador."""
+    sugerida = {"receta": [{"do": "goto", "url": "https://portal.example.com/datos"}],
+                "omitidos": [], "notas": []}
+    falso = Falso(sugerida=sugerida,
+                  sesiones=[{"token": TOKEN, "estado": "terminado", "url": "https://portal.example.com/paso/9",
+                             "ia": False, "hace_s": 5, "inicio": "https://portal.example.com/entrar",
+                             "dominios": ["portal.example.com"]}],
+                  resumen=_resumen("terminado"))
+    falso.sesiones[0]["estado"] = "corriendo"
+    pagina = abrir_ui("#/en-vivo", antes=falso)       # retoma y enseguida ve que terminó
+    pagina.wait_for_selector("#ag-fin:not(.hidden)")
+    pagina.click("#ag-sugerida")
+    pagina.wait_for_selector("#ag-sugerida-caja:not(.hidden)")
+    pagina.fill("#ag-sugerida-nombre", "Retomada")
+    pagina.click("#ag-guardar-receta")
+    pagina.wait_for_selector("#ag-sugerida-aviso:not(.hidden)")
+    (_, _, cuerpo), = falso.pedidos("POST", "recetas/")
+    assert cuerpo["url"] == "https://portal.example.com/entrar"
+    assert cuerpo["dominios"] == ["portal.example.com"]
+
+
+@pytest.mark.browser
 def test_apagado_muestra_el_cartel_y_no_el_formulario(abrir_ui):
     falso = Falso(encendido=False)
     pagina = _abrir(abrir_ui, falso)
@@ -594,3 +623,81 @@ def test_volver_a_pedir_una_sesion_del_historial_abre_en_vivo(abrir_ui):
     pagina.evaluate("window.agenteCargar({ url: 'https://portal.example.com/de-nuevo' })")
     assert pagina.evaluate("vistaActual()") == "en-vivo"
     assert pagina.input_value("#ag-url") == "https://portal.example.com/de-nuevo"
+
+
+@pytest.mark.browser
+def test_al_cerrar_sesion_no_queda_nada_de_quien_la_usaba(abrir_ui):
+    """En una compu compartida, el que entra después no ve el formulario ni lo que bajó el otro."""
+    falso = Falso(capturas=[{"url": "https://portal.example.com/api", "json": {"cuit": "20111111112"}}])
+    pagina = _abrir(abrir_ui, falso)
+    pagina.fill("#ag-dominios", "portal.example.com")
+    pagina.fill("#ag-variables", "cuit=20111111112")
+    pagina.fill("#ag-objetivo", "Bajar los comprobantes")
+    _arrancar(pagina, "https://portal.example.com/inicio")
+    falso.resumen = _resumen("terminado", resumen="Listo: 3 comprobantes.", capturas=1, archivos=[
+        {"n": 0, "nombre": "comprobantes.csv", "tipo": "text/csv", "bytes": 10}])
+    pagina.wait_for_selector("#ag-fin:not(.hidden)")
+    pagina.click("#ag-ver-capturas")
+    pagina.wait_for_selector("#ag-capturas:not(.hidden)")
+    pagina.evaluate("window.agenteOlvidar()")
+    for campo in ("#ag-url", "#ag-dominios", "#ag-variables", "#ag-objetivo", "#ag-receta", "#ag-sesion"):
+        assert pagina.input_value(campo) == "", campo
+    for caja in ("#ag-resumen", "#ag-archivos", "#ag-capturas", "#ag-sugerida-json"):
+        assert pagina.text_content(caja) == "", caja
+    assert "20111111112" not in pagina.inner_html("#ag-fin")
+    assert pagina.get_attribute("#ag-frame", "src") is None
+
+
+@pytest.mark.browser
+def test_si_vence_el_login_deja_de_pedir(abrir_ui):
+    falso = Falso()
+    pagina = _abrir(abrir_ui, falso)
+    _arrancar(pagina)
+    _esperar(pagina, lambda: falso.fotos, que="pide la primera foto")
+    falso.vencido = True
+    pagina.wait_for_timeout(1500)
+    antes = len(falso.fotos), len(falso.pedidos("GET", TOKEN))
+    pagina.wait_for_timeout(2500)
+    assert (len(falso.fotos), len(falso.pedidos("GET", TOKEN))) == antes
+
+
+@pytest.mark.browser
+def test_un_secreto_a_medio_escribir_no_deja_filas(abrir_ui):
+    falso = Falso()
+    pagina = _abrir(abrir_ui, falso)
+    for nombre in ("c", "cl", "clave", "clave_portal"):
+        pagina.fill("#ag-receta", json.dumps([{"do": "type", "sel": "#c", "text": "{{secret:%s}}" % nombre}]))
+    nombres = pagina.eval_on_selector_all(".ag-sec-nombre", "es => es.map(e => e.value)")
+    assert nombres == ["clave_portal"]
+    # Una que la persona ya llenó no se pierde aunque la receta deje de nombrarla.
+    pagina.fill(".ag-sec-valor", "algo")
+    pagina.fill("#ag-receta", "[]")
+    assert pagina.eval_on_selector_all(".ag-sec-nombre", "es => es.map(e => e.value)") == ["clave_portal"]
+
+
+@pytest.mark.browser
+def test_correr_una_receta_con_la_anterior_terminada_vuelve_al_formulario(abrir_ui):
+    falso = Falso()
+    pagina = _abrir(abrir_ui, falso)
+    _arrancar(pagina)
+    falso.resumen = _resumen("terminado")
+    pagina.wait_for_selector("#ag-fin:not(.hidden)")
+    pagina.evaluate("irA('recetas')")
+    pagina.evaluate("window.agenteCargar({ url: 'https://portal.example.com/otra', pasos: [] })")
+    pagina.wait_for_selector("#ag-form-caja:not(.hidden)")
+    assert pagina.input_value("#ag-url") == "https://portal.example.com/otra"
+    assert falso.pedidos("DELETE", TOKEN)
+
+
+@pytest.mark.browser
+def test_correr_una_receta_con_otra_sesion_viva_lo_avisa(abrir_ui):
+    falso = Falso()
+    pagina = _abrir(abrir_ui, falso)
+    _arrancar(pagina)
+    pagina.evaluate("irA('recetas')")
+    pagina.evaluate("window.agenteCargar({ url: 'https://portal.example.com/otra', pasos: [] })")
+    pagina.wait_for_selector("#ag-aviso:not(.hidden)")
+    assert pagina.text_content("#ag-aviso") == pagina.evaluate("T('ag.ocupada')")
+    assert pagina.is_visible("#ag-vivo")
+    assert falso.pedidos("DELETE", TOKEN) == []
+    assert pagina.input_value("#ag-url") == "https://portal.example.com/otra"

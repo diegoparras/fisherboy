@@ -52,9 +52,10 @@
   }
 
   /* ---------- el formulario ---------- */
-  function filaSecreto(nombre) {
+  function filaSecreto(nombre, sola) {
     const fila = document.createElement("div");
     fila.className = "ag-sec-fila";
+    if (sola) fila.dataset.sola = "1";       // la trajo la receta, no la persona
     fila.innerHTML = `<input class="ag-sec-nombre mono" type="text" autocomplete="off" spellcheck="false" maxlength="60">` +
       `<input class="ag-sec-valor" type="password" autocomplete="new-password">` +
       `<button type="button" class="fbtn ghost"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>`;
@@ -70,9 +71,14 @@
   }
   // Los secretos que nombra la receta aparecen solos, para cargarles el valor.
   function detectarSecretos() {
+    const nombra = new Set([...(campoReceta.value || "").matchAll(/\{\{secret:([A-Za-z0-9_]+)\}\}/g)].map((m) => m[1]));
+    // Las que vinieron solas, siguen vacías y la receta ya no nombra: estaban a medio escribir.
+    secretos.querySelectorAll(".ag-sec-fila[data-sola]").forEach((f) => {
+      if (!nombra.has(f.querySelector(".ag-sec-nombre").value.trim()) && !f.querySelector(".ag-sec-valor").value) f.remove();
+    });
     const tiene = new Set([...secretos.querySelectorAll(".ag-sec-nombre")].map((i) => i.value.trim()));
-    for (const m of (campoReceta.value || "").matchAll(/\{\{secret:([A-Za-z0-9_]+)\}\}/g)) {
-      if (!tiene.has(m[1])) { filaSecreto(m[1]); tiene.add(m[1]); }
+    for (const nombre of nombra) {
+      if (!tiene.has(nombre)) filaSecreto(nombre, true);
     }
   }
   campoReceta.addEventListener("change", detectarSecretos);
@@ -221,6 +227,7 @@
       }
       if (turno !== mio) return;
       if (r.status === 404) { perdida(); return; }
+      if (r.status === 401 || r.status === 403) { parar(); return; }   // venció el login
       const est = r.headers.get("X-Agent-Estado") || "";
       if (r.status === 200) {
         seq = parseInt(r.headers.get("X-Agent-Seq") || "0", 10) || seq;
@@ -244,6 +251,7 @@
     try { r = await fetch(`/api/agent/${t}`, { cache: "no-store" }); } catch (e) { return; }
     if (t !== token || mio !== turno) return;
     if (r.status === 404) { perdida(); return; }
+    if (r.status === 401 || r.status === 403) { parar(); return; }
     if (!r.ok) return;
     pintar(await r.json());
   }
@@ -451,7 +459,7 @@
     // Después de recargar la página: la sesión que siga viva se retoma.
     const viva = ((d && d.sesiones) || []).find((s) => !TERMINADOS.includes(s.estado));
     if (viva) {
-      inicio = { url: viva.url || "", dominios: [] };
+      inicio = { url: viva.inicio || viva.url || "", dominios: Array.isArray(viva.dominios) ? viva.dominios : [] };
       abrir(viva.token, viva.estado);
       return;
     }
@@ -461,16 +469,31 @@
   alSalir("en-vivo", parar);
 
   // Para abrir «En vivo» con algo ya cargado: una receta de la biblioteca, o el historial.
-  window.agenteCargar = (datos) => {
+  window.agenteCargar = async (datos) => {
     irA("en-vivo");
+    if (token && TERMINADOS.includes(estado)) { await soltar(); aLaPrimera(); }
     cargar(datos || {});
+    if (token) decir(aviso, T("ag.ocupada"));
   };
   window.agenteOlvidar = () => {
     parar();
     token = null; estado = ""; ultimo = null; sugerida = null;
     inicio = { url: "", dominios: [] };
+    form.reset();
     secretos.replaceChildren();
     registro.replaceChildren();
+    [...elegirReceta.options].slice(1).forEach((o) => o.remove());
+    listaSesiones.replaceChildren();
+    if (blobPrev) { URL.revokeObjectURL(blobPrev); blobPrev = null; }
+    img.hidden = true; img.removeAttribute("src");
+    dir.value = ""; donde.textContent = "";
+    el("ag-resumen").textContent = "";
+    el("ag-archivos").replaceChildren();
+    el("ag-sugerida-json").textContent = "";
+    el("ag-sugerida-notas").replaceChildren();
+    el("ag-sugerida-nombre").value = "";
+    sugeridaCaja.classList.add("hidden");
+    [aviso, error, el("ag-fin-error"), capturasPre, sugeridaAviso].forEach((c) => decir(c, ""));
     mostrar("none");
   };
   // Al cambiar de idioma.

@@ -33,18 +33,22 @@
     return tablaEsc(f[col]);
   }
 
+  let vuelta = 0;                 // sube al cerrar sesión: lo que llegue después no se pinta
   async function cargar() {
+    const mia = vuelta;
     let d;
     try {
       const r = await fetch("/api/sesiones");
       if (!r.ok) throw new Error(String(r.status));
       d = await r.json();
     } catch (e) {
+      if (mia !== vuelta) return;
       cuerpo.classList.add("hidden");
       decir(memoria, "");
       avisar(T("ses.error"));
       return;
     }
+    if (mia !== vuelta) return;
     cuerpo.classList.remove("hidden");
     memoria.classList.toggle("hidden", d.persistentes !== false);
     filas.splice(0, filas.length, ...(d.sesiones || []).map((s) => ({ ...s })));
@@ -104,6 +108,7 @@
 
   alEntrar("sesiones", () => { avisar(""); cargar(); });
   window.sesionesOlvidar = () => {
+    vuelta++;
     filas.length = 0;
     resumen.textContent = "";
     avisar("");
