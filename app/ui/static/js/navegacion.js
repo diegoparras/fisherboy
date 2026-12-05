@@ -14,6 +14,7 @@ const VISTAS = {
   "historial": { grupo: "scrapear", clave: "historial", puede: (s) => !!s.historial },
   "en-vivo": { grupo: "agente", clave: "enVivo", puede: (s) => !!s.caps.capture },
   "recetas": { grupo: "agente", clave: "recetas", puede: (s) => !!s.caps.capture },
+  "sesiones": { grupo: "agente", clave: "sesiones", puede: (s) => !!s.caps.capture },
   "modelo-de-ia": { grupo: "sistema", clave: "ia", solo: "dios" },
   "navegador-en-la-nube": { grupo: "sistema", clave: "nube", solo: "dios" },
   "novedades": { grupo: "sistema", clave: "novedades" },

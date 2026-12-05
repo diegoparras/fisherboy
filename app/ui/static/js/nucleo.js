@@ -135,6 +135,7 @@ function reapplyI18n() {
   if (window.progTraducir) window.progTraducir();
   if (window.agenteTraducir) window.agenteTraducir();
   if (window.recetasTraducir) window.recetasTraducir();
+  if (window.sesionesTraducir) window.sesionesTraducir();
   repintarTablas();
   pintarAvanzadas();     // el aviso de cuántas opciones avanzadas hay cargadas
   if (typeof currentSobre !== "undefined" && currentSobre) { try { render(currentSobre); } catch (e) {} }

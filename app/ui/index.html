@@ -78,6 +78,7 @@
       <div class="nav-g hidden" data-i18n="nav.g.agente">Agente</div>
       <a class="nav-it hidden" href="#/en-vivo" data-vista="en-vivo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/><path d="m10 8 4 2.5-4 2.5z"/></svg><span data-i18n="nav.v.enVivo">En vivo</span></a>
       <a class="nav-it hidden" href="#/recetas" data-vista="recetas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v17H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M8 7h8M8 11h6"/></svg><span data-i18n="nav.v.recetas">Recetas</span></a>
+      <a class="nav-it hidden" href="#/sesiones" data-vista="sesiones"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 9.2-9.2M17 6l3 3M14 9l2 2"/></svg><span data-i18n="nav.v.sesiones">Sesiones</span></a>
       <div class="nav-g" data-i18n="nav.g.sistema">Sistema</div>
       <a class="nav-it hidden" id="iaBtn" href="#/modelo-de-ia" data-vista="modelo-de-ia"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 10h4v4h-4zM9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg><span data-i18n="nav.v.ia">Modelo de IA</span></a>
       <a class="nav-it hidden" href="#/navegador-en-la-nube" data-vista="navegador-en-la-nube"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10h-1.3A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg><span data-i18n="nav.v.nube">Navegador en la nube</span></a>
@@ -620,6 +621,36 @@
   </div>
   </section>
 
+  <!-- Sesiones: los logins guardados (/api/sesiones; nunca sus cookies). sesiones.js -->
+  <section class="vista hidden" data-vistas="sesiones">
+  <div class="panel">
+    <p class="vista-aviso hidden" id="ses-memoria" role="status" data-i18n="ses.memoria">Estas sesiones viven en memoria y se pierden al reiniciar el servidor. Para que duren, configurá DATA_DIR y SECRET_KEY.</p>
+    <p class="vista-aviso hidden" id="ses-aviso" role="status"></p>
+    <div id="ses-cuerpo">
+      <div class="hist-barra">
+        <p class="help" id="ses-resumen" role="status"></p>
+        <button type="button" class="fbtn" id="ses-nueva" aria-controls="ses-n-form"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="ses.nueva">Nueva</span></button>
+      </div>
+      <form class="vista-aviso ses-nueva hidden" id="ses-n-form" novalidate>
+        <p class="help" data-i18n="ses.nueva.ayuda">Se abre un navegador en el servidor: entrás al sitio como siempre y, cuando estés adentro, apretás «Ya me logueé, guardar».</p>
+        <div class="ag-fila">
+          <div class="field">
+            <label for="ses-n-nombre" data-i18n="ses.nombre">Nombre de la sesión</label>
+            <input id="ses-n-nombre" type="text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="mi-portal" />
+          </div>
+          <div class="field">
+            <label for="ses-n-url" data-i18n="ses.url">Dónde iniciar sesión</label>
+            <input id="ses-n-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://portal.example.com/" />
+          </div>
+        </div>
+        <p class="vista-aviso error hidden" id="ses-n-error" role="alert"></p>
+        <button type="submit" class="fbtn" id="ses-n-abrir"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 9h20"/></svg><span data-i18n="ses.abrir">Abrir el navegador</span></button>
+      </form>
+      <div id="ses-tabla"></div>
+    </div>
+  </div>
+  </section>
+
   <!-- Modelo de IA (sólo dios; lee y guarda por /api/ajustes/ia) -->
   <section class="vista hidden" id="vista-modelo-de-ia" data-vistas="modelo-de-ia">
   <div class="panel ia-card">
@@ -1023,6 +1054,7 @@
 <script src="/ui/js/programados.js"></script>
 <script src="/ui/js/agente.js"></script>
 <script src="/ui/js/recetas.js"></script>
+<script src="/ui/js/sesiones.js"></script>
 <script src="/ui/js/editor.js"></script>
 <script src="/ui/js/arranque.js"></script>
 </body>

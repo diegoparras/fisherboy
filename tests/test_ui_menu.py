@@ -11,11 +11,11 @@ JS = UI / "static" / "js"
 IDIOMAS = ["es", "en", "fr", "pt", "it", "zh", "ja"]
 
 # En el orden en que aparecen en el menú.
-VISTAS = ["una-pagina", "rastrear", "redes", "video-y-audio", "lote", "programados", "historial", "en-vivo", "recetas",
+VISTAS = ["una-pagina", "rastrear", "redes", "video-y-audio", "lote", "programados", "historial", "en-vivo", "recetas", "sesiones",
           "modelo-de-ia", "navegador-en-la-nube", "novedades"]
 SOLO_DIOS = {"modelo-de-ia", "navegador-en-la-nube"}
 # Las que dependen del rol o del servidor salen ocultas y el script las muestra con /api/me.
-CON_PERMISO = SOLO_DIOS | {"rastrear", "video-y-audio", "lote", "programados", "historial", "en-vivo", "recetas"}
+CON_PERMISO = SOLO_DIOS | {"rastrear", "video-y-audio", "lote", "programados", "historial", "en-vivo", "recetas", "sesiones"}
 DEL_FORMULARIO = ["una-pagina", "rastrear", "redes", "video-y-audio", "lote"]
 
 

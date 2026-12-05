@@ -762,3 +762,6 @@ th[aria-sort="descending"] .tabla-orden svg { transform: rotate(180deg); }
 .ag-resumen { white-space: pre-wrap; }
 .ag-json { font-family: var(--mono); font-size: 12px; background: var(--card-2); border: 1px solid var(--border);
   border-radius: 8px; padding: 10px; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ses-nueva .field { margin-top: 10px; }
+.ses-nueva .field input { width: 100%; }
+.ses-nueva .fbtn { margin-top: 10px; }

@@ -141,6 +141,7 @@ logoutBtn.addEventListener("click", async () => {
   if (window.progOlvidar) window.progOlvidar();
   if (window.agenteOlvidar) window.agenteOlvidar();
   if (window.recetasOlvidar) window.recetasOlvidar();
+  if (window.sesionesOlvidar) window.sesionesOlvidar();
   setUserName("");
   showLogin();
 });
