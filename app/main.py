@@ -17,6 +17,7 @@ from .api import (
     agente,
     cloudflare,
     descargas,
+    guardadas,
     historial,
     login_pantalla,
     lotes,
@@ -295,6 +296,7 @@ def create_app(
     login_pantalla.registrar(app, ctx)
     agente.registrar(app, ctx)
     recetas.registrar(app, ctx)
+    guardadas.registrar(app, ctx)
     login_pantalla.registrar_vnc(app, ctx)
     descargas.registrar_medios(app, ctx)
     redes.registrar(app, ctx)

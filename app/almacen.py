@@ -109,8 +109,8 @@ MIGRACIONES: list[str] = [
     CREATE INDEX corridas_programado ON corridas (programado, cuando);
     """,
     # 4 — recetas del agente (la biblioteca de cada dueño; sin secretos: los `{{secret:...}}`
-    #     son nombres) y el sitio de cada sesión guardada, para poder listarlas. Ver
-    #     app/recetas.py y app/sesiones_guardadas.py.
+    #     son nombres) y el sitio de cada sesión guardada, para poder listarlas (cifrado,
+    #     como el resto de la fila). Ver app/recetas.py y app/sesiones_guardadas.py.
     """
     CREATE TABLE recetas (
         id          TEXT PRIMARY KEY,

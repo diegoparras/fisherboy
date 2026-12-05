@@ -33,6 +33,8 @@ import hmac
 import json
 import sqlite3
 import time
+from collections import Counter
+from urllib.parse import urlsplit
 
 from .almacen import Almacen, AlmacenNoDisponible, resumen_dueno
 from .fetchers.session_store import MAX_STATE_BYTES, BrowserSessionStore, _slug
@@ -46,6 +48,33 @@ _ERRORES = (AlmacenNoDisponible, sqlite3.Error)
 
 
 _dueno_h = resumen_dueno
+_SITIO_MAX = 200
+
+
+def sitio_de(state) -> str:
+    """De qué sitio es una sesión: el dominio que más se repite en sus cookies (o, si no hay
+    cookies, el del primer origen con datos guardados). "" si no se sabe."""
+    if not isinstance(state, dict):
+        return ""
+    cuenta: Counter = Counter()
+    cookies = state.get("cookies")
+    for c in cookies if isinstance(cookies, list) else []:
+        dominio = c.get("domain") if isinstance(c, dict) else None
+        if isinstance(dominio, str) and dominio.strip().lstrip("."):
+            cuenta[dominio.strip().lstrip(".").lower()] += 1
+    if cuenta:
+        return cuenta.most_common(1)[0][0][:_SITIO_MAX]
+    origenes = state.get("origins")
+    for o in origenes if isinstance(origenes, list) else []:
+        origen = o.get("origin") if isinstance(o, dict) else None
+        if isinstance(origen, str):
+            try:
+                host = urlsplit(origen).hostname
+            except ValueError:
+                host = None
+            if host:
+                return host.lower()[:_SITIO_MAX]
+    return ""
 
 
 def hay_donde_guardar(almacen: Almacen | None, secreto: str) -> bool:
@@ -99,6 +128,24 @@ class SesionesGuardadas:
         state = sobre.get("s")
         return state if isinstance(state, dict) else None
 
+    def _cifrar_sitio(self, dueno: str, nombre: str, sitio: str) -> str:
+        """El sitio también va cifrado: el archivo no dice en qué sitios tiene sesión nadie."""
+        if not sitio:
+            return ""
+        sobre = json.dumps({"d": dueno, "n": nombre, "sitio": sitio})
+        return self._f().encrypt(sobre.encode("utf-8")).decode("ascii")
+
+    def _descifrar_sitio(self, cifrado: str, dueno: str, nombre: str) -> str:
+        if not cifrado:
+            return ""
+        try:
+            sobre = json.loads(self._f().decrypt(cifrado.encode("ascii")).decode("utf-8"))
+        except Exception:  # noqa: BLE001 — otra SECRET_KEY, texto roto: no se sabe
+            return ""
+        if sobre.get("d") != dueno or sobre.get("n") != nombre or not isinstance(sobre.get("sitio"), str):
+            return ""
+        return sobre["sitio"]
+
     # --- el almacén ------------------------------------------------------------------
     def persistentes(self) -> bool:
         """¿Lo guardado sobrevive a un reinicio de Redis?"""
@@ -114,13 +161,14 @@ class SesionesGuardadas:
         ahora = int(time.time())
         with self._almacen.conexion() as con:
             con.execute(
-                "INSERT INTO sesiones (dueno, nombre, cifrada, huella, actualizada, vence) "
-                "VALUES (?, ?, ?, ?, ?, ?) "
+                "INSERT INTO sesiones (dueno, nombre, cifrada, huella, actualizada, vence, sitio) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT (dueno, nombre) DO UPDATE SET cifrada = excluded.cifrada, "
                 "huella = excluded.huella, actualizada = excluded.actualizada, "
-                "vence = excluded.vence",
+                "vence = excluded.vence, sitio = excluded.sitio",
                 (dueno, nombre, self._cifrar(dueno, nombre, state), self._huella(state),
-                 ahora if cuando is None else int(cuando), ahora + self._ttl))
+                 ahora if cuando is None else int(cuando), ahora + self._ttl,
+                 self._cifrar_sitio(dueno, nombre, sitio_de(state))))
         return True
 
     def _reponer(self, owner: str, name: str, fila, ahora: int, *, pisar: bool) -> bool:
@@ -216,6 +264,34 @@ class SesionesGuardadas:
             except _ERRORES:
                 pass
         return en_redis or en_disco
+
+    def listar(self, owner: str) -> list[dict]:
+        """Las sesiones del dueño: nombre, sitio, cuándo se guardó y cuándo vence. Nunca el
+        estado. Las del almacén y, además, las que un trabajo dejó sólo en Redis (el worker no
+        escribe en el disco). Lo más nuevo primero. No cambia nada."""
+        ahora = int(time.time())
+        filas: dict[str, dict] = {}
+        if self.persistentes():
+            dueno = _dueno_h(owner)
+            try:
+                with self._almacen.conexion() as con:
+                    for f in con.execute("SELECT nombre, sitio, actualizada, vence FROM sesiones "
+                                         "WHERE dueno = ? AND vence > ?", (dueno, ahora)):
+                        sitio = self._descifrar_sitio(f["sitio"], dueno, f["nombre"])
+                        filas[f["nombre"]] = {"nombre": f["nombre"], "sitio": sitio,
+                                              "actualizada": f["actualizada"], "vence": f["vence"]}
+            except _ERRORES as e:
+                log.warning("no se pudieron listar las sesiones guardadas (%s)", type(e).__name__)
+        for nombre in self._redis.nombres(owner):
+            if nombre in filas:
+                continue
+            state, fecha = self._redis.load_con_fecha(owner, nombre)
+            if state is None:
+                continue
+            queda = self._redis.queda(owner, nombre)
+            filas[nombre] = {"nombre": nombre, "sitio": sitio_de(state), "actualizada": fecha,
+                             "vence": None if queda is None else ahora + queda}
+        return sorted(filas.values(), key=lambda f: (f["actualizada"] or 0, f["nombre"]), reverse=True)
 
     def purgar(self) -> int:
         """Borra del almacén las sesiones vencidas. Devuelve cuántas."""
