@@ -13,6 +13,7 @@ const VISTAS = {
   "programados": { grupo: "scrapear", clave: "programados", puede: (s) => s.programar > 0 },
   "historial": { grupo: "scrapear", clave: "historial", puede: (s) => !!s.historial },
   "en-vivo": { grupo: "agente", clave: "enVivo", puede: (s) => !!s.caps.capture },
+  "recetas": { grupo: "agente", clave: "recetas", puede: (s) => !!s.caps.capture },
   "modelo-de-ia": { grupo: "sistema", clave: "ia", solo: "dios" },
   "navegador-en-la-nube": { grupo: "sistema", clave: "nube", solo: "dios" },
   "novedades": { grupo: "sistema", clave: "novedades" },
