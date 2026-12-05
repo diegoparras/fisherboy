@@ -536,6 +536,8 @@ Optional add‑ons: `docker-compose.observability.yml` (Prometheus + Loki + Graf
 | `LOTE_TANDA` / `MAX_LOTES_PER_HOUR` / `LOTE_CORTE_S` | `3` / `20` / `1800` | Batches: jobs of one batch in the queue at a time, batches per IP per hour, and seconds before an unfinished job is given up for lost. API only — see [Batches](#batches-many-urls-with-the-same-options). |
 | `PROGRAMADO_MIN_MINUTOS` / `PROGRAMADO_CADA_S` / `PROGRAMADO_CORTE_S` | `60` / `30` / `7200` | Scheduled jobs: minimum minutes between runs, how often the API looks for what is due, and seconds before an unfinished run is given up for lost. They need `SECRET_KEY` and the data volume. API only — see [Scheduled jobs](#scheduled-jobs-a-saved-job-that-repeats-on-its-own). |
 | `BROWSER_SESSION_TTL_S` | `2592000` | How long a saved browser session lives without being used (30 days). |
+| `AGENT_ALLOWED_DOMAINS` | — | The agent session: empty = off, a list of domains = only those, `*` = each session declares its own. See [docs/AGENT.md](AGENT.md#seguridad). |
+| `RECETAS_MAX` | `200` | Agent recipes saved per owner (the «Recetas» screen and `/api/recetas`). Past that, saving a new one is refused. They need the data volume. API only. |
 | `ALLOW_PRIVATE_TARGETS` | `0` | Dev/test only — **disables SSRF protection**. Never in prod. |
 
 Full list with comments: [`.env.example`](../.env.example).
