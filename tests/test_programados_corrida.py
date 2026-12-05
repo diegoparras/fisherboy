@@ -209,6 +209,12 @@ class Mundo:
     def corridas(self) -> list[dict]:
         return self.prog.corridas("angel", self.id)
 
+    def guardadas(self, prog_id=None) -> int:
+        """Cuántas corridas hay de verdad en el almacén (la lista sólo trae hasta el tope)."""
+        with Almacen(str(self.tmp_path)).conexion() as con:
+            return con.execute("SELECT COUNT(*) FROM corridas WHERE programado = ?",
+                               (prog_id or self.id,)).fetchone()[0]
+
 
 @pytest.fixture
 def m(tmp_path, monkeypatch, fake_queue) -> Mundo:
@@ -356,6 +362,38 @@ def test_un_cambio_que_no_es_lo_esperado_se_anota_sin_resumen(m, basura):
     assert m.prog.anotar(sobre) is True
     assert m.corridas()[0]["resumen"] == {} and m.corridas()[0]["cambio"] is False
     assert (m.vista()["ultimo_estado"], m.vista()["sin_ver"]) == ("ok", 0)
+
+
+def test_de_cada_programado_se_guardan_solo_las_ultimas_corridas(m, monkeypatch):
+    """La lista no crece para siempre: pasado el tope se van las más viejas."""
+    monkeypatch.setattr(mod, "CORRIDAS_MAX", 3)
+    otro = m.crear()
+    ajena = m.corrida("Pan 100", prog_id=otro)
+    m.prog.anotar(ajena)
+    hechas = []
+    for i in range(5):
+        m.t += 60
+        sobre = m.corrida(f"Pan {100 + i}")
+        assert m.prog.anotar(sobre) is True
+        hechas.append(sobre.job_id)
+    assert [c["job_id"] for c in m.corridas()] == hechas[:1:-1]          # las tres últimas
+    assert m.guardadas() == 3                                            # y las demás se borraron de verdad
+    assert [c["job_id"] for c in m.prog.corridas("angel", otro)] == [ajena.job_id]   # las de otro no se tocan
+    # Las que no salieron cuentan igual para el tope.
+    m.t += 60
+    interno = m.prog.para_correr("angel", m.id)
+    assert m.prog.falla(interno, "La puerta lo rechazó.", m.t, mover=True)
+    assert [c["estado"] for c in m.corridas()] == ["error", "ok", "ok"]
+    assert [c["job_id"] for c in m.corridas()][1:] == hechas[:2:-1]
+    assert m.guardadas() == 3
+
+
+def test_la_lista_de_corridas_trae_hasta_el_tope(m):
+    assert mod.CORRIDAS_MAX == 500
+    for i in range(3):
+        m.t += 60
+        m.prog.anotar(m.corrida(f"Pan {i}"))
+    assert len(m.corridas()) == 3 and len(m.prog.corridas("angel", m.id, limite=2)) == 2
 
 
 def test_sin_donde_guardar_la_corrida_queda_para_despues(tmp_path, monkeypatch, fake_queue):

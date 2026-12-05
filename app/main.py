@@ -20,6 +20,7 @@ from .api import (
     historial,
     login_pantalla,
     lotes,
+    programados,
     redes,
     sesion,
     sistema,
@@ -286,6 +287,7 @@ def create_app(
     trabajos.registrar(app, ctx, _reversible)
     historial.registrar(app, ctx)
     lotes.registrar(app, ctx)
+    programados.registrar(app, ctx)
     descargas.registrar_archivos(app, ctx)
     login_pantalla.registrar(app, ctx)
     agente.registrar(app, ctx)

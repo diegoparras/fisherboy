@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from ..models import Rol
 from ..security import auth, ratelimit
 from .contexto import Contexto
+from .programados import puede_programar
 
 # Cookie de transacción OIDC (verifier/state/nonce) en modo federado.
 _OIDC_COOKIE = "fb_oidc"
@@ -157,5 +158,12 @@ def registrar_me(app: FastAPI, ctx: Contexto) -> None:
                 # visitante anónimo no es dueño de nada).
                 "lotes": (int(auth.caps_for(role).get("lotes") or 0)
                           if auth.dueno_de(request) is not None else 0),
+                # Cuántos programados admite este rol; 0 = no programa (tampoco quien no
+                # puede volver a verlos: un visitante anónimo, una sesión sin persona).
+                "programar": (int(auth.caps_for(role).get("programar") or 0)
+                              if puede_programar(auth.dueno_de(request)) else 0),
+                # Qué le falta al servidor para que haya programados: "clave" (SECRET_KEY),
+                # "almacen" (un volumen de datos) o null.
+                "programar_falta": ctx.programados.falta(),
                 "sesiones_persistentes": ctx.sesiones_persistentes(),
                 "allowed_modes": allowed_modes, "default_mode": app.state.policy._default.value}

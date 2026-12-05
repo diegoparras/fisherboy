@@ -41,6 +41,7 @@ log = get_logger("fisherboy.programados")
 
 AVISAR = ("cambio", "siempre", "nunca")
 FALLAS_MAX = 3                  # seguidas: a la tercera se pausa solo
+CORRIDAS_MAX = 500              # corridas que se guardan de cada programado (las últimas)
 _NOMBRE_MAX = 80
 _IGNORAR_MAX, _IGNORAR_LARGO = 20, 200
 _WEBHOOK_MAX = 2048
@@ -189,6 +190,15 @@ def _limpiar(datos: dict, min_minutos: int, *, completo: bool) -> dict:
     return out
 
 
+def _recortar(con, prog_id: str) -> None:
+    """De un programado se guardan las últimas `CORRIDAS_MAX` corridas: la lista no crece
+    para siempre. Los resultados siguen en el historial lo que el historial los guarde."""
+    con.execute(
+        "DELETE FROM corridas WHERE programado = ? AND rowid NOT IN ("
+        "SELECT rowid FROM corridas WHERE programado = ? ORDER BY cuando DESC, rowid DESC LIMIT ?)",
+        (prog_id, prog_id, CORRIDAS_MAX))
+
+
 def _resumen_de(cambio) -> dict:
     """Lo que se guarda de la comparación de una corrida. Viene del worker por Redis: se
     toma sólo lo esperado, y con tope."""
@@ -215,9 +225,16 @@ class Programados:
     def con_clave(self) -> bool:
         return bool(self._secreto)
 
+    def falta(self) -> str | None:
+        """Qué le falta al servidor para tener programados: "clave" (`SECRET_KEY`),
+        "almacen" (un volumen de datos) o None si está todo."""
+        if not self.con_clave:
+            return "clave"
+        return None if self._almacen.disponible() else "almacen"
+
     def disponible(self) -> bool:
         """Hace falta dónde guardar y con qué cifrar."""
-        return self.con_clave and self._almacen.disponible()
+        return self.falta() is None
 
     # --- el webhook, cifrado -----------------------------------------------------------
     def _f(self):
@@ -318,8 +335,9 @@ class Programados:
             return None
         return None if f is None else self._descifrar(f["webhook"], dueno_h, prog_id)
 
-    def corridas(self, dueno: str, prog_id: str, limite: int = 200) -> list[dict] | None:
-        """Las últimas corridas, lo más nuevo primero. None si no es suyo o no está."""
+    def corridas(self, dueno: str, prog_id: str, limite: int | None = None) -> list[dict] | None:
+        """Las últimas corridas (todas las guardadas, salvo que se pida menos), lo más nuevo
+        primero. None si no es suyo o no está."""
         try:
             with self._almacen.conexion() as con:
                 if self._una(con, resumen_dueno(dueno), prog_id, "id") is None:
@@ -327,7 +345,7 @@ class Programados:
                 filas = con.execute(
                     "SELECT job_id, cuando, estado, cambio, resumen FROM corridas "
                     "WHERE programado = ? ORDER BY cuando DESC, rowid DESC LIMIT ?",
-                    (prog_id, int(limite))).fetchall()
+                    (prog_id, int(limite or CORRIDAS_MAX))).fetchall()
         except _ERRORES:
             return None
         return [{"job_id": f["job_id"], "cuando": f["cuando"], "estado": f["estado"],
@@ -381,9 +399,11 @@ class Programados:
                  proxima(limpio["cada"], ahora)))
             return self._vista(self._una(con, dueno_h, prog_id), dueno_h)
 
-    def cambiar(self, dueno: str, prog_id: str, datos: dict, sobre: Sobre | None = None) -> dict | None:
-        """Cambia lo que venga en `datos` (y el pedido, si viene `sobre`). None si no es suyo
-        o no está. Lanza `Invalido`."""
+    def cambiar(self, dueno: str, prog_id: str, datos: dict, sobre: Sobre | None = None, *,
+                rol: str | None = None) -> dict | None:
+        """Cambia lo que venga en `datos` (y el pedido, si viene `sobre`: ahí `rol` es el rol
+        con el que pasó la puerta, y con ése va a correr desde ahora). None si no es suyo o
+        no está. Lanza `Invalido`."""
         limpio = _limpiar(datos, self._min, completo=False)
         pedido = None if sobre is None else _pedido_sin_secretos(sobre)
         dueno_h, ahora = resumen_dueno(dueno), _ahora()
@@ -403,6 +423,8 @@ class Programados:
                     cambios["webhook"] = self._cifrar(dueno_h, prog_id, limpio["webhook"])
                 if pedido is not None:
                     cambios["pedido"] = json.dumps(pedido, ensure_ascii=False)
+                    if rol:
+                        cambios["rol"] = rol
                 cada = limpio.get("cada", json.loads(f["cada"]))
                 reanuda = limpio.get("activo") is True and not f["activo"]
                 if "cada" in limpio:
@@ -525,6 +547,7 @@ class Programados:
                         "resumen) VALUES (?, ?, ?, 'error', 0, ?)",
                         (p["en_curso"] or uuid.uuid4().hex, p["id"], int(ahora),
                          json.dumps({"error": str(motivo)[:_MOTIVO_MAX]}, ensure_ascii=False)))
+                    _recortar(con, p["id"])
                 return hecho
         except _ERRORES:
             return False
@@ -564,6 +587,7 @@ class Programados:
                      json.dumps(resumen, ensure_ascii=False))).rowcount > 0
                 if not nueva:
                     return True
+                _recortar(con, prog_id)
                 # Sólo se libera si la que está en curso es ésta (puede haber otra más nueva).
                 cambios = ["ultima_en = ?", "ultimo_estado = ?",
                            "en_curso_desde = CASE WHEN en_curso = ? THEN 0 ELSE en_curso_desde END",
