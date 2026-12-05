@@ -12,6 +12,8 @@ Qué se guarda y qué no:
 - Las acciones de navegador se guardan pasadas por el redactor de siempre: los clics y las
   esperas quedan, lo marcado como secreto no.
 - El dueño va resumido (hash), y cada consulta filtra por él: lo de otro no existe.
+- Una sesión de agente también deja su fila (`guardar_agente`): la dirección, el resumen, los
+  pasos y los archivos que bajó. Sin la traza, ni las variables, ni los secretos.
 
 Sin almacén todo contesta vacío y nada se rompe.
 """
@@ -23,12 +25,14 @@ import re
 import shutil
 import sqlite3
 import time
+import uuid
 import zlib
+from datetime import UTC, datetime, timedelta
 
 from .almacen import Almacen, AlmacenNoDisponible, resumen_dueno
 from .fetchers.actions import redact
 from .logging import get_logger
-from .models import JobStatus, Sobre
+from .models import JobStatus, OutputFormat, PrivacyMode, Rol, Sobre
 
 log = get_logger("fisherboy.historial")
 
@@ -82,6 +86,43 @@ def _vista(pedido: dict) -> str:
     if pedido.get("crawl_depth") or pedido.get("paginate") or pedido.get("tarantula"):
         return "rastrear"
     return "una-pagina"
+
+
+_PASOS_MAX = 300      # del registro de una sesión de agente, los que entran en la fila
+_NO_ARCHIVO = re.compile(r"[^\w.-]+")
+
+
+def _nombre_archivo(nombre, n: int, usados: set) -> str:
+    """Un nombre que sirve en el disco y en una URL: sin carpetas, espacios ni rarezas."""
+    limpio = _NO_ARCHIVO.sub("-", str(nombre or "")).lstrip(".-")[:120] or f"archivo-{n}"
+    if not _ARCHIVO_RE.match(limpio):
+        limpio = f"archivo-{n}"
+    base, punto, ext = limpio.rpartition(".")
+    candidato, i = limpio, 2
+    while candidato in usados:
+        candidato = f"{base}-{i}.{ext}" if punto and base else f"{limpio}-{i}"
+        i += 1
+    usados.add(candidato)
+    return candidato
+
+
+def _texto_agente(ses) -> str:
+    """Lo que se ve al abrir la fila: el resumen, el error si lo hubo, y los pasos."""
+    partes = []
+    if getattr(ses, "resumen_texto", ""):
+        partes.append(str(ses.resumen_texto))
+    if getattr(ses, "error", ""):
+        partes.append(f"**Error:** {ses.error}")
+    pasos = []
+    for entrada in list(getattr(ses, "log", []) or [])[:_PASOS_MAX]:
+        if not isinstance(entrada, dict):
+            continue
+        detalle = ", ".join(f"{k}: {v}" for k, v in entrada.items()
+                            if k != "do" and isinstance(v, str | int | float | bool))
+        pasos.append(f"1. `{entrada.get('do', '?')}`" + (f" — {detalle}" if detalle else ""))
+    if pasos:
+        partes.append("## Pasos\n\n" + "\n".join(pasos))
+    return "\n\n".join(partes) or "(sin resumen)"
 
 
 def _segundos(cuando) -> int | None:
@@ -171,7 +212,8 @@ class Historial:
                      _segundos(sobre.created_at) or ahora, cuando, sobre.status.value,
                      None if sobre.tier_usado is None else int(sobre.tier_usado),
                      sobre.privacy_mode.value, sobre.output_format.value,
-                     str(sobre.meta.get("origen") or "")[:20], _vista(pedido),
+                     str(sobre.meta.get("origen") or "")[:20],
+                     "agente" if sobre.meta.get("origen") == "agente" else _vista(pedido),
                      json.dumps(pedido, ensure_ascii=False), json.dumps(secretos),
                      resultado, json.dumps(nombres), len(resultado) + peso, int(sin_contenido)))
         except _ERRORES as e:
@@ -179,6 +221,38 @@ class Historial:
             log.warning("un trabajo no se pudo guardar en el historial (%s)", type(e).__name__)
             return False
         return True
+
+    def guardar_agente(self, ses, *, dueno: str, rol: str) -> bool:
+        """Deja en el historial una sesión de agente que terminó sola (bien o con error).
+        `ses` es la sesión (`app/net/browser_agent.py`). False si no corresponde o no hay dónde."""
+        if not dueno or getattr(ses, "estado", "") not in ("terminado", "error"):
+            return False
+        archivos: dict[str, bytes] = {}
+        usados: set = set()
+        for meta in list(getattr(ses, "archivos", []) or []):
+            if not isinstance(meta, dict) or meta.get("nombre") == "traza.zip":
+                continue            # la traza es para diagnosticar, no para guardar
+            try:
+                blob = ses.blob(int(meta["n"]))
+            except (KeyError, IndexError, TypeError, ValueError):
+                continue
+            archivos[_nombre_archivo(meta.get("nombre"), int(meta["n"]), usados)] = blob
+        ahora = datetime.now(UTC)
+        try:
+            empezo = ahora - timedelta(seconds=max(0.0, time.monotonic() - float(ses.creada)))
+            sobre = Sobre(
+                job_id="agente-" + uuid.uuid4().hex, source_url=ses.url, rol=Rol(rol),
+                privacy_mode=PrivacyMode.DIRECTO, output_format=OutputFormat.MARKDOWN,
+                status=JobStatus.OK if ses.estado == "terminado" else JobStatus.ERROR,
+                content_md=_texto_agente(ses), error=(ses.error or None),
+                created_at=empezo, fetched_at=ahora,
+                meta={"dueno": dueno, "origen": "agente", "artifact_names": list(archivos),
+                      **({"session": ses.session} if getattr(ses, "session", "") else {})})
+        except (ValueError, TypeError, AttributeError) as e:
+            log.warning("una sesión de agente no se pudo guardar en el historial (%s)",
+                        type(e).__name__)
+            return False
+        return self.guardar(sobre, archivos)
 
     # --- leer ------------------------------------------------------------------------
     @staticmethod

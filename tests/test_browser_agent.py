@@ -700,3 +700,42 @@ def test_paso_opcional_que_anda_queda_ok(portal_maqueta):
     ses = _abrir(portal_maqueta, url="con_iframe.html", receta=receta, ia=False)
     assert _esperar(ses, {"terminado", "error"}) == "terminado", ses.error
     assert ses.log[0]["ok"] is True and "error" not in ses.log[0]
+
+
+def test_al_terminar_avisa_una_vez_con_la_sesion_ya_cerrada(portal_maqueta):
+    avisos = []
+    ses = _abrir(portal_maqueta, ia=False, al_terminar=lambda s: avisos.append((s, s.estado)))
+    assert _esperar(ses, {"terminado", "error"}) == "terminado", ses.error
+    fin = time.monotonic() + 5
+    while not avisos and time.monotonic() < fin:
+        time.sleep(0.05)
+    assert avisos == [(ses, "terminado")]
+
+
+def test_al_terminar_tambien_avisa_un_error(portal_maqueta):
+    avisos = []
+    ses = _abrir(portal_maqueta, clave="otra", ia=False, al_terminar=lambda s: avisos.append(s.estado))
+    assert _esperar(ses, {"terminado", "error"}) == "error"
+    fin = time.monotonic() + 5
+    while not avisos and time.monotonic() < fin:
+        time.sleep(0.05)
+    assert avisos == ["error"]
+
+
+def test_una_sesion_cerrada_a_mano_no_avisa(portal_maqueta):
+    avisos = []
+    ses = _abrir(portal_maqueta, ia=False, al_terminar=avisos.append,
+                 receta=[{"do": "wait", "s": 30}])
+    _esperar(ses, {"corriendo"})
+    ses.cerrar()
+    _esperar(ses, {"cerrado"})
+    time.sleep(0.5)
+    assert avisos == []
+
+
+def test_si_el_aviso_falla_la_sesion_igual_termina(portal_maqueta):
+    def roto(_s):
+        raise RuntimeError("el historial no anda")
+
+    ses = _abrir(portal_maqueta, ia=False, al_terminar=roto)
+    assert _esperar(ses, {"terminado", "error"}) == "terminado", ses.error

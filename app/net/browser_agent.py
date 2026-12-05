@@ -213,8 +213,12 @@ class _SesionAgente:
     def __init__(self, url: str, *, dueno: str, receta: list, variables: dict, secretos: dict,
                  dominios: list[str], ia: bool, objetivo: str = "", llm_complete=None,
                  allow_private: bool = False, locale: str = "es-AR", session: str = "",
-                 mantener: bool = False, store=None, traza: bool = False) -> None:
+                 mantener: bool = False, store=None, traza: bool = False,
+                 al_terminar=None) -> None:
         self.url, self.dueno = url, dueno
+        # Lo que hay que hacer cuando la sesión termina sola (bien o con error): la API deja la
+        # fila en el historial. No se llama si alguien la cerró.
+        self._al_terminar = al_terminar
         # Traza de Playwright (docs/AGENT.md): se graba si la piden y se guarda solo si algo
         # falló. Es lo que más ayuda a diagnosticar, y también lo más pesado.
         self.traza = bool(traza)
@@ -1093,6 +1097,12 @@ class _SesionAgente:
         finally:
             self._secretos.clear()
             self._page = None
+            if self._al_terminar is not None and self.estado in ("terminado", "error"):
+                try:
+                    self._al_terminar(self)
+                except Exception as e:  # noqa: BLE001 — avisar no puede tumbar la sesión
+                    log.warning("no se pudo avisar que terminó una sesión de agente (%s)",
+                                type(e).__name__)
 
 
 def recipe_redactado() -> str:
@@ -1119,7 +1129,7 @@ def abrir(url: str, *, dueno: str, receta: list, variables: dict | None = None,
           secretos: dict | None = None, dominios: list[str] | None = None, ia: bool = False,
           objetivo: str = "", llm_complete=None, allow_private: bool = False,
           locale: str = "es-AR", session: str = "", mantener: bool = False,
-          store=None, traza: bool = False) -> tuple[str, _SesionAgente]:
+          store=None, traza: bool = False, al_terminar=None) -> tuple[str, _SesionAgente]:
     with _REG_LOCK:
         _limpiar_registro()
         vivas = [s for s in _SESIONES.values() if s.estado in ESTADOS_VIVOS]
@@ -1131,12 +1141,25 @@ def abrir(url: str, *, dueno: str, receta: list, variables: dict | None = None,
                                 secretos=secretos or {}, dominios=list(dominios or []), ia=ia,
                                 objetivo=objetivo, llm_complete=llm_complete,
                                 allow_private=allow_private, locale=locale, session=session,
-                                mantener=mantener, store=store, traza=traza)
+                                mantener=mantener, store=store, traza=traza,
+                                al_terminar=al_terminar)
         except ValueError as e:
             raise AgentError(str(e)) from e
         token = uuid.uuid4().hex
         _SESIONES[token] = ses
         return token, ses
+
+
+def listar(dueno: str) -> list[dict]:
+    """Las sesiones del dueño que siguen en el registro (vivas o terminadas hace poco), la
+    más nueva primero. Para retomar una después de recargar la página."""
+    with _REG_LOCK:
+        _limpiar_registro()
+        suyas = [(tok, s) for tok, s in _SESIONES.items() if s.dueno == dueno]
+    ahora = time.monotonic()
+    suyas.sort(key=lambda par: par[1].creada, reverse=True)
+    return [{"token": tok, "estado": s.estado, "url": s.url_actual, "ia": bool(s.ia),
+             "hace_s": int(ahora - s.creada)} for tok, s in suyas]
 
 
 def obtener(token: str, dueno: str) -> _SesionAgente | None:

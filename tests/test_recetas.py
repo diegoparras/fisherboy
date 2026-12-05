@@ -17,7 +17,7 @@ from app.recetas import Recetas
 from app.security import auth
 
 ID = "b" * 32
-PASOS = [{"do": "click", "sel": "#entrar"}, {"do": "wait", "ms": 500}]
+PASOS = [{"do": "click", "sel": "#entrar"}, {"do": "wait", "s": 0.5}]
 NUEVA = {"nombre": "Catálogo", "url": "https://ejemplo.com/catalogo", "pasos": PASOS}
 RUTAS = [("get", "/api/recetas"), ("post", "/api/recetas"), ("get", f"/api/recetas/{ID}"),
          ("put", f"/api/recetas/{ID}"), ("delete", f"/api/recetas/{ID}")]
@@ -240,7 +240,7 @@ def test_un_cuerpo_que_no_es_un_objeto_es_400(c):
 
 
 def test_una_receta_enorme_se_corta_antes_de_leerla(c):
-    enorme = json.dumps({**NUEVA, "pasos": [{"do": "wait", "ms": 1, "relleno": "x" * 70_000}]})
+    enorme = json.dumps({**NUEVA, "pasos": [{"do": "wait", "s": 0, "relleno": "x" * 70_000}]})
     r = _como(c, ANA).post("/api/recetas", content=enorme.encode(), headers={"content-type": "application/json"})
     assert r.status_code == 413
 
@@ -263,5 +263,5 @@ def test_sin_volumen_la_lista_lo_dice_y_guardar_da_503(client_factory, cerrado, 
 
 def test_un_paso_de_mas_es_400_y_no_se_confunde_con_el_tope(c):
     """El validador también dice «el tope es 60»: eso es una receta inválida, no la biblioteca llena."""
-    r = _como(c, ANA).post("/api/recetas", json={**NUEVA, "pasos": [{"do": "wait", "ms": 1}] * 61})
+    r = _como(c, ANA).post("/api/recetas", json={**NUEVA, "pasos": [{"do": "wait", "s": 0}] * 61})
     assert r.status_code == 400 and "tope" in r.json()["detail"]
