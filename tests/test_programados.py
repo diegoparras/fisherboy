@@ -15,7 +15,7 @@ from app import almacen as almacen_mod
 from app import programados as mod
 from app.almacen import Almacen, AlmacenNoDisponible
 from app.models import Sobre
-from app.programados import Invalido, Lleno, Programados, proxima, validar_cada
+from app.programados import Invalido, Lleno, Programados, SinClave, proxima, validar_cada
 from app.security import auth
 from tests.conftest import make_settings
 
@@ -251,11 +251,28 @@ def test_el_webhook_de_un_programado_no_sirve_copiado_a_otro(tmp_path, reloj):
     assert p.webhook_de("angel", sin_gancho["id"]) is None
 
 
-def test_sin_clave_no_se_puede_guardar_un_webhook(tmp_path, reloj):
+def test_sin_clave_no_hay_programados(tmp_path, reloj):
+    """Sin SECRET_KEY no se puede guardar de quién es, ni un webhook, ni comparar corridas."""
     p = _prog(tmp_path, secreto="")
-    with pytest.raises(Invalido, match="SECRET_KEY"):
-        _crear(p, webhook=WEBHOOK)
-    assert _crear(p)["webhook"] is False                    # sin webhook anda igual
+    assert p.disponible() is False and _prog(tmp_path).disponible() is True
+    with pytest.raises(SinClave):
+        _crear(p)
+    assert p.listar("angel") == [] and _prog(tmp_path).listar("angel") == []
+
+
+def test_de_quien_es_queda_cifrado_y_atado_a_ese_programado(tmp_path, reloj):
+    """El almacén guarda al dueño resumido; para correr solo hace falta saber quién es."""
+    p = _prog(tmp_path)
+    uno, otro = _crear(p, dueno="p:persona-123"), _crear(p, dueno="p:otra-456")
+    fila = _fila(tmp_path, uno["id"])
+    assert "persona-123" not in json.dumps(fila) and fila["de_quien"]
+    assert p.para_correr("p:persona-123", uno["id"])["dueno"] == "p:persona-123"
+    assert p.para_correr("p:otra-456", uno["id"]) is None            # no es suyo
+    # Copiado a la fila de otro no sirve; y con otra clave no se puede leer.
+    with Almacen(str(tmp_path)).conexion() as con:
+        con.execute("UPDATE programados SET de_quien = ? WHERE id = ?", (fila["de_quien"], otro["id"]))
+    assert p.para_correr("p:otra-456", otro["id"])["dueno"] is None
+    assert _prog(tmp_path, secreto="otra-clave").para_correr("p:persona-123", uno["id"])["dueno"] is None
 
 
 # --------------------------------------------------------------------------- cambiar y borrar

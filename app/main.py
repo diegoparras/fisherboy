@@ -25,12 +25,15 @@ from .api import (
     sistema,
     trabajos,
 )
+from .api.admision import armar_guardado
 from .api.contexto import Contexto
 from .config import Settings, get_settings
+from .disparador import Disparador
 from .historial import Historial
 from .logging import get_logger, setup_logging
 from .lotes import Lotes
 from .privacy_policy import PrivacyPolicy, get_policy
+from .programados import Programados
 from .queue import JobQueue, get_queue
 from .recolector import Recolector
 from .security import auth
@@ -175,6 +178,22 @@ def create_app(
     _recolector = Recolector(_queue, _historial)
     # Los lotes viven en Redis; el hilo los va metiendo en la cola de a tandas.
     _lotes = Lotes(_queue, tanda=settings.lote_tanda, corte_s=settings.lote_corte_s)
+    # Los programados viven en el almacén; el disparador pone en la cola los que vencieron,
+    # por la misma puerta de admisión que un pedido nuevo.
+    _programados = Programados(_almacen, settings.secret_key,
+                               min_minutos=settings.programado_min_minutos)
+
+    def _armar_programado(pedido: dict, rol: str, dueno: str, webhook: str | None):
+        return armar_guardado(settings, _policy, pedido, role=rol, dueno=dueno, webhook=webhook)
+
+    def _preparar_programado(sobre, dueno: str) -> None:
+        # Lo mismo que hace POST /api/jobs antes de encolar: el worker sólo mira Redis.
+        if sobre.meta.get("session"):
+            ctx.login_store().conciliar(dueno, sobre.meta["session"])
+        _ajustes_ia().asegurar_copia()
+
+    _disparador = Disparador(_programados, _queue, _armar_programado, preparar=_preparar_programado,
+                             cada_s=settings.programado_cada_s, corte_s=settings.programado_corte_s)
 
     @asynccontextmanager
     async def _vida(app_):
@@ -183,6 +202,7 @@ def create_app(
             # así apagarlo no deja lo ya guardado escondido en el disco.
             _historial.purgar()
         _lotes.arrancar()
+        _disparador.arrancar()
         try:
             if _mcp is not None:
                 async with _mcp.lifespan(app_):
@@ -192,6 +212,7 @@ def create_app(
         finally:
             _recolector.detener()
             _lotes.detener()
+            _disparador.detener()
 
     # La telemetría nativa de FastAPI (OpenTelemetry) va apagada: Fisherboy no exporta trazas
     # (las métricas salen por /metrics, con prometheus-client). Prendida, se activa sola según
@@ -251,7 +272,7 @@ def create_app(
 
     ctx = Contexto(settings=settings, queue=_queue, ajustes_ia=_ajustes_ia,
                    almacen=_almacen, historial=_historial, recolector=_recolector,
-                   lotes=_lotes)
+                   lotes=_lotes, programados=_programados, disparador=_disparador)
     app.state.ctx = ctx
 
     # El orden de registro es el de siempre y no se toca: es el orden en que se prueban las rutas

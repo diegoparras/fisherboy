@@ -1,7 +1,8 @@
 """La puerta de admisión: valida un pedido y arma su sobre, sin encolarlo.
 
-La usan `POST /api/jobs` (un trabajo suelto) y `POST /api/lotes` (una vez por dirección), así
-lo que se admite y lo que se rechaza es lo mismo en los dos caminos.
+La usan `POST /api/jobs` (un trabajo suelto), `POST /api/lotes` (una vez por dirección) y los
+programados (cada vez que corren, con `armar_guardado`), así lo que se admite y lo que se
+rechaza es lo mismo en todos los caminos.
 
 Orden de validación (no negociable, ADR-004); el esquema ya lo validó Pydantic:
   2. rol × modo (la matriz de privacidad; 403 si el rol no habilita el modo)
@@ -135,3 +136,15 @@ def armar_sobre(settings, policy, req: JobRequest, *, role: str, dueno: str | No
             raise Rechazo(403, "Para usar una sesión guardada necesitás iniciar sesión.")
         sobre.meta["session"] = str(req.session)[:64]
     return sobre
+
+
+def armar_guardado(settings, policy, pedido: dict, *, role: str, dueno: str, webhook: str | None,
+                   origen: str = "programado") -> Sobre:
+    """El sobre de un pedido guardado (un programado), por la misma puerta que uno nuevo: lo
+    que hoy no se admitiría tampoco corre, aunque se haya guardado cuando sí. `role` es el
+    rol con el que se guardó; el webhook entra como `callback_url`, así se revisa cada vez.
+
+    Lanza `Rechazo`, o `ValueError` si lo guardado ya no es un pedido válido."""
+    datos = {k: v for k, v in pedido.items() if k not in ("rol", "callback_url")}
+    req = JobRequest(**datos, callback_url=webhook or None)
+    return armar_sobre(settings, policy, req, role=role, dueno=dueno, owner_jti=None, origen=origen)

@@ -128,34 +128,46 @@ cuatro ramas), `app/models.py` (`_SENSITIVE_META`). Pruebas: `tests/test_huella.
 
 ### Tarea 3: el que dispara
 
-**Archivos:** `app/programados.py` (clase `Disparador`), `app/main.py`, `app/api/contexto.py`,
-`app/api/admision.py` (si hace falta un parámetro). Pruebas: `tests/test_programados_disparo.py`.
+**Archivos:** crear `app/disparador.py` (clase `Disparador`); `app/programados.py` (lo que
+usa: `vencidos`, `corriendo`, `para_correr`, `tomar`, `soltar`, `saltear`, `falla`),
+`app/api/admision.py` (`armar_guardado`), `app/main.py`, `app/api/contexto.py`,
+`app/almacen.py` (columna `de_quien`). Pruebas: `tests/test_programados_disparo.py`.
 
-**Cómo:** un hilo cada `programado_cada_s`. Toma el candado de Redis
-(`SET fisherboy:programados:candado NX EX 60`), busca los `activo = 1 AND proxima <= ahora`,
-y para cada uno:
+**Lo que cambió al hacerlo:**
 
-1. si tiene `en_curso`: si ese trabajo sigue en Redis sin terminar y no pasó
-   `programado_corte_s`, se saltea (y `proxima` se corre a la siguiente); si pasó el corte o
-   el trabajo ya no está, cuenta como falla y se libera;
-2. lo toma con `UPDATE … SET en_curso = ? WHERE id = ? AND en_curso = ''` (si no cambió
-   ninguna fila, otro lo tomó);
-3. arma el sobre con `admision.armar_sobre(..., origen="programado")` usando el rol guardado;
-   si la puerta lo rechaza, es una falla con ese motivo;
-4. le agrega `meta["programado"] = {"id", "huella": la referencia, "ignorar", "avisar"}` y,
-   si hay webhook, `meta["callback_url"]`; repone la sesión guardada si usa una; encola.
+- El almacén guarda al dueño resumido y un programado corre sin nadie que diga «soy yo»:
+  se guarda además quién es, cifrado con `SECRET_KEY` (columna `de_quien`, atado al id). Por
+  eso **sin `SECRET_KEY` no hay programados** (`SinClave`, `disponible()` da False).
+- No hay candado en Redis: «tomar» es un solo `UPDATE` que vale si el programado sigue como
+  se lo vio (`en_curso = ''` y la misma `proxima`). Lo mismo `falla` y `saltear`. Dos
+  procesos no lanzan ni cuentan dos veces.
 
-**Produce:** `Disparador(programados, cola, armar, *, cada_s, corte_s, ahora=time.time)` con
-`pasada() -> int`, `correr_ahora(dueno, id) -> str | None`, `arrancar()`, `detener()`,
-`andando()`.
+**Cómo:** un hilo cada `programado_cada_s`. Cada pasada:
 
-- [ ] Pruebas (con reloj a mano): dispara el vencido y no el que no venció; dos pasadas
+1. revisa **todas** las corridas sin cerrar (le toque o no, activo o no): si el trabajo ya
+   no está en Redis (pasado un minuto de gracia) o lleva más de `programado_corte_s`, es una
+   falla con su motivo y queda libre;
+2. busca los `activo = 1 AND proxima <= ahora`. Si el anterior sigue corriendo, ese turno se
+   saltea; si terminó y falta anotarlo, espera. Si está libre: arma el sobre con
+   `admision.armar_guardado(...)` (la puerta de siempre, con el rol guardado y el webhook
+   como `callback_url`); si la puerta lo rechaza es una falla con ese motivo y pasa al turno
+   que sigue; a la tercera seguida se pausa solo;
+3. le agrega `meta["programado"] = {"id", "huella": la referencia, "ignorar", "avisar"}`, lo
+   toma (pasa al turno que sigue, contado desde ahora), repone la sesión guardada y la copia
+   del modelo de IA (`preparar`) y encola. Si no llega a entrar a la cola, lo suelta.
+
+**Produce:** `Disparador(programados, cola, armar, *, preparar=None, cada_s, corte_s,
+por_pasada=50, ahora=time.time)` con `pasada() -> int`, `correr_ahora(dueno, id) -> str | None`
+(lanza `EnCurso`; deja pasar el `Rechazo` de la puerta; no toca el horario), `arrancar()`,
+`detener()`, `andando()`.
+
+- [x] Pruebas (con reloj a mano): dispara el vencido y no el que no venció; dos pasadas
   seguidas no encolan dos veces; dos disparadores sobre el mismo almacén y el mismo Redis
   encolan una sola vez; con el anterior sin terminar no encola otro; pasado el corte lo
   libera y cuenta la falla; uno pausado no corre; el trabajo encolado es de su dueño, con
   origen `programado`, sin secretos; `correr_ahora` no espera a la hora; Redis caído o
   almacén no disponible no tumban el hilo.
-- [ ] Implementar, commit.
+- [x] Implementar, commit.
 
 ### Tarea 4: cuando la corrida termina
 

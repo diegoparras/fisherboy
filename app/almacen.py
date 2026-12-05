@@ -76,6 +76,7 @@ MIGRACIONES: list[str] = [
     CREATE TABLE programados (
         id               TEXT PRIMARY KEY,
         dueno            TEXT NOT NULL,
+        de_quien         TEXT NOT NULL DEFAULT '',
         rol              TEXT NOT NULL,
         nombre           TEXT NOT NULL,
         pedido           TEXT NOT NULL,

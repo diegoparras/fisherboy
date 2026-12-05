@@ -6,9 +6,17 @@ y adónde, qué líneas ignorar al comparar y si está activo. Vive en el almac�
 
 - Lo que no se puede guardar (proxy, cookies, login, resolvedor de CAPTCHA, acciones con
   textos secretos) se rechaza diciendo cuál y qué usar en su lugar.
-- El dueño va resumido, como en el resto del almacén. Lo de otro no existe.
-- El webhook suele llevar un token en la dirección: se guarda cifrado con `SECRET_KEY`
-  (sin ella no se puede poner uno) y nunca vuelve en una respuesta.
+- El dueño va resumido, como en el resto del almacén. Lo de otro no existe. Pero un
+  programado corre solo, sin nadie que diga «soy yo»: para que el trabajo salga a nombre de
+  su dueño, además queda guardado quién es, cifrado con `SECRET_KEY`.
+- El webhook suele llevar un token en la dirección: también va cifrado, y nunca vuelve en
+  una respuesta.
+- Por eso sin `SECRET_KEY` no hay programados (tampoco habría con qué comparar una corrida
+  con la anterior: ver `huella.py`).
+
+La segunda mitad del archivo es lo que usa el disparador (`disparador.py`): qué venció, y
+tomar, soltar, saltear o contar una falla. Cada una de esas es un solo `UPDATE` que sólo
+vale si el programado sigue como se lo vio, así dos procesos no hacen lo mismo dos veces.
 
 Cada cuánto (`cada`): `{"tipo": "horas", "n": 6}`, `{"tipo": "diario", "hora": "08:30"}` o
 `{"tipo": "semanal", "dia": 0..6, "hora": "08:30"}` (0 = lunes). La hora es la de la zona del
@@ -54,6 +62,10 @@ _EN_SU_LUGAR = {
 }
 _COLUMNAS = ("id, nombre, pedido, cada, avisar, webhook, ignorar, activo, creado_en, proxima, "
              "en_curso, fallas, ultima_en, ultimo_estado, ultimo_cambio_en, sin_ver")
+# Lo que necesita quien lo corre.
+_INTERNAS = ("id, dueno, de_quien, rol, pedido, cada, avisar, webhook, ignorar, activo, proxima, "
+             "en_curso, en_curso_desde, huella")
+_MOTIVO_MAX = 300
 
 
 class Invalido(ValueError):
@@ -67,6 +79,10 @@ class Invalido(ValueError):
 
 class Lleno(Exception):
     """El dueño ya tiene todos los programados que su rol admite."""
+
+
+class SinClave(Exception):
+    """El servidor no tiene `SECRET_KEY`: no hay con qué guardar de quién es un programado."""
 
 
 def _ahora() -> int:
@@ -178,8 +194,13 @@ class Programados:
         self._min = int(min_minutos)
         self._fernet = None
 
+    @property
+    def con_clave(self) -> bool:
+        return bool(self._secreto)
+
     def disponible(self) -> bool:
-        return self._almacen.disponible()
+        """Hace falta dónde guardar y con qué cifrar."""
+        return self.con_clave and self._almacen.disponible()
 
     # --- el webhook, cifrado -----------------------------------------------------------
     def _f(self):
@@ -211,6 +232,23 @@ class Programados:
             return None                 # la fila no es de quien dice ser
         webhook = sobre.get("w")
         return webhook if isinstance(webhook, str) and webhook else None
+
+    def _sellar_dueno(self, prog_id: str, dueno: str) -> str:
+        sobre = json.dumps({"i": prog_id, "o": dueno})
+        return self._f().encrypt(sobre.encode("utf-8")).decode("ascii")
+
+    def _dueno_de(self, cifrado: str, dueno_h: str, prog_id: str) -> str | None:
+        """De quién es, para poner el trabajo a su nombre. None si no se puede leer."""
+        if not cifrado or not self._secreto:
+            return None
+        try:
+            sobre = json.loads(self._f().decrypt(cifrado.encode("ascii")).decode("utf-8"))
+        except Exception:  # noqa: BLE001 — otra SECRET_KEY, texto roto
+            return None
+        dueno = sobre.get("o")
+        if sobre.get("i") != prog_id or not isinstance(dueno, str) or resumen_dueno(dueno) != dueno_h:
+            return None                 # copiado de otra fila
+        return dueno
 
     # --- leer --------------------------------------------------------------------------
     def _vista(self, f, dueno_h: str) -> dict:
@@ -301,8 +339,10 @@ class Programados:
     # --- escribir ----------------------------------------------------------------------
     def crear(self, dueno: str, rol: str, datos: dict, sobre: Sobre, *, tope: int) -> dict:
         """Guarda un programado nuevo. `sobre` es el pedido ya pasado por la puerta de
-        admisión; `tope`, cuántos admite el rol. Lanza `Invalido`, `Lleno` o
+        admisión; `tope`, cuántos admite el rol. Lanza `Invalido`, `Lleno`, `SinClave` o
         `AlmacenNoDisponible`."""
+        if not self._secreto:
+            raise SinClave()
         limpio = _limpiar(datos, self._min, completo=True)
         pedido = _pedido_sin_secretos(sobre)
         dueno_h, prog_id, ahora = resumen_dueno(dueno), uuid.uuid4().hex, _ahora()
@@ -314,9 +354,11 @@ class Programados:
             if cuantos >= int(tope):
                 raise Lleno()
             con.execute(
-                "INSERT INTO programados (id, dueno, rol, nombre, pedido, cada, avisar, webhook, "
-                "ignorar, activo, creado_en, proxima) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (prog_id, dueno_h, rol, limpio["nombre"], json.dumps(pedido, ensure_ascii=False),
+                "INSERT INTO programados (id, dueno, de_quien, rol, nombre, pedido, cada, avisar, "
+                "webhook, ignorar, activo, creado_en, proxima) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (prog_id, dueno_h, self._sellar_dueno(prog_id, dueno), rol, limpio["nombre"],
+                 json.dumps(pedido, ensure_ascii=False),
                  json.dumps(limpio["cada"]), limpio["avisar"], webhook,
                  json.dumps(limpio["ignorar"], ensure_ascii=False), int(limpio["activo"]), ahora,
                  proxima(limpio["cada"], ahora)))
@@ -371,6 +413,101 @@ class Programados:
                                     (prog_id, resumen_dueno(dueno))).rowcount > 0
                 if hecho:
                     con.execute("DELETE FROM corridas WHERE programado = ?", (prog_id,))
+                return hecho
+        except _ERRORES:
+            return False
+
+    # --- para el disparador --------------------------------------------------------------
+    def _interno(self, f) -> dict:
+        """La fila como la necesita quien la corre: con el dueño y el webhook a la vista.
+        No va a ninguna respuesta."""
+        try:
+            huella = json.loads(f["huella"]) if f["huella"] else None
+        except ValueError:
+            huella = None
+        return {"id": f["id"], "dueno": self._dueno_de(f["de_quien"], f["dueno"], f["id"]),
+                "rol": f["rol"], "pedido": json.loads(f["pedido"]), "cada": json.loads(f["cada"]),
+                "avisar": f["avisar"], "ignorar": json.loads(f["ignorar"]),
+                "webhook": self._descifrar(f["webhook"], f["dueno"], f["id"]), "huella": huella,
+                "activo": bool(f["activo"]), "proxima": f["proxima"], "en_curso": f["en_curso"],
+                "en_curso_desde": f["en_curso_desde"]}
+
+    def _internos(self, donde: str, valores: tuple, limite: int) -> list[dict]:
+        try:
+            with self._almacen.conexion() as con:
+                filas = con.execute(f"SELECT {_INTERNAS} FROM programados WHERE {donde} "
+                                    "ORDER BY proxima, rowid LIMIT ?", (*valores, int(limite))).fetchall()
+        except _ERRORES:
+            return []
+        return [self._interno(f) for f in filas]
+
+    def vencidos(self, ahora: int, limite: int = 500) -> list[dict]:
+        """Los activos a los que ya les toca, el más atrasado primero."""
+        return self._internos("activo = 1 AND proxima <= ?", (int(ahora),), limite)
+
+    def corriendo(self, limite: int = 500) -> list[dict]:
+        """Los que tienen una corrida sin cerrar (activos o no)."""
+        return self._internos("en_curso != ''", (), limite)
+
+    def para_correr(self, dueno: str, prog_id: str) -> dict | None:
+        """Uno del dueño, para correrlo ahora. None si no es suyo o no está."""
+        try:
+            with self._almacen.conexion() as con:
+                f = self._una(con, resumen_dueno(dueno), prog_id, _INTERNAS)
+        except _ERRORES:
+            return None
+        return None if f is None else self._interno(f)
+
+    def _si_sigue(self, sql: str, valores: tuple) -> bool:
+        try:
+            with self._almacen.conexion() as con:
+                return con.execute(sql, valores).rowcount > 0
+        except _ERRORES:
+            return False
+
+    def tomar(self, p: dict, job_id: str, ahora: int, *, manual: bool = False) -> bool:
+        """Lo deja en curso con ese trabajo. False si otro lo tomó antes. Por horario,
+        además pasa al turno que sigue (contado desde ahora); a mano, el horario no se toca."""
+        if manual:
+            return self._si_sigue("UPDATE programados SET en_curso = ?, en_curso_desde = ? "
+                                  "WHERE id = ? AND en_curso = ''", (job_id, int(ahora), p["id"]))
+        return self._si_sigue(
+            "UPDATE programados SET en_curso = ?, en_curso_desde = ?, proxima = ? "
+            "WHERE id = ? AND en_curso = '' AND activo = 1 AND proxima = ?",
+            (job_id, int(ahora), proxima(p["cada"], ahora), p["id"], p["proxima"]))
+
+    def soltar(self, p: dict, job_id: str) -> bool:
+        """Deshace `tomar`: el trabajo no llegó a entrar en la cola."""
+        return self._si_sigue(
+            "UPDATE programados SET en_curso = '', en_curso_desde = ?, proxima = ? "
+            "WHERE id = ? AND en_curso = ?", (p["en_curso_desde"], p["proxima"], p["id"], job_id))
+
+    def saltear(self, p: dict, ahora: int) -> bool:
+        """Le tocaba y la corrida anterior sigue: pasa al turno que sigue."""
+        return self._si_sigue(
+            "UPDATE programados SET proxima = ? WHERE id = ? AND en_curso = ? AND proxima = ?",
+            (proxima(p["cada"], ahora), p["id"], p["en_curso"], p["proxima"]))
+
+    def falla(self, p: dict, motivo: str, ahora: int, *, mover: bool) -> bool:
+        """Una corrida que no salió (o que no terminó): queda anotada con su motivo, suma una
+        falla y a la tercera seguida el programado se pausa. Libera la corrida en curso, si
+        había. Con `mover`, pasa al turno que sigue; sin él, le sigue tocando cuando le tocaba."""
+        cuando = proxima(p["cada"], ahora) if mover else p["proxima"]
+        try:
+            with self._almacen.conexion() as con:
+                con.execute("BEGIN IMMEDIATE")
+                hecho = con.execute(
+                    "UPDATE programados SET en_curso = '', en_curso_desde = 0, fallas = fallas + 1, "
+                    "ultima_en = ?, ultimo_estado = 'error', proxima = ?, "
+                    "activo = CASE WHEN fallas + 1 >= ? THEN 0 ELSE activo END "
+                    "WHERE id = ? AND en_curso = ? AND proxima = ?",
+                    (int(ahora), cuando, FALLAS_MAX, p["id"], p["en_curso"], p["proxima"])).rowcount > 0
+                if hecho:
+                    con.execute(
+                        "INSERT OR IGNORE INTO corridas (job_id, programado, cuando, estado, cambio, "
+                        "resumen) VALUES (?, ?, ?, 'error', 0, ?)",
+                        (p["en_curso"] or uuid.uuid4().hex, p["id"], int(ahora),
+                         json.dumps({"error": str(motivo)[:_MOTIVO_MAX]}, ensure_ascii=False)))
                 return hecho
         except _ERRORES:
             return False
