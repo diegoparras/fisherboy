@@ -258,5 +258,7 @@ cada programado se guardan las últimas 500 corridas (`CORRIDAS_MAX`).
 
 - [x] `docs/DEPLOY.md` (sección «Scheduled jobs», variables), `.env.example`, `README.md`,
   `CHANGELOG.md` `[1.22.0]`, versión en `pyproject.toml` y `app/__init__.py`.
-- [ ] Batería completa en los dos entornos, ruff, revisión independiente.
+- [x] Batería completa en los dos entornos, ruff, revisión independiente. *(1819 pruebas en
+  Python 3.13 y 3.14; dos revisiones independientes —servidor y pantalla— con sus arreglos y
+  mutantes para cada uno.)*
 - [ ] PR.
