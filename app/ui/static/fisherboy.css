@@ -353,8 +353,10 @@ button.linkbtn:hover { background: none; text-decoration: underline; }
 .actlog .st b { color: var(--text); font-weight: 600; }
 
 /* ===== Login interactivo: el navegador del server en pantalla ===== */
-.sess-row { display: flex; gap: 8px; align-items: center; }
-.sess-row > input { flex: 1 1 auto; }
+/* Si no entran en una línea (el panel de opciones abierto, el zoom), los botones bajan a la
+   siguiente en vez de salirse de la caja. */
+.sess-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sess-row > input { flex: 1 1 16ch; min-width: 0; }
 .sess-row .dlbtn { flex: 0 0 auto; white-space: nowrap; }
 .rb-back { position: fixed; inset: 0; z-index: 210; display: grid; place-items: center; padding: 18px;
   background: color-mix(in srgb, var(--bg) 55%, rgba(0,0,0,.6)); backdrop-filter: blur(6px); }

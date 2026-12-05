@@ -3,6 +3,14 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 Versionado semántico. Cada versión publicada tiene su sección: sin ella, el CI no publica.
 
+## [1.22.1] - 2026-12-05
+
+### Arreglado
+- **La fila de la sesión de navegador ya no se sale de su caja.** En «Redes sociales», con el
+  panel de opciones abierto (o con zoom), el botón «Iniciar sesión acá» quedaba afuera del
+  formulario. Ahora el campo se achica y, si igual no entra, los botones bajan a la línea de
+  abajo.
+
 ## [1.22.0] - 2026-12-04
 
 ### Agregado

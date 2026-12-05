@@ -404,3 +404,22 @@ def test_sin_nombre_el_menu_muestra_solo_el_rol(abrir_ui):
     p.click("#menuBtn")
     assert p.locator("#roleBadge").is_visible()
     assert not p.locator("#userName").is_visible()
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("ancho", [1200, 1280, 1366, 1440, 1600])
+@pytest.mark.parametrize("vista", ["redes", "una-pagina"])
+def test_los_botones_de_la_sesion_no_se_salen_de_su_caja(abrir_ui, vista, ancho):
+    """Con el panel de opciones abierto el formulario se angosta (y con zoom, la ventana
+    también): la fila de la sesión baja los botones a otra línea en vez de sacarlos afuera."""
+    p = abrir_ui("#/" + vista, ancho=ancho)
+    p.evaluate("document.getElementById('btn-login-vnc').classList.remove('hidden')")
+    p.click("#adv-toggle")
+    p.wait_for_timeout(300)
+    afuera = p.evaluate("""() => {
+        const fila = document.querySelector('#bloque-sesion .sess-row');
+        const borde = fila.parentElement.getBoundingClientRect().right;
+        return [...fila.children].filter((h) => h.offsetParent && h.getBoundingClientRect().right > borde + 1)
+            .map((h) => h.id || h.tagName);
+    }""")
+    assert afuera == []
