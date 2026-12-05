@@ -34,6 +34,7 @@ from datetime import datetime, timedelta
 
 from .almacen import Almacen, AlmacenNoDisponible, resumen_dueno
 from .historial import pedido_de
+from .huella import huella_sirve
 from .logging import get_logger
 from .models import JobStatus, Sobre
 
@@ -47,7 +48,7 @@ _IGNORAR_MAX, _IGNORAR_LARGO = 20, 200
 _WEBHOOK_MAX = 2048
 _HORAS_MAX = 24 * 365
 _ID_RE = re.compile(r"^[0-9a-f]{32}$")
-_HORA_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+_HORA_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)\Z")
 _INFO_HKDF = b"fisherboy/programados/v1"
 _ERRORES = (AlmacenNoDisponible, sqlite3.Error)
 _MINUTOS = {"diario": 24 * 60, "semanal": 7 * 24 * 60}
@@ -68,6 +69,9 @@ _INTERNAS = ("id, dueno, de_quien, rol, pedido, cada, avisar, webhook, ignorar, 
              "en_curso, en_curso_desde, huella")
 _MOTIVO_MAX = 300
 _CUENTAS = ("nuevos", "se_fueron", "cambiaron", "lineas_mas", "lineas_menos")
+_CUENTA_MAX = 1_000_000
+_SIN_COMPARAR = ("La página se trajo, pero no se pudo comparar con la corrida anterior: el "
+                 "worker tiene que tener la misma SECRET_KEY que la API.")
 _CAMPOS_MAX, _CAMPO_LARGO = 20, 60
 
 
@@ -207,7 +211,7 @@ def _resumen_de(cambio) -> dict:
     out: dict = {"primera": cambio.get("primera") is True, "cambio": cambio.get("cambio") is True}
     for cuenta in _CUENTAS:
         valor = cambio.get(cuenta)
-        out[cuenta] = valor if _entero(valor) and valor >= 0 else 0
+        out[cuenta] = min(valor, _CUENTA_MAX) if _entero(valor) and valor >= 0 else 0
     campos = cambio.get("campos")
     out["campos"] = ([c[:_CAMPO_LARGO] for c in campos if isinstance(c, str)][:_CAMPOS_MAX]
                      if isinstance(campos, list) else [])
@@ -403,58 +407,76 @@ class Programados:
                 rol: str | None = None) -> dict | None:
         """Cambia lo que venga en `datos` (y el pedido, si viene `sobre`: ahí `rol` es el rol
         con el que pasó la puerta, y con ése va a correr desde ahora). None si no es suyo o
-        no está. Lanza `Invalido`."""
+        no está. Lanza `Invalido`; si no se pudo escribir, deja pasar el error del almacén
+        (decir «no existe» sería mentir).
+
+        Si cambia qué se compara —el pedido, o los textos a ignorar— la referencia guardada
+        ya no sirve: la próxima corrida vuelve a ser la primera."""
         limpio = _limpiar(datos, self._min, completo=False)
         pedido = None if sobre is None else _pedido_sin_secretos(sobre)
         dueno_h, ahora = resumen_dueno(dueno), _ahora()
-        try:
-            with self._almacen.conexion() as con:
-                f = self._una(con, dueno_h, prog_id)
-                if f is None:
-                    return None
-                cambios: dict = {}
-                if "nombre" in limpio:
-                    cambios["nombre"] = limpio["nombre"]
-                if "avisar" in limpio:
-                    cambios["avisar"] = limpio["avisar"]
-                if "ignorar" in limpio:
-                    cambios["ignorar"] = json.dumps(limpio["ignorar"], ensure_ascii=False)
-                if "webhook" in limpio:
-                    cambios["webhook"] = self._cifrar(dueno_h, prog_id, limpio["webhook"])
-                if pedido is not None:
-                    cambios["pedido"] = json.dumps(pedido, ensure_ascii=False)
-                    if rol:
-                        cambios["rol"] = rol
-                cada = limpio.get("cada", json.loads(f["cada"]))
-                reanuda = limpio.get("activo") is True and not f["activo"]
-                if "cada" in limpio:
-                    cambios["cada"] = json.dumps(cada)
-                if "activo" in limpio:
-                    cambios["activo"] = int(limpio["activo"])
-                if reanuda:
-                    cambios["fallas"] = 0       # arranca de cero, y de ahora: no corre lo perdido
-                if "cada" in limpio or reanuda:
-                    cambios["proxima"] = proxima(cada, ahora)
-                if cambios:
-                    con.execute(f"UPDATE programados SET {', '.join(c + ' = ?' for c in cambios)} "
-                                "WHERE id = ? AND dueno = ?", (*cambios.values(), prog_id, dueno_h))
-                return self._vista(self._una(con, dueno_h, prog_id), dueno_h)
-        except _ERRORES:
-            return None
+        with self._almacen.conexion() as con:
+            f = self._una(con, dueno_h, prog_id)
+            if f is None:
+                return None
+            cambios: dict = {}
+            if "nombre" in limpio:
+                cambios["nombre"] = limpio["nombre"]
+            if "avisar" in limpio:
+                cambios["avisar"] = limpio["avisar"]
+            if "ignorar" in limpio:
+                cambios["ignorar"] = json.dumps(limpio["ignorar"], ensure_ascii=False)
+                if limpio["ignorar"] != json.loads(f["ignorar"]):
+                    cambios["huella"] = ""
+            if "webhook" in limpio:
+                cambios["webhook"] = self._cifrar(dueno_h, prog_id, limpio["webhook"])
+            if pedido is not None:
+                cambios["pedido"] = json.dumps(pedido, ensure_ascii=False)
+                if pedido != json.loads(f["pedido"]):
+                    cambios["huella"] = ""
+                if rol:
+                    cambios["rol"] = rol
+            cada = limpio.get("cada", json.loads(f["cada"]))
+            reanuda = limpio.get("activo") is True and not f["activo"]
+            if "cada" in limpio:
+                cambios["cada"] = json.dumps(cada)
+            if "activo" in limpio:
+                cambios["activo"] = int(limpio["activo"])
+            if reanuda:
+                cambios["fallas"] = 0       # arranca de cero, y de ahora: no corre lo perdido
+            if "cada" in limpio or reanuda:
+                cambios["proxima"] = proxima(cada, ahora)
+            if cambios:
+                con.execute(f"UPDATE programados SET {', '.join(c + ' = ?' for c in cambios)} "
+                            "WHERE id = ? AND dueno = ?", (*cambios.values(), prog_id, dueno_h))
+            return self._vista(self._una(con, dueno_h, prog_id), dueno_h)
 
     def borrar(self, dueno: str, prog_id: str) -> bool:
-        """Borra el programado y sus corridas (los resultados quedan en el historial)."""
+        """Borra el programado y sus corridas (los resultados quedan en el historial). Si no
+        se pudo escribir, deja pasar el error del almacén."""
         if not _ID_RE.match(prog_id or ""):
             return False
+        with self._almacen.conexion() as con:
+            hecho = con.execute("DELETE FROM programados WHERE id = ? AND dueno = ?",
+                                (prog_id, resumen_dueno(dueno))).rowcount > 0
+            if hecho:
+                con.execute("DELETE FROM corridas WHERE programado = ?", (prog_id,))
+            return hecho
+
+    def pausar_los_de(self, dueno: str) -> int:
+        """Pausa todo lo de ese dueño y dice cuántos pausó. Es para cuando a alguien le sacan
+        el permiso de programar: cada programado corre con el rol con el que se guardó, y esa
+        persona ya no puede entrar a frenarlo."""
+        dueno_h = resumen_dueno(dueno)
         try:
             with self._almacen.conexion() as con:
-                hecho = con.execute("DELETE FROM programados WHERE id = ? AND dueno = ?",
-                                    (prog_id, resumen_dueno(dueno))).rowcount > 0
-                if hecho:
-                    con.execute("DELETE FROM corridas WHERE programado = ?", (prog_id,))
-                return hecho
+                if con.execute("SELECT 1 FROM programados WHERE dueno = ? AND activo = 1 LIMIT 1",
+                               (dueno_h,)).fetchone() is None:
+                    return 0                    # lo de siempre: sin escribir nada
+                return con.execute("UPDATE programados SET activo = 0 WHERE dueno = ? AND activo = 1",
+                                   (dueno_h,)).rowcount
         except _ERRORES:
-            return False
+            return 0
 
     # --- para el disparador --------------------------------------------------------------
     def _interno(self, f) -> dict:
@@ -570,8 +592,15 @@ class Programados:
                 or sobre.status not in (JobStatus.OK, JobStatus.ERROR)):
             return None
         bien = sobre.status is JobStatus.OK
-        resumen = (_resumen_de(sobre.meta.get("cambio")) if bien
-                   else {"error": str(sobre.error or "")[:_MOTIVO_MAX]})
+        huella = sobre.meta.get("huella")
+        if bien and not huella_sirve(huella, self._secreto):
+            # El trabajo anduvo, pero sin una huella hecha con la misma clave no hay con qué
+            # comparar: si pasara por buena, el programado correría para siempre sin avisar nada.
+            bien, resumen = False, {"error": _SIN_COMPARAR}
+        elif bien:
+            resumen = _resumen_de(sobre.meta.get("cambio"))
+        else:
+            resumen = {"error": str(sobre.error or "")[:_MOTIVO_MAX]}
         cambio = bien and resumen.get("cambio") is True
         ahora = _ahora()
         try:
@@ -595,10 +624,8 @@ class Programados:
                 valores: list = [ahora, "ok" if bien else "error", sobre.job_id, sobre.job_id]
                 if bien:
                     cambios.append("fallas = 0")
-                    huella = sobre.meta.get("huella")
-                    if isinstance(huella, dict):
-                        cambios.append("huella = ?")
-                        valores.append(json.dumps(huella, ensure_ascii=False))
+                    cambios.append("huella = ?")
+                    valores.append(json.dumps(huella, ensure_ascii=False))
                     if cambio:
                         cambios.append("ultimo_cambio_en = ?")
                         cambios.append("sin_ver = sin_ver + 1")

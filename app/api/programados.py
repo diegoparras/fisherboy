@@ -21,6 +21,7 @@ rol que programe, un volumen de datos y `SECRET_KEY`.
 """
 from __future__ import annotations
 
+import sqlite3
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -119,6 +120,9 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
     def _sin_donde() -> HTTPException:
         return HTTPException(status_code=503, detail=_FALTA[programados.falta() or "almacen"])
 
+    def _ocupado() -> HTTPException:
+        return HTTPException(status_code=503, detail="No se pudo guardar. Probá de nuevo en un momento.")
+
     @app.get("/api/programados")
     def listar(request: Request):
         rol, dueno = _quien(request)
@@ -143,6 +147,8 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
                                 detail=f"Tu rol '{role}' admite hasta {tope} programados.") from e
         except (SinClave, AlmacenNoDisponible) as e:
             raise _sin_donde() from e
+        except sqlite3.Error as e:
+            raise _ocupado() from e
         log.info("programado creado", extra={"programado": nuevo["id"], "rol": role})
         return nuevo
 
@@ -169,6 +175,10 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
             vista = programados.cambiar(dueno, prog_id, datos, sobre, rol=role)
         except Invalido as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
+        except AlmacenNoDisponible as e:
+            raise _sin_donde() from e
+        except sqlite3.Error as e:
+            raise _ocupado() from e
         if vista is None:
             raise HTTPException(status_code=404, detail="Ese programado no existe.")
         return vista
@@ -176,7 +186,13 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
     @app.delete("/api/programados/{prog_id}", status_code=204)
     def borrar(prog_id: str, request: Request):
         _, dueno = _quien(request)
-        if not programados.borrar(dueno, prog_id):
+        try:
+            hecho = programados.borrar(dueno, prog_id)
+        except AlmacenNoDisponible as e:
+            raise _sin_donde() from e
+        except sqlite3.Error as e:
+            raise _ocupado() from e
+        if not hecho:
             raise HTTPException(status_code=404, detail="Ese programado no existe.")
         return Response(status_code=204)
 

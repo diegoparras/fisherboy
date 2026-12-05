@@ -16,7 +16,7 @@ from app import programados as mod
 from app import worker
 from app.almacen import Almacen
 from app.historial import Historial
-from app.huella import comparar, huella_de
+from app.huella import clave_id, comparar, huella_de
 from app.models import JobStatus, Sobre
 from app.pipeline import PipelineDeps
 from app.programados import FALLAS_MAX, Programados
@@ -327,26 +327,51 @@ def test_una_corrida_que_ya_se_dio_por_perdida_no_se_anota_de_nuevo_si_al_final_
     assert [c["estado"] for c in m.corridas()] == ["error"]
 
 
-def test_una_corrida_buena_sin_huella_no_toca_la_referencia(m):
+def test_una_corrida_que_no_se_pudo_comparar_es_una_falla(m):
+    """El worker sin SECRET_KEY trae la página pero no saca huella: el programado correría
+    «bien» para siempre sin avisar nunca nada. Tiene que notarse."""
     m.prog.anotar(m.corrida("Pan 100"))
     sin_huella = m.corrida("Pan 120", con_huella=False)
     assert m.prog.anotar(sin_huella) is True
+    assert json.loads(m.fila()["huella"]) == huella_de(S, texto="Pan 100")       # la referencia no se toca
+    assert (m.vista()["ultimo_estado"], m.vista()["sin_ver"], m.vista()["fallas"]) == ("error", 0, 1)
+    ultima = m.corridas()[0]
+    assert ultima["estado"] == "error" and "SECRET_KEY" in ultima["resumen"]["error"]
+    for _ in range(2):
+        m.t += 60
+        m.prog.anotar(m.corrida("Pan 120", con_huella=False))
+    assert m.vista()["activo"] is False                                     # a la tercera, pausado
+
+
+@pytest.mark.parametrize("huella", [
+    huella_de("otra-clave", texto="Pan 120"),                # el worker tiene otra SECRET_KEY
+    {"v": 1, "tipo": "lineas", "l": ["0123456789abcdef"]},   # no dice con qué clave se hizo
+    {"v": 1, "tipo": "lineas", "l": "no es una lista", "k": clave_id(S)},   # con la clave, pero rota
+    "una huella", ["x"], 7,
+])
+def test_una_huella_de_otra_clave_o_rota_no_pasa_a_ser_la_referencia(m, huella):
+    m.prog.anotar(m.corrida("Pan 100"))
+    sobre = m.corrida("Pan 120")
+    sobre.meta["huella"] = huella
+    sobre.meta["cambio"] = {"cambio": True, "lineas_mas": 1}
+    assert m.prog.anotar(sobre) is True
     assert json.loads(m.fila()["huella"]) == huella_de(S, texto="Pan 100")
-    assert (m.vista()["ultimo_estado"], m.vista()["sin_ver"], m.corridas()[0]["resumen"]) == ("ok", 0, {})
+    assert (m.vista()["ultimo_estado"], m.vista()["sin_ver"], m.vista()["fallas"]) == ("error", 0, 1)
+    assert "SECRET_KEY" in m.corridas()[0]["resumen"]["error"]
 
 
 def test_del_resumen_se_guarda_solo_lo_que_se_espera(m):
     """Lo que viene de Redis no se cree a ciegas: ni claves de más ni textos enormes."""
     sobre = m.corrida("Pan 100")
     sobre.meta["cambio"] = {"cambio": True, "nuevos": 3, "campos": ["precio", 7, "x" * 500] + ["c"] * 50,
-                            "lineas_mas": "muchas", "otra": {"cosa": "x" * 10_000}}
+                            "lineas_mas": "muchas", "se_fueron": 10 ** 30, "otra": {"cosa": "x" * 10_000}}
     sobre.error = None
     m.prog.anotar(sobre)
     resumen = m.corridas()[0]["resumen"]
     assert set(resumen) == set(SIN_CAMBIO)
     assert (resumen["cambio"], resumen["nuevos"], resumen["lineas_mas"]) == (True, 3, 0)
     assert len(resumen["campos"]) <= 20 and all(isinstance(c, str) and len(c) <= 60 for c in resumen["campos"])
-    assert resumen["campos"][0] == "precio"
+    assert resumen["campos"][0] == "precio" and resumen["se_fueron"] == 1_000_000
     # Y el motivo de un error, recortado.
     fallida = m.corrida(final=JobStatus.ERROR)
     fallida.error = "e" * 5000

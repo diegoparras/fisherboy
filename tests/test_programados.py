@@ -6,6 +6,7 @@ otro y que el webhook no quede en claro en el archivo.
 from __future__ import annotations
 
 import json
+import sqlite3
 import uuid
 from datetime import datetime
 
@@ -68,6 +69,7 @@ def test_validar_devuelve_solo_lo_que_hace_falta(cada, limpio):
     {"tipo": "horas", "n": "6"}, {"tipo": "horas", "n": 9000}, {"tipo": "diario"},
     {"tipo": "diario", "hora": "25:00"}, {"tipo": "diario", "hora": "8:30"},
     {"tipo": "diario", "hora": "08:60"}, {"tipo": "diario", "hora": 830},
+    {"tipo": "diario", "hora": "08:30\n"},
     {"tipo": "semanal", "hora": "08:30"}, {"tipo": "semanal", "dia": 7, "hora": "08:30"},
     {"tipo": "semanal", "dia": -1, "hora": "08:30"}, {"tipo": "semanal", "dia": "lunes", "hora": "08:30"},
     {"tipo": "semanal", "dia": True, "hora": "08:30"},
@@ -284,6 +286,53 @@ def test_cambiar_toca_solo_lo_que_se_manda(tmp_path, reloj):
     assert p.webhook_de("angel", antes["id"]) == WEBHOOK
 
 
+def test_cambiar_lo_que_se_compara_empieza_la_comparacion_de_nuevo(tmp_path, reloj):
+    """Con otro pedido u otros textos a ignorar la referencia vieja ya no sirve: compararla
+    con la corrida siguiente daría un cambio que no hubo. La próxima corrida es la referencia."""
+    p = _prog(tmp_path)
+    prog_id = _crear(p, ignorar=["visitas"])["id"]
+    casos = (
+        ({"nombre": "Otro", "avisar": "siempre", "ignorar": ["visitas"], "activo": False}, None, True),
+        ({"cada": {"tipo": "diario", "hora": "08:30"}, "webhook": WEBHOOK}, None, True),
+        ({}, _sobre(), True),                                           # el mismo pedido
+        ({"ignorar": ["visitas", "fecha"]}, None, False),
+        ({"ignorar": []}, None, False),
+        ({}, _sobre("https://ejemplo.com/otra"), False),
+    )
+    for datos, sobre, queda in casos:
+        with Almacen(str(tmp_path)).conexion() as con:
+            con.execute("UPDATE programados SET huella = ? WHERE id = ?", ('{"v": 1}', prog_id))
+        assert p.cambiar("angel", prog_id, datos, sobre) is not None
+        assert bool(_fila(tmp_path, prog_id)["huella"]) is queda, datos
+
+
+def test_si_el_almacen_esta_ocupado_cambiar_y_borrar_no_dicen_que_no_existe(tmp_path, reloj, monkeypatch):
+    """«No existe» es mentira si lo que pasó es que no se pudo escribir: mejor que se sepa."""
+    p = _prog(tmp_path)
+    prog_id = _crear(p)["id"]
+
+    def _ocupado(*a, **k):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(Almacen, "conexion", _ocupado)
+    with pytest.raises(sqlite3.OperationalError):
+        p.cambiar("angel", prog_id, {"nombre": "Otro"})
+    with pytest.raises(sqlite3.OperationalError):
+        p.borrar("angel", prog_id)
+
+
+def test_pausar_todo_lo_de_un_dueno(tmp_path, reloj):
+    """Para cuando a alguien le sacan el permiso: lo suyo deja de correr, y sigue ahí."""
+    p = _prog(tmp_path)
+    uno, otro, ajeno = _crear(p)["id"], _crear(p)["id"], _crear(p, dueno="beto")["id"]
+    p.cambiar("angel", otro, {"activo": False})
+    assert p.pausar_los_de("angel") == 1                    # el que estaba activo
+    assert [x["activo"] for x in p.listar("angel")] == [False, False]
+    assert p.leer("beto", ajeno)["activo"] is True
+    assert p.pausar_los_de("angel") == 0 and p.pausar_los_de("nadie") == 0
+    assert p.leer("angel", uno)["estado"] == "pausado"
+
+
 def test_cambiar_cada_cuanto_recalcula_cuando_le_toca(tmp_path, reloj):
     p = _prog(tmp_path)
     prog_id = _crear(p)["id"]
@@ -382,9 +431,13 @@ def test_sin_almacen_no_hay_programados_y_nada_se_rompe(tmp_path):
     p = Programados(Almacen(str(tmp_path / "no-existe")), "clave", min_minutos=60)
     assert p.disponible() is False
     assert p.listar("angel") == [] and p.leer("angel", "a" * 32) is None
-    assert p.borrar("angel", "a" * 32) is False and p.sin_ver("angel") == 0
+    assert p.sin_ver("angel") == 0 and p.pausar_los_de("angel") == 0
     assert p.corridas("angel", "a" * 32) is None and p.marcar_visto("angel", "a" * 32) is False
-    assert p.cambiar("angel", "a" * 32, {"nombre": "x"}) is None
+    # Lo que escribe no dice «no existe»: dice que no hay dónde.
+    with pytest.raises(AlmacenNoDisponible):
+        p.borrar("angel", "a" * 32)
+    with pytest.raises(AlmacenNoDisponible):
+        p.cambiar("angel", "a" * 32, {"nombre": "x"})
     with pytest.raises(AlmacenNoDisponible):
         _crear(p)
 

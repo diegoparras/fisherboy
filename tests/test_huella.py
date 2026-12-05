@@ -11,7 +11,7 @@ import re
 
 import pytest
 
-from app.huella import LINEAS_MAX, REGISTROS_MAX, comparar, huella_de
+from app.huella import LINEAS_MAX, REGISTROS_MAX, clave_id, comparar, huella_de
 
 S = "clave-de-prueba"
 NADA = {"primera": False, "cambio": False, "nuevos": 0, "se_fueron": 0, "cambiaron": 0,
@@ -130,6 +130,18 @@ def test_dos_registros_con_el_mismo_enlace_no_se_pisan():
     assert (queda_uno["se_fueron"], queda_uno["cambiaron"]) == (1, 0)
 
 
+def test_registros_con_la_misma_clave_en_otro_orden_no_cambiaron():
+    """Dos ofertas con el mismo título (o el mismo enlace) que el sitio muestra en otro orden."""
+    una, otra, tercera = ({"title": "Oferta", "price": p} for p in (100, 200, 300))
+    antes = huella_de(S, registros=[una, otra, tercera])
+    assert len(antes["r"]) == 3
+    assert comparar(antes, huella_de(S, registros=[tercera, una, otra])) == NADA
+    assert comparar(antes, huella_de(S, registros=[otra, tercera, una])) == NADA
+    # Y si una de las repetidas cambia, se nota.
+    cambiada = comparar(antes, huella_de(S, registros=[tercera, {"title": "Oferta", "price": 150}, otra]))
+    assert cambiada["cambio"] is True and cambiada["campos"] == ["price"]
+
+
 def test_lo_que_se_pidio_ignorar_tambien_vale_para_los_campos():
     antes = _r([{**PAN, "visitas": 10, "visto": "hace 2 minutos"}], "visitas", "hace ")
     ahora = _r([{**PAN, "visitas": 99, "visto": "hace 5 horas"}], "visitas", "hace ")
@@ -207,6 +219,23 @@ def test_la_huella_depende_de_la_clave():
     assert all(campos_una[c] != campos_otra[c] for c in campos_una)         # ...ni los valores
 
 
+def test_la_huella_dice_con_que_clave_se_hizo_sin_decir_la_clave():
+    """Así se nota si el worker y la API no tienen la misma SECRET_KEY."""
+    huella = huella_de(S, texto="Pan 100")
+    assert huella["k"] == clave_id(S) == huella_de(S, registros=[PAN])["k"]
+    assert re.fullmatch(r"[0-9a-f]{16}", huella["k"]) and clave_id(S) != clave_id("otra-clave")
+    assert S not in json.dumps(huella)
+    assert clave_id("") is None and clave_id(None) is None
+
+
+def test_una_huella_hecha_con_otra_clave_no_se_compara():
+    """Con otra clave todo parecería cambiado: se toma como una primera corrida, sin aviso."""
+    antes, ahora = huella_de("otra-clave", texto="Pan 100"), huella_de(S, texto="Pan 100")
+    assert comparar(antes, ahora) == {**NADA, "primera": True}
+    con_registros = comparar(huella_de("otra-clave", registros=[PAN]), huella_de(S, registros=[PAN]))
+    assert con_registros == {**NADA, "primera": True}
+
+
 @pytest.mark.parametrize("secreto", ["", None])
 def test_sin_clave_no_hay_huella(secreto):
     assert huella_de(secreto, texto="Pan 100") is None
@@ -235,6 +264,15 @@ def test_muchisimos_registros_no_hacen_una_huella_enorme_y_el_final_igual_cuenta
     assert comparar(antes, huella_de(S, registros=registros)) == NADA
     registros[-1] = {"url": "https://x.test/nuevo", "n": 0}
     assert comparar(antes, huella_de(S, registros=registros))["cambio"] is True
+
+
+def test_pasado_el_tope_el_orden_tampoco_cuenta():
+    lineas = [f"linea {i}" for i in range(LINEAS_MAX + 500)]
+    assert comparar(huella_de(S, texto="\n".join(lineas)), huella_de(S, texto="\n".join(lineas[::-1]))) == NADA
+    registros = [{"url": f"https://x.test/{i}", "n": i} for i in range(REGISTROS_MAX + 50)]
+    assert comparar(huella_de(S, registros=registros), huella_de(S, registros=registros[::-1])) == NADA
+    rotados = registros[7:] + registros[:7]
+    assert comparar(huella_de(S, registros=registros), huella_de(S, registros=rotados)) == NADA
 
 
 def test_los_campos_que_cambiaron_salen_ordenados_y_con_tope():

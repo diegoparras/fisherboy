@@ -7,6 +7,7 @@ el programado de otro (tampoco `dios`).
 from __future__ import annotations
 
 import json
+import sqlite3
 import uuid
 
 import pytest
@@ -117,6 +118,32 @@ def test_me_dice_cero_a_quien_no_puede_volver_a_ver_lo_que_programe(client_facto
     monkeypatch.setenv("HUMAN_OPEN", "1")
     anonimo = client_factory(DATA_DIR=str(tmp_path), SECRET_KEY=CLAVE).get("/api/me").json()
     assert (anonimo["role"], anonimo["programar"]) == ("humano", 0)
+
+
+def test_a_quien_le_sacan_el_permiso_se_le_pausan_los_programados(c):
+    """Un programado corre con el rol con el que se guardó. Si a esa persona después le bajan
+    el rol ya no puede entrar a pausarlo: se pausa solo cuando vuelve a entrar."""
+    propio = _crear(_como(c, ANA))["id"]
+    ajeno = _crear(_como(c, BETO))["id"]
+    assert _como(c, ANA).get("/api/me").json()["programar"] == 10
+    assert c.get(f"/api/programados/{propio}").json()["activo"] is True      # entrar no pausa nada
+    assert _como(c, {"rol": "humano", "sub": "u-ana"}).get("/api/me").json()["programar"] == 0
+    assert _como(c, ANA).get(f"/api/programados/{propio}").json()["estado"] == "pausado"
+    assert _como(c, BETO).get(f"/api/programados/{ajeno}").json()["activo"] is True
+
+
+def test_con_el_almacen_ocupado_guardar_pide_que_pruebes_de_nuevo(c, monkeypatch):
+    """Ni un error sin explicación ni un «no existe» que no es cierto."""
+    prog_id = _crear(_como(c, ANA))["id"]
+
+    def _ocupado(*a, **k):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(Almacen, "conexion", _ocupado)
+    for r in (c.post("/api/programados", json=NUEVO),
+              c.put(f"/api/programados/{prog_id}", json={"nombre": "Otro"}),
+              c.delete(f"/api/programados/{prog_id}")):
+        assert r.status_code == 503 and "de nuevo" in r.json()["detail"], r.text
 
 
 def test_me_dice_que_le_falta_al_servidor_para_programar(client_factory, cerrado, tmp_path):

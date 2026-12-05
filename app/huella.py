@@ -12,8 +12,15 @@ de una corrida a otra, y todo parecería cambiado.
   campo queda el nombre (hace falta para decir «cambió el precio») y el resumen del valor.
   Así se sabe cuáles son nuevos, cuáles se fueron y cuáles cambiaron, y en qué campo.
 - Sin registros: el texto línea por línea, sin espacios de más y sin líneas vacías. Se sabe
-  cuántas líneas se agregaron y cuántas se quitaron. El orden no cuenta.
+  cuántas líneas se agregaron y cuántas se quitaron.
 - Con las dos cosas (la araña trae registros y además el texto de cada página): las dos.
+
+El orden en que el sitio muestra las cosas no cuenta: ni el de las líneas ni el de los
+registros (tampoco entre dos con el mismo enlace, ni pasado el tope).
+
+La huella dice además con qué clave se hizo (`k`, un resumen de la clave, no la clave): dos
+huellas de claves distintas no se pueden comparar —todo parecería cambiado—, y así se nota
+cuando el worker y la API no tienen la misma `SECRET_KEY`.
 
 `ignorar` es la lista de textos que la persona cargó («ignorar las líneas que contengan…»):
 una línea que contiene alguno no entra en la huella, y tampoco un campo cuyo nombre o valor
@@ -49,9 +56,13 @@ def _canon(valor) -> str:
     return json.dumps(valor, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
 
 
+def clave_id(secreto: str | None) -> str | None:
+    """Con qué clave se hizo una huella, sin decir la clave. None si no hay clave."""
+    return _res(secreto.encode("utf-8"), "clave") if secreto else None
+
+
 def _lineas(clave: bytes, texto: str, ignorar: list[str]) -> list[str]:
     out: list[str] = []
-    sobra = None
     for cruda in texto.splitlines():
         linea = " ".join(cruda.split())
         if not linea:
@@ -59,15 +70,14 @@ def _lineas(clave: bytes, texto: str, ignorar: list[str]) -> list[str]:
         baja = linea.casefold()
         if any(t in baja for t in ignorar):
             continue
-        resumen = _res(clave, "l", linea)
-        if len(out) < LINEAS_MAX:
-            out.append(resumen)
-        else:
-            sobra = sobra or hmac.new(clave, b"sobra", hashlib.sha256)
-            sobra.update(resumen.encode("ascii"))
-    if sobra is not None:
-        out.append(sobra.hexdigest()[:_LARGO])
-    return out
+        out.append(_res(clave, "l", linea))
+    if len(out) <= LINEAS_MAX:
+        return out
+    out.sort()                                  # cuáles sobran no depende del orden en que vinieron
+    sobra = hmac.new(clave, b"sobra", hashlib.sha256)
+    for resumen in out[LINEAS_MAX:]:
+        sobra.update(resumen.encode("ascii"))
+    return [*out[:LINEAS_MAX], sobra.hexdigest()[:_LARGO]]
 
 
 def _clave_de(clave: bytes, registro: dict, campos: dict) -> str:
@@ -82,9 +92,8 @@ def _clave_de(clave: bytes, registro: dict, campos: dict) -> str:
 
 
 def _registros(clave: bytes, registros: list, ignorar: list[str]) -> dict[str, dict[str, str]]:
-    out: dict[str, dict[str, str]] = {}
-    sobra = None
-    for n, registro in enumerate(registros):
+    entradas: list[tuple[str, str, dict[str, str]]] = []
+    for registro in registros:
         if not isinstance(registro, dict):
             registro = {"valor": registro}
         campos: dict[str, str] = {}
@@ -94,11 +103,18 @@ def _registros(clave: bytes, registros: list, ignorar: list[str]) -> dict[str, d
             if any(t in nombre.casefold() or t in texto.casefold() for t in ignorar):
                 continue
             campos[nombre] = _res(clave, "c", _canon(valor))
+        entradas.append((_clave_de(clave, registro, campos), _canon(campos), campos))
+    # Ordenados por lo que son y lo que traen: ni cuál queda con el «#2» entre dos con el mismo
+    # enlace, ni cuáles sobran pasado el tope, dependen del orden en que el sitio los mostró.
+    entradas.sort(key=lambda e: e[:2])
+    out: dict[str, dict[str, str]] = {}
+    sobra = None
+    for n, (base, canon, campos) in enumerate(entradas):
         if n >= REGISTROS_MAX:
             sobra = sobra or hmac.new(clave, b"sobra", hashlib.sha256)
-            sobra.update(_canon(campos).encode("utf-8"))
+            sobra.update(canon.encode("utf-8"))
             continue
-        base = cual = _clave_de(clave, registro, campos)
+        cual = base
         repetido = 1
         while cual in out:                      # dos con el mismo enlace: no se pisan
             repetido += 1
@@ -118,11 +134,12 @@ def huella_de(secreto: str | None, *, texto: str | None = None, registros: list 
     ign = [t.casefold().strip() for t in ignorar or () if isinstance(t, str) and t.strip()]
     lineas = _lineas(clave, texto or "", ign)
     if isinstance(registros, list) and registros:
-        huella = {"v": 1, "tipo": "registros", "r": _registros(clave, registros, ign)}
+        huella = {"v": 1, "k": clave_id(secreto), "tipo": "registros",
+                  "r": _registros(clave, registros, ign)}
         if lineas:
             huella["l"] = lineas
         return huella
-    return {"v": 1, "tipo": "lineas", "l": lineas}
+    return {"v": 1, "k": clave_id(secreto), "tipo": "lineas", "l": lineas}
 
 
 def _lista(valor) -> bool:
@@ -138,14 +155,22 @@ def _sirve(huella) -> bool:
             and _lista(huella.get("l", [])))
 
 
+def huella_sirve(huella, secreto: str | None) -> bool:
+    """¿Es una huella bien formada y hecha con esa clave? Lo que no, no se guarda como
+    referencia: viene de un worker con otra `SECRET_KEY`, o no es una huella."""
+    return bool(secreto) and _sirve(huella) and huella.get("k") == clave_id(secreto)
+
+
 def comparar(antes, ahora) -> dict:
-    """Qué cambió entre dos huellas. Sin una anterior que sirva, es la primera corrida: queda
-    como referencia y no hay cambio que avisar."""
+    """Qué cambió entre dos huellas. Sin una anterior que sirva —o hecha con otra clave—, es
+    la primera corrida: queda como referencia y no hay cambio que avisar."""
     out = {**_NADA, "campos": []}
     if not _sirve(antes):
         return {**out, "primera": True}
     if not _sirve(ahora):
         return out
+    if antes.get("k") != ahora.get("k"):
+        return {**out, "primera": True}
     if antes["tipo"] != ahora["tipo"]:          # antes texto y ahora registros (o al revés)
         return {**out, "cambio": True}
     lineas_a, lineas_b = Counter(antes.get("l", [])), Counter(ahora.get("l", []))

@@ -577,3 +577,33 @@ def test_un_pedido_guardado_no_puede_traer_su_propio_rol_ni_su_aviso():
                            role="angel", dueno="angel", webhook=None)
     assert sobre.rol.value == "angel" and "callback_url" not in sobre.meta
     assert "owner_jti" not in sobre.meta and sobre.meta["origen"] == "programado"
+
+
+# --------------------------------------------------------------------------- un sobre ilegible
+def test_un_sobre_que_no_se_puede_leer_no_frena_a_los_demas(m):
+    """Lo que hay en Redis puede no ser un sobre (un worker de otra versión en medio de una
+    actualización, un valor cortado). Eso es problema de ese programado, no de todos."""
+    trabado = m.crear("https://ejemplo.com/a", horas=6)
+    m.t += 6 * HORA + 5
+    assert m.disparador.pasada() == 1
+    m.redis.set(m.cola._key(m.fila(trabado)["en_curso"]), "{esto no es un sobre")
+    otro = m.crear("https://ejemplo.com/b", horas=1)
+    m.t += HORA + 5
+    assert m.disparador.pasada() == 1                                   # el otro sale igual
+    assert m.fila(otro)["en_curso"]
+    # Y el del sobre roto queda libre: es una corrida perdida.
+    assert m.fila(trabado)["en_curso"] == ""
+    assert [c["estado"] for c in m.corridas(trabado)] == ["error"]
+
+
+def test_un_sobre_ilegible_tampoco_frena_cuando_le_vuelve_a_tocar(m):
+    """El mismo caso, pero dentro del minuto de gracia: todavía no se da por perdida."""
+    trabado = m.crear("https://ejemplo.com/a", horas=6)
+    otro = m.crear("https://ejemplo.com/b", horas=6)
+    m.t += 6 * HORA - 10
+    job_id = m.disparador.correr_ahora("angel", trabado)                # a mano: no mueve su hora
+    m.redis.set(m.cola._key(job_id), "{esto no es un sobre")
+    m.t += 15                                                           # vencieron los dos
+    assert m.disparador.pasada() == 1
+    assert m.fila(otro)["en_curso"] and m.fila(trabado)["en_curso"] == job_id
+    assert m.corridas(trabado) == []

@@ -74,7 +74,7 @@ class Disparador:
                 if lanzados >= self._por_pasada:
                     break
                 if p["en_curso"]:
-                    anterior = cola.get(p["en_curso"])
+                    anterior = self._leer(cola, p["en_curso"])
                     if anterior is not None and anterior.status not in (JobStatus.OK, JobStatus.ERROR):
                         self._programados.saltear(p, ahora)     # sigue corriendo: este turno no
                     # Si terminó, falta que se anote: se mira de nuevo en la próxima pasada.
@@ -86,12 +86,23 @@ class Disparador:
             self._candado.release()
         return lanzados
 
+    @staticmethod
+    def _leer(cola, job_id: str) -> Sobre | None:
+        """El sobre de ese trabajo; None si no está o si lo que hay no es un sobre (un worker
+        de otra versión, un valor cortado). Eso es problema de ese programado: no frena la
+        pasada, como sí la frena Redis caído."""
+        try:
+            return cola.get(job_id)
+        except ValueError:
+            log.warning("el sobre de una corrida no se puede leer", extra={"job_id": job_id})
+            return None
+
     def _revisar(self, cola, p: dict, ahora: int) -> None:
         """Una corrida sin cerrar: si se perdió o pasó el corte, es una falla y queda libre."""
         lleva = ahora - int(p["en_curso_desde"] or 0)
         if lleva >= self._corte_s:
             self._programados.falla(p, _COLGADO, ahora, mover=False)
-        elif lleva >= _GRACIA_S and cola.get(p["en_curso"]) is None:
+        elif lleva >= _GRACIA_S and self._leer(cola, p["en_curso"]) is None:
             self._programados.falla(p, _PERDIDO, ahora, mover=False)
 
     def _sobre_de(self, p: dict, dueno: str) -> Sobre:

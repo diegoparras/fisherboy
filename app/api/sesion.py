@@ -16,10 +16,13 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
+from ..logging import get_logger
 from ..models import Rol
 from ..security import auth, ratelimit
 from .contexto import Contexto
 from .programados import puede_programar
+
+log = get_logger("fisherboy.api")
 
 # Cookie de transacción OIDC (verifier/state/nonce) en modo federado.
 _OIDC_COOKIE = "fb_oidc"
@@ -125,6 +128,18 @@ def registrar_me(app: FastAPI, ctx: Contexto) -> None:
     settings = ctx.settings
     _ajustes_ia = ctx.ajustes_ia
 
+    def _programar(request: Request, role: str) -> int:
+        """Cuántos programados admite quien pregunta. Si es alguien con nombre y su rol ya no
+        programa, lo que tenía se pausa: corre con el rol con el que se guardó, y ya no
+        podría entrar a frenarlo."""
+        dueno = auth.dueno_de(request)
+        if not puede_programar(dueno):
+            return 0
+        tope = int(auth.caps_for(role).get("programar") or 0)
+        if tope <= 0 and ctx.programados.disponible() and ctx.programados.pausar_los_de(dueno):
+            log.warning("programados pausados: el rol ya no programa", extra={"rol": role})
+        return tope
+
     @app.get("/api/me")
     async def me(request: Request):
         role = auth.role_from_request(request)
@@ -160,8 +175,7 @@ def registrar_me(app: FastAPI, ctx: Contexto) -> None:
                           if auth.dueno_de(request) is not None else 0),
                 # Cuántos programados admite este rol; 0 = no programa (tampoco quien no
                 # puede volver a verlos: un visitante anónimo, una sesión sin persona).
-                "programar": (int(auth.caps_for(role).get("programar") or 0)
-                              if puede_programar(auth.dueno_de(request)) else 0),
+                "programar": _programar(request, role),
                 # Qué le falta al servidor para que haya programados: "clave" (SECRET_KEY),
                 # "almacen" (un volumen de datos) o null.
                 "programar_falta": ctx.programados.falta(),
