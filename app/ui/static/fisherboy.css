@@ -679,6 +679,46 @@ th[aria-sort="descending"] .tabla-orden svg { transform: rotate(180deg); }
 #lote-filas .facts, #lote-lista .facts { flex-wrap: nowrap; }
 @media (prefers-reduced-motion: reduce) { .lote-progreso > span { transition: none; } }
 
+/* Programados: la tabla, sus corridas debajo y el formulario en una ventana. */
+.nav-it { position: relative; }
+.nav-it .nav-num { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; line-height: 1;
+  font-variant-numeric: tabular-nums; background: var(--accent); color: var(--on-accent); }
+/* Con el menú plegado queda sobre el icono. */
+:root[data-nav="min"] .nav-it .nav-num { position: absolute; top: 2px; right: 5px; min-width: 15px; height: 15px; padding: 0 4px; font-size: 10px; }
+@media (max-width: 760px) {
+  :root[data-nav="min"] .nav-it .nav-num { position: static; min-width: 18px; height: 18px; padding: 0 5px; font-size: 11px; }
+}
+.prog-como { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin: 0 0 12px; }
+/* Seis columnas que entran en una pantalla común sin correr la tabla de costado: el nombre se
+   queda con el ancho que sobra (debajo, cada cuánto y la dirección, que se corta con puntos
+   suspensivos) y las fechas van en dos renglones, día y hora. */
+.tabla-t td.prog-quien { width: 100%; min-width: 24ch; max-width: 0; }
+.prog-nombre { display: block; font-weight: 560; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prog-sub { display: flex; gap: 6px; margin-top: 2px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.prog-cada { flex: none; }
+.prog-dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 11.5px; line-height: 1.6; }
+#prog-tabla .tabla-t th { white-space: normal; }
+#prog-tabla .hist-cuando { display: inline-block; max-width: 11ch; white-space: normal; overflow-wrap: normal; }
+.prog-nuevo { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 1; vertical-align: middle;
+  background: var(--accent); color: var(--on-accent); }
+.prog-que { font-size: 13px; color: var(--muted-2); }
+.prog-que.cambio { color: var(--text); font-weight: 560; }
+#prog-tabla .facts, #prog-corridas-tabla .facts { flex-wrap: nowrap; }
+#prog-corridas { margin-top: 16px; }
+#prog-corridas > .help { margin: 0 0 12px; }
+.prog-card { width: min(540px, 94vw); max-height: calc(100vh - 48px); overflow-y: auto; }
+.prog-card .field { margin-top: 14px; }
+.prog-card .field input, .prog-card .field select, .prog-card .field textarea { width: 100%; }
+.prog-card .field textarea { display: block; resize: vertical; }
+.prog-card .field > .help, .prog-card form > .help { margin: 6px 0 0; }
+.prog-card .switch { margin-top: 10px; font-size: 13px; }
+.prog-url { margin: 0; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prog-fila { display: flex; flex-wrap: wrap; gap: 0 12px; }
+.prog-fila > .field { flex: 1 1 130px; min-width: 0; }
+.vista-aviso.error { background: color-mix(in srgb, var(--err) 9%, var(--card-2)); border-color: color-mix(in srgb, var(--err) 34%, var(--border)); }
+
 /* Menú de usuario: el nombre de quien entró por el hub, arriba del rol. */
 .menu-nombre {
   display: block; max-width: 220px; margin-bottom: 5px;

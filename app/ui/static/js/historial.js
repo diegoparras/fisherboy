@@ -13,6 +13,7 @@
     ["ver", "hist.ver", svg(`<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>`)],
     ["bajar", "hist.bajar", svg(`<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>`)],
     ["relanzar", "hist.relanzar", svg(`<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>`)],
+    ["programar", "hist.programar", svg(`<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6M12 2v3"/>`)],
     ["borrar", "hist.borrar", svg(`<path d="M3 6h18M8 6V4h8v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/>`)],
   ];
   let filas = [], topes = { dias: 0, maximo: 0 }, hayTabla = false;
@@ -55,7 +56,9 @@
       return `<span class="hist-estado ${f.estado === "ok" ? "ok" : "error"}">${tablaEsc(T("status." + f.estado))}</span>${nota}`;
     }
     if (col === "bytes") return tablaEsc(tamano(f.bytes));
-    return `<span class="facts">` + ACCIONES.map(([accion, clave, icono]) => {
+    // «Programar este trabajo» sólo para quien puede programar en este servidor.
+    const programa = !!(window.progPuede && window.progPuede());
+    return `<span class="facts">` + ACCIONES.filter(([accion]) => accion !== "programar" || programa).map(([accion, clave, icono]) => {
       const nombre = tablaEsc(T(clave));
       return `<button type="button" class="fbtn ghost${accion === "borrar" ? " peligro" : ""}" data-hist="${accion}" data-id="${tablaEsc(f.id)}" title="${nombre}" aria-label="${nombre}">${icono}</button>`;
     }).join("") + `</span>`;
@@ -143,7 +146,9 @@
     }, T("hist.borrar"));
   });
 
-  const HACER = { ver, bajar, relanzar, borrar };
+  function programar(f) { if (window.progProgramar) window.progProgramar(f); }
+
+  const HACER = { ver, bajar, relanzar, programar, borrar };
   caja.addEventListener("click", async (e) => {
     const b = e.target.closest("button[data-hist]");
     if (!b) return;

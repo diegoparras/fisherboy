@@ -10,6 +10,7 @@ const VISTAS = {
   "redes": { grupo: "scrapear", clave: "redes", form: true },
   "video-y-audio": { grupo: "scrapear", clave: "video", form: true, puede: (s) => !!s.media },
   "lote": { grupo: "scrapear", clave: "lote", form: true, puede: (s) => s.lotes > 0 },
+  "programados": { grupo: "scrapear", clave: "programados", puede: (s) => s.programar > 0 },
   "historial": { grupo: "scrapear", clave: "historial", puede: (s) => !!s.historial },
   "modelo-de-ia": { grupo: "sistema", clave: "ia", solo: "dios" },
   "navegador-en-la-nube": { grupo: "sistema", clave: "nube", solo: "dios" },
@@ -18,7 +19,7 @@ const VISTAS = {
 // El texto del botón de enviar, según la vista del formulario («Lote» tiene su propio botón).
 const ENVIAR = { "una-pagina": "form.submit", "rastrear": "enviar.rastrear", "redes": "enviar.redes", "video-y-audio": "enviar.video" };
 
-let SESION = null;        // { rol, caps, media, historial, lotes } — lo que dijo /api/me. null = todavía no se sabe.
+let SESION = null;        // { rol, caps, media, historial, lotes, programar, programarFalta } — lo que dijo /api/me. null = todavía no se sabe.
 let vistaVisible = null;
 const ganchos = { entrar: {}, salir: {} };
 
