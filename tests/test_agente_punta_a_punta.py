@@ -45,6 +45,22 @@ VARIABLES = "cuit_login=20111111112\ncuit=20111111112\nrango=01/11/2026 - 18/11/
 
 
 @pytest.fixture
+def chromium_propio():
+    """Un Chromium sólo para esta prueba, que se cierra al terminar. El de toda la corrida
+    (`chromium`) deja abierto el bucle de eventos de Playwright en el hilo principal, y como
+    este archivo corre antes que los de MCP, sus `asyncio.run()` fallarían."""
+    try:
+        from playwright.sync_api import sync_playwright
+        pw = sync_playwright().start()
+        navegador = pw.chromium.launch()
+    except Exception:  # noqa: BLE001  # pragma: no cover
+        pytest.skip("Chromium de Playwright no disponible")
+    yield navegador
+    navegador.close()
+    pw.stop()
+
+
+@pytest.fixture
 def servidor_agente(tmp_path):
     """La app en modo standalone con el agente prendido para 127.0.0.1 (donde vive la maqueta)
     y un almacén en disco, para las recetas y el historial."""
@@ -71,8 +87,9 @@ def servidor_agente(tmp_path):
     hilo.join(timeout=5)
 
 
-def test_de_la_pantalla_a_la_receta_guardada_y_al_historial(chromium, servidor_agente, portal_maqueta):
-    ctx = chromium.new_context(viewport={"width": 1280, "height": 900}, locale="es-AR")
+def test_de_la_pantalla_a_la_receta_guardada_y_al_historial(chromium_propio, servidor_agente,
+                                                             portal_maqueta):
+    ctx = chromium_propio.new_context(viewport={"width": 1280, "height": 900}, locale="es-AR")
     ctx.add_init_script(f"try {{ localStorage.setItem('fb-version-vista', '{__version__}'); }} catch (e) {{}}")
     pagina = ctx.new_page()
     errores = []
