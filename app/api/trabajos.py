@@ -29,6 +29,8 @@ from .contexto import Contexto
 log = get_logger("fisherboy.api")
 
 _RANK = {"humano": 0, "angel": 1, "dios": 2}
+# Lo único que un artefacto puede mostrar en el navegador (lo demás se baja).
+_PARA_VER = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "pdf": "application/pdf"}
 
 
 def _effective_role(request: Request, body_rol, session: str | None = None) -> str:
@@ -149,9 +151,14 @@ def registrar(app: FastAPI, ctx: Contexto, reversible: Callable[[], object]) -> 
             if not blob:
                 raise HTTPException(status_code=404,
                                     detail="el archivo expiró o no está disponible")
-        ctype = "application/pdf" if name.endswith(".pdf") else "image/png"
-        return Response(content=blob, media_type=ctype,
-                        headers={"Content-Disposition": f'inline; filename="{name}"'})
+        # Se abren en el navegador sólo una imagen o un PDF. Cualquier otra cosa (un .html que
+        # bajó el agente, por ejemplo) se baja: abierta desde este mismo sitio, correría su
+        # código con la sesión de quien la mira.
+        ctype = _PARA_VER.get(name.rsplit(".", 1)[-1].lower() if "." in name else "")
+        disposicion = "inline" if ctype else "attachment"
+        return Response(content=blob, media_type=ctype or "application/octet-stream",
+                        headers={"Content-Disposition": f'{disposicion}; filename="{name}"',
+                                 "X-Content-Type-Options": "nosniff"})
 
     @app.post("/api/revert")
     async def revert(req: RevertRequest, request: Request):

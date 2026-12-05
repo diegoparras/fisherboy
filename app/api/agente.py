@@ -1,5 +1,6 @@
 """Rutas de la sesión de agente: receta + IA + humano (docs/AGENT.md).
 
+- `GET    /api/agent`                           las sesiones del dueño (para retomar una)
 - `POST   /api/agent/start`                     abre una sesión
 - `GET    /api/agent/{token}`                   resumen del estado
 - `GET    /api/agent/{token}/frame`             la última foto (con espera larga opcional)
@@ -19,6 +20,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 
 from .. import ajustes_ia
 from ..logging import get_logger
+from ..security import auth
 from .contexto import Contexto
 
 # El mismo nombre de siempre: todo lo que registra la API sale como `fisherboy.api`.
@@ -79,6 +81,14 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
             cfg_ia = _ajustes_ia().vigente()
             if cfg_ia is not None:
                 llm = ajustes_ia.cliente_para(cfg_ia)
+        rol = auth.role_from_request(request) or ""
+        historial = ctx.historial
+
+        def _al_terminar(ses_terminada) -> None:
+            # La fila queda a nombre de quien la abrió, con el rol de ese momento.
+            if historial is not None:
+                historial.guardar_agente(ses_terminada, dueno=dueno, rol=rol)
+
         try:
             token, ses = browser_agent.abrir(
                 url, dueno=dueno, receta=body.get("receta") or [],
@@ -86,13 +96,24 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
                 dominios=dominios, ia=bool(llm), objetivo=str(body.get("objetivo") or ""),
                 llm_complete=llm, allow_private=settings.allow_private_targets,
                 locale=settings.browser_locale, session=session, mantener=bool(body.get("mantener")),
-                store=_login_store() if session else None, traza=bool(body.get("traza")))
+                store=_login_store() if session else None, traza=bool(body.get("traza")),
+                al_terminar=_al_terminar)
         except browser_agent.AgentError as e:
             raise HTTPException(status_code=429 if "sesiones" in str(e) else 400,
                                 detail=str(e)) from e
         log.info("sesión de agente abierta", extra={"ia": bool(llm), "pasos": len(body.get("receta") or [])})
         return {"token": token, "estado": ses.estado, "ia": bool(llm),
                 "ancho": browser_agent.ANCHO, "alto": browser_agent.ALTO}
+
+    @app.get("/api/agent")
+    async def agent_lista(request: Request):
+        """Las sesiones del dueño (vivas o terminadas hace poco), para retomar una después de
+        recargar la página. `encendido`: si el servidor tiene el agente prendido."""
+        from ..net import browser_agent
+        dueno = _login_ident(request)
+        encendido = bool(settings.agent_allowed_domains)
+        return {"encendido": encendido, "max": browser_agent.MAX_SESIONES,
+                "sesiones": browser_agent.listar(dueno) if encendido else []}
 
     @app.get("/api/agent/{token}")
     async def agent_status(token: str, request: Request):

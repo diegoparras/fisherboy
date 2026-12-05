@@ -13,6 +13,36 @@ del servidor que:
 Sirve para cualquier sitio de la allowlist: un portal con login, un trámite con captcha,
 un listado que se exporta.
 
+## Desde la pantalla
+
+Con la interfaz web (`APP_MODE=standalone`), el menú suma el grupo **Agente** para los roles con
+`capture`. Con `AGENT_ALLOWED_DOMAINS` vacío, «En vivo» dice que el agente está apagado y cómo
+prenderlo; «Recetas» y «Sesiones» funcionan igual.
+
+- **En vivo.** Un formulario arma el `start`: dirección, dominios (obligatorios si el servidor
+  está en `*`), una sesión guardada, la receta (pegada a mano o elegida de «Recetas»), las
+  variables (`nombre=valor`, una por línea), los secretos que la receta pide con
+  `{{secret:...}}` (en campos de clave que se vacían al arrancar; la pantalla no los guarda en
+  ningún lado, y si el navegador ofrece recordar la clave, conviene decirle que no), el objetivo para la IA y los interruptores de `ia`, `mantener` y `traza`. Al
+  arrancar se ve la pantalla del navegador del servidor casi al instante, con el estado, la
+  dirección en la que está y el log. «Tomar el control» deja hacer clic, escribir, hacer
+  scroll y navegar; «Devolverle el control» se lo pasa de nuevo a la receta o a la IA. Si la sesión pide un
+  OK para algo que no se deshace, aparece qué y por qué, con «Dar el OK» y «Negarlo». Al terminar
+  quedan el resumen, los archivos que bajó, las respuestas JSON capturadas y la receta sugerida
+  con «Guardar en Recetas». Si recargás la página, la sesión que estaba viva se retoma.
+- **Recetas.** La biblioteca de recetas de cada persona: nombre, sitio, cantidad de pasos y
+  cuándo cambió. Se crean, editan, duplican, exportan a un `.json`, importan desde uno y se
+  borran; «Correr en vivo» abre «En vivo» con la receta cargada. Nunca guardan el valor de un secreto,
+  sólo su nombre.
+- **Sesiones.** Los logins guardados (los mismos que usan los trabajos con `session`): nombre,
+  sitio, cuándo se guardó y cuándo vence. Se borran desde ahí y «Nueva» abre el login en
+  pantalla. Nunca se muestran sus cookies.
+
+Las tablas de «Recetas» y «Sesiones» tienen filtro, orden y paginación. Al cerrar la sesión
+de la pantalla, «En vivo» olvida el formulario y lo que dejó la última sesión. Una sesión de agente que termina sola deja
+su fila en el **Historial** (tipo «Agente»): dirección, resumen, error, pasos y archivos; sin
+la traza, las variables ni los secretos. «Volver a lanzar» abre «En vivo» con esa dirección.
+
 ## API
 
 Todas exigen un rol con `capture` (el `API_TOKEN` de servicio sirve). La sesión es del dueño
@@ -21,6 +51,7 @@ que la abrió: la de otro devuelve 404.
 | Método | Ruta | Qué hace |
 |---|---|---|
 | POST | `/api/agent/start` | Abre la sesión. Body abajo. Devuelve `{token, estado, ia, ancho, alto}` |
+| GET | `/api/agent` | Las sesiones del dueño, vivas o terminadas hace poco: `{encendido, max, sesiones: [{token, estado, url, ia, hace_s, inicio, dominios}]}` (`url` es donde está ahora; `inicio` y `dominios`, con qué arrancó). Sirve para retomar una después de recargar |
 | GET | `/api/agent/{t}` | Estado, log, archivos y capturas (sin secretos) |
 | GET | `/api/agent/{t}/frame?desde=N` | Última foto JPEG. 204 si no cambió desde `N`, 202 si todavía no hay. Con `esperar_ms`, espera la próxima (ver abajo) |
 | POST | `/api/agent/{t}/event` | Evento humano. 409 si la sesión no está en modo humano |
@@ -225,3 +256,28 @@ quien abrió la sesión y solo lo baja ella.
   `{{secret:...}}`, sin conocerlas.
 - **Captchas.** No se saltean: `human_if` o la propia IA (`human`) pausan y espera a una
   persona.
+
+## Recetas y sesiones guardadas
+
+Las dos con la misma puerta que el agente (`capture`). Lo de otro dueño es 404, también para
+`dios`.
+
+| Método | Ruta | Qué hace |
+|---|---|---|
+| GET | `/api/recetas` | `{recetas, tope, disponible}`; cada receta sin sus pasos |
+| POST | `/api/recetas` | Crea una: `{nombre, url, dominios, pasos}`. 201 con la receta |
+| GET | `/api/recetas/{id}` | Una receta, con sus pasos |
+| PUT | `/api/recetas/{id}` | La cambia (mismo cuerpo que al crear) |
+| DELETE | `/api/recetas/{id}` | La borra. 204 |
+| GET | `/api/sesiones` | `{sesiones: [{nombre, sitio, actualizada, vence}], persistentes}`. Nunca el estado ni las cookies |
+| DELETE | `/api/sesiones/{nombre}` | La borra del almacén y de Redis. 204 o 404 |
+
+- Los pasos pasan por el mismo validador que el `start`: un paso inválido es 400 y dice cuál
+  («Paso #2: ...»). Un paso de clave (`secret: true`) con el texto escrito a mano también es 400:
+  en una receta las claves van como `{{secret:nombre}}`.
+- Tope por dueño: `RECETAS_MAX` (200); pasado, 409. Cada receta, hasta 64 KB.
+- Las recetas viven en el almacén (`DATA_DIR`); sin él, la lista dice `disponible: false` y
+  crear, cambiar o borrar da 503. `persistentes: false` en las
+  sesiones avisa que viven en memoria y se pierden al reiniciar.
+- El sitio de una sesión se deduce de sus cookies y va cifrado en el almacén, como el resto de
+  la fila.

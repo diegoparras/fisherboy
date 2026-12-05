@@ -17,10 +17,12 @@ from .api import (
     agente,
     cloudflare,
     descargas,
+    guardadas,
     historial,
     login_pantalla,
     lotes,
     programados,
+    recetas,
     redes,
     sesion,
     sistema,
@@ -36,6 +38,7 @@ from .lotes import Lotes
 from .privacy_policy import PrivacyPolicy, get_policy
 from .programados import Programados
 from .queue import JobQueue, get_queue
+from .recetas import Recetas
 from .recolector import Recolector
 from .security import auth
 
@@ -273,7 +276,8 @@ def create_app(
 
     ctx = Contexto(settings=settings, queue=_queue, ajustes_ia=_ajustes_ia,
                    almacen=_almacen, historial=_historial, recolector=_recolector,
-                   lotes=_lotes, programados=_programados, disparador=_disparador)
+                   lotes=_lotes, programados=_programados, disparador=_disparador,
+                   recetas=Recetas(_almacen, maximo=settings.recetas_max))
     app.state.ctx = ctx
 
     # El orden de registro es el de siempre y no se toca: es el orden en que se prueban las rutas
@@ -291,6 +295,8 @@ def create_app(
     descargas.registrar_archivos(app, ctx)
     login_pantalla.registrar(app, ctx)
     agente.registrar(app, ctx)
+    recetas.registrar(app, ctx)
+    guardadas.registrar(app, ctx)
     login_pantalla.registrar_vnc(app, ctx)
     descargas.registrar_medios(app, ctx)
     redes.registrar(app, ctx)

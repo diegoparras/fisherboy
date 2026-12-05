@@ -596,3 +596,73 @@ def test_borrar_todo_pide_confirmacion_y_vacia(abrir_ui):
     assert p.locator("#hist-resumen").inner_text().startswith("0 guardados")
     assert not p.locator("#hist-borrar-todo").is_visible()
     assert p.errores == []
+
+
+# --------------------------------------------------------------------------- sesiones de agente
+def _con_programar(falso):
+    """El historial de mentira, con un servidor que además deja programar."""
+    def antes(pagina):
+        falso(pagina)
+        pagina.route("**/api/me", lambda r: r.fulfill(json={**r.fetch().json(), "programar": 10,
+                                                                   "programar_falta": None}))
+    return antes
+
+
+@pytest.mark.browser
+def test_una_sesion_de_agente_se_ve_como_tal_y_no_se_programa(abrir_ui):
+    agente = _fila(2, vista="agente", origen="agente", pedido={"url": "https://portal.example.com/"})
+    p = abrir_ui("#/historial", antes=_con_programar(Falso([agente, _fila(1)])))
+    p.wait_for_selector("#hist-tabla .paginador")
+    assert _celdas(p, 3)[0] == p.evaluate("T('nav.g.agente')")
+    nombres = [b.get_attribute("data-hist") for b in _accion(p, "ver", 0).locator("xpath=..").locator("button").all()]
+    assert "programar" not in nombres and "relanzar" in nombres
+    otra = [b.get_attribute("data-hist") for b in _accion(p, "ver", 1).locator("xpath=..").locator("button").all()]
+    assert "programar" in otra
+
+
+@pytest.mark.browser
+def test_volver_a_pedir_una_sesion_de_agente_abre_en_vivo(abrir_ui):
+    agente = _fila(2, vista="agente", origen="agente", url="https://portal.example.com/inicio",
+                   pedido={"url": "https://portal.example.com/inicio"})
+    p = _abrir(abrir_ui, Falso([agente]))
+    _accion(p, "relanzar").click()
+    assert p.evaluate("location.hash") == "#/en-vivo"
+    assert p.locator("#ag-url").input_value() == "https://portal.example.com/inicio"
+
+
+@pytest.mark.browser
+def test_sin_el_agente_volver_a_pedir_una_sesion_cae_en_una_pagina(abrir_ui):
+    from tests.conftest import ME_HUMANO
+    agente = _fila(2, vista="agente", origen="agente", pedido={"url": "https://portal.example.com/"})
+    p = _abrir(abrir_ui, Falso([agente]), me={**ME_HUMANO, "historial": True})
+    _accion(p, "relanzar").click()
+    assert p.evaluate("location.hash") == "#/una-pagina"
+    assert p.locator("#url").input_value() == "https://portal.example.com/"
+
+
+@pytest.mark.browser
+def test_ver_una_sesion_de_agente_que_fallo_muestra_el_error_los_pasos_y_los_archivos(abrir_ui):
+    agente = _fila(2, vista="agente", origen="agente", estado="error")
+    sobre = _sobre(2, status="error", error="El portal no contestó.",
+                   content_md="## Pasos\n\n1. click #entrar", meta={"origen": "agente",
+                                                                     "artifact_names": ["comprobantes.csv"]})
+    p = _abrir(abrir_ui, Falso([agente], sobres=[sobre]))
+    _accion(p, "ver").click()
+    p.wait_for_selector("#result-wrap:not(.hidden)")
+    cuerpo = p.locator("#result-body")
+    texto = cuerpo.inner_text()
+    assert "El portal no contestó." in texto and "click #entrar" in texto
+    assert "comprobantes.csv" in texto
+
+
+@pytest.mark.browser
+def test_un_archivo_que_no_es_imagen_no_se_pinta_como_imagen(abrir_ui):
+    agente = _fila(2, vista="agente", origen="agente")
+    sobre = _sobre(2, meta={"origen": "agente", "artifact_names": ["comprobantes.csv", "foto.png"]})
+    p = _abrir(abrir_ui, Falso([agente], sobres=[sobre]))
+    _accion(p, "ver").click()
+    p.wait_for_selector("#result-wrap:not(.hidden)")
+    srcs = p.eval_on_selector_all("#result-body .shots img", "es => es.map(e => e.getAttribute('src'))")
+    assert len(srcs) == 1 and srcs[0].endswith("/foto.png")
+    assert p.locator("#result-body .shots a").count() == 2
+    assert p.locator("#result-body .flabel").first.text_content() == p.evaluate("T('res.archivos', { n: 2 })")

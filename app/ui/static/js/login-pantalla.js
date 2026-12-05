@@ -10,6 +10,7 @@
   const urlEl = document.getElementById("rb-url"), estadoEl = document.getElementById("rb-status");
   const tipeo = document.getElementById("rb-typing");
   let token = null, timer = null, W = 1280, H = 800, blobPrev = null, seq = 0;
+  let alGuardar = null;           // quién abrió la ventana y quiere saber cuándo se guardó
 
   const decir = (t, malo) => { estadoEl.textContent = t || ""; estadoEl.style.color = malo ? "var(--err)" : ""; };
 
@@ -49,6 +50,7 @@
 
   function cerrar(avisar) {
     parar();
+    alGuardar = null;
     if (token && avisar) {
       fetch(`/api/browser-login/${token}`, { method: "DELETE" }).catch(() => {});
     }
@@ -105,8 +107,10 @@
   document.getElementById("rb-save").addEventListener("click", async () => {
     if (!token) return;
     // Si no le pusiste nombre, se deduce del dominio donde estás: "youtube.com" → "youtube".
+    // Abierto desde otra vista (Sesiones), el nombre ya vino de ahí: el campo del formulario
+    // de scrapear no se toca, o el próximo trabajo saldría con esa sesión.
     const campo = document.getElementById("session");
-    if (!(campo.value || "").trim()) {
+    if (!alGuardar && !(campo.value || "").trim()) {
       try {
         const h = new URL(urlEl.value).hostname.replace(/^www\./, "");
         campo.value = h.split(".")[0] || "sesion";
@@ -117,19 +121,18 @@
       const r = await fetch(`/api/browser-login/${token}/save`, { method: "POST" });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.detail || "no se pudo guardar");
+      const avisar = alGuardar;
       cerrar(false);
-      showError(`Sesión "${d.session}" guardada. Los próximos jobs con ese nombre entran ` +
-                `ya logueados.`, "Listo");
+      if (avisar) avisar(d.session);
+      else showError(`Sesión "${d.session}" guardada. Los próximos jobs con ese nombre entran ` +
+                     `ya logueados.`, "Listo");
     } catch (e) { decir(e.message, true); }
   });
 
   // --- abrir
-  document.getElementById("btn-login-nav").addEventListener("click", async () => {
-    // Sin requisitos para abrir: es un navegador. La URL sale del formulario si la pusiste,
-    // y si no arranca en una página en blanco y navegás desde la barra de adentro. El nombre
-    // de sesión recién hace falta al guardar (y si falta, se deduce del dominio).
-    const nombre = (document.getElementById("session").value || "").trim() || "sesion-temporal";
-    const url = (form.url.value || "").trim() || "https://www.google.com";
+  // `guardado(nombre)`, si viene, se llama al guardar en lugar del cartel de siempre.
+  async function abrir(url, nombre, guardado) {
+    alGuardar = guardado || null;
     modal.classList.remove("hidden");
     espera.hidden = false; img.hidden = true;
     decir("");
@@ -148,6 +151,15 @@
       cerrar(false);
       showError(e.message, "No se pudo abrir");
     }
+  }
+  window.abrirLoginPantalla = abrir;
+  document.getElementById("btn-login-nav").addEventListener("click", () => {
+    // Sin requisitos para abrir: es un navegador. La URL sale del formulario si la pusiste,
+    // y si no arranca en una página en blanco y navegás desde la barra de adentro. El nombre
+    // de sesión recién hace falta al guardar (y si falta, se deduce del dominio).
+    const nombre = (document.getElementById("session").value || "").trim() || "sesion-temporal";
+    const url = (form.url.value || "").trim() || "https://www.google.com";
+    abrir(url, nombre);
   });
 
   window.addEventListener("keydown", (e) => {

@@ -3,6 +3,35 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 Versionado semántico. Cada versión publicada tiene su sección: sin ella, el CI no publica.
 
+## [1.23.0] - 2026-12-05
+
+### Agregado
+- **El agente tiene pantalla.** En el menú hay un grupo nuevo, «Agente», con tres pantallas
+  para quien puede capturar.
+- **En vivo.** Armás la sesión con un formulario (dirección, dominios, una sesión guardada, la
+  receta, variables, secretos, objetivo para la IA) y ves el navegador del servidor casi al
+  instante. Podés tomar el control (clic, escribir, scroll, ir a otra dirección) y
+  devolverlo, darle o negarle el OK a lo que no se deshace y, al terminar, bajar los archivos,
+  ver las respuestas capturadas y guardar la receta sugerida. Si recargás, la sesión se
+  retoma. Los secretos se escriben en campos de clave y se vacían al arrancar: la pantalla no
+  los guarda en ningún lado. Al cerrar la sesión de la pantalla, «En vivo» olvida el
+  formulario y lo que dejó la última sesión.
+- **Recetas.** Una biblioteca de recetas por persona: crear, editar, duplicar, exportar a
+  `.json`, importar y borrar; «Correr en vivo» la abre en «En vivo». Tope por persona con
+  `RECETAS_MAX` (200). Nunca guardan el valor de un secreto.
+- **Sesiones.** Los logins guardados, con su sitio, cuándo se guardaron y cuándo vencen. Se
+  borran desde ahí, y «Nueva» abre el login en pantalla. Nunca se muestran sus cookies.
+- **El historial suma las sesiones del agente.** Una que termina sola deja su fila (tipo
+  «Agente») con la dirección, el resumen, los pasos y los archivos; «Volver a lanzar» abre
+  «En vivo». Sin la traza, las variables ni los secretos.
+- Rutas nuevas: `GET /api/agent` (las sesiones del dueño), `/api/recetas` y `/api/sesiones`.
+  Ver `docs/AGENT.md`.
+
+### Seguridad
+- **Los archivos de un trabajo sólo se muestran en el navegador si son imagen o PDF.** Lo
+  demás (por ejemplo un `.html` que bajó el agente) sale como descarga, con `nosniff`: abierto
+  desde el mismo sitio, podía correr su código.
+
 ## [1.22.1] - 2026-12-05
 
 ### Arreglado

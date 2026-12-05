@@ -147,6 +147,8 @@ class Settings:
         self.programado_min_minutos = max(1, int(e.get("PROGRAMADO_MIN_MINUTOS", "60")))
         self.programado_cada_s = max(1, int(e.get("PROGRAMADO_CADA_S", "30")))
         self.programado_corte_s = max(60, int(e.get("PROGRAMADO_CORTE_S", "7200")))
+        # Recetas del agente: cuántas puede guardar cada dueño en su biblioteca.
+        self.recetas_max = max(1, int(e.get("RECETAS_MAX", "200")))
         # La acción `eval` corre JS ARBITRARIO en la página. Apagada por defecto a propósito:
         # un script puede pedirle cosas a la red interna desde el browser del server (un SSRF
         # que esquiva el chequeo de la URL). Encenderla es una decisión consciente, y aun

@@ -38,28 +38,32 @@ function render(sobre) {
   if (m.bytes) chips.push(`${(m.bytes / 1024).toFixed(1)} KB`);
   metaEl.innerHTML = chips.map(c => `<span class="chip">${c}</span>`).join("");
 
+  let html = "";
   if (sobre.status === "error") {
-    bodyEl.innerHTML = `<div class="err-box">${escapeHtml(sobre.error || "Error desconocido")}</div>`;
-    return;
-  }
-  if (sobre.status !== "ok") {
+    html = `<div class="err-box">${escapeHtml(sobre.error || "Error desconocido")}</div>`;
+    // Una sesión de agente que falló igual deja sus pasos y lo que bajó: se muestran abajo.
+    if (m.origen !== "agente") { bodyEl.innerHTML = html; return; }
+  } else if (sobre.status !== "ok") {
     bodyEl.innerHTML = renderProgress(m.progress);
     return;
   }
 
-  let html = "";
   tablasPendientes.length = 0;
   // Un resultado del historial que pasó el tope: quedó la fila, no el contenido.
   if (m.sin_contenido) html += `<p class="vista-aviso">${escapeHtml(T("hist.sinContenido"))}</p>`;
 
   // Capturas que dejaron las acciones. Son bytes: no vienen en el sobre, se piden por su
   // endpoint (con la cookie de sesión, por eso alcanza con un <img src>).
+  // Los de una sesión de agente pueden ser cualquier cosa (.csv, .zip): sólo una imagen se ve.
   const shots = m.artifact_names || [];
+  const esImagen = (n) => /\.(png|jpe?g|gif|webp)$/i.test(n);
   if (shots.length) {
-    html += `<div class="flabel">${shots.length} captura${shots.length === 1 ? "" : "s"}</div><div class="shots">` +
+    const titulo = m.origen === "agente" ? T("res.archivos", { n: shots.length })
+      : `${shots.length} captura${shots.length === 1 ? "" : "s"}`;
+    html += `<div class="flabel">${escapeHtml(titulo)}</div><div class="shots">` +
       shots.map(n => {
         const u = `/api/jobs/${encodeURIComponent(sobre.job_id)}/artifacts/${encodeURIComponent(n)}`;
-        const prev = n.endsWith(".pdf") ? "" : `<img src="${u}" alt="${escapeHtml(n)}" loading="lazy">`;
+        const prev = esImagen(n) ? `<img src="${u}" alt="${escapeHtml(n)}" loading="lazy">` : "";
         return `<a class="shot" href="${u}" target="_blank" rel="noopener">${prev}<span class="shot-name">${escapeHtml(n)}</span></a>`;
       }).join("") + `</div>`;
   }

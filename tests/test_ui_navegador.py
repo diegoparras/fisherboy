@@ -9,11 +9,12 @@ VISTAS = {
     "una-pagina": "Una página", "rastrear": "Rastrear un sitio", "redes": "Redes sociales",
     "video-y-audio": "Video y audio", "lote": "Lote", "programados": "Programados",
     "historial": "Historial",
+    "en-vivo": "En vivo", "recetas": "Recetas", "sesiones": "Sesiones",
     "modelo-de-ia": "Modelo de IA",
     "navegador-en-la-nube": "Navegador en la nube", "novedades": "Novedades",
 }
-SOLO_CON_PERMISO = ["rastrear", "video-y-audio", "lote", "programados", "historial", "modelo-de-ia",
-                    "navegador-en-la-nube"]
+SOLO_CON_PERMISO = ["rastrear", "video-y-audio", "lote", "programados", "historial", "en-vivo",
+                    "recetas", "sesiones", "modelo-de-ia", "navegador-en-la-nube"]
 
 
 def _vista(p):
@@ -93,8 +94,10 @@ def test_dios_ve_todo_el_menu(abrir_ui):
 def test_humano_no_ve_lo_que_no_le_toca(abrir_ui):
     p = abrir_ui(rol="humano")
     assert _visibles(p) == ["una-pagina", "redes", "novedades"]
-    # El grupo «Sistema» sigue a la vista: le queda Novedades.
-    assert p.evaluate("[...document.querySelectorAll('#nav .nav-g')].every(g => !g.classList.contains('hidden'))")
+    # El grupo «Sistema» sigue a la vista: le queda Novedades. «Agente» se va entero.
+    grupos = p.evaluate("[...document.querySelectorAll('#nav .nav-g')]"
+                        ".map(g => [g.dataset.i18n, !g.classList.contains('hidden')])")
+    assert grupos == [["nav.g.scrapear", True], ["nav.g.agente", False], ["nav.g.sistema", True]]
 
 
 @pytest.mark.parametrize("vista", SOLO_CON_PERMISO)

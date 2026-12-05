@@ -49,7 +49,7 @@ function applyCaps(role, caps, authEnabled) {
   // Qué vistas ve este rol en este servidor: el menú lateral muestra sólo esas, y la ruta
   // se vuelve a mirar (un enlace a una vista prohibida cae en la inicial).
   permitirVistas({ rol: role, caps: cap, media: VIDEO_DL || GALLERY_DL || COMMENTS_DL || IG_DATA, historial: HISTORIAL, lotes: LOTES,
-    programar: PROGRAMAR, programarFalta: PROGRAMAR_FALTA });
+    programar: PROGRAMAR, programarFalta: PROGRAMAR_FALTA, agente: AGENTE, agenteAbierto: AGENTE_ABIERTO });
   if (window.progNovedades) window.progNovedades();     // el número del menú: cambios sin ver
 }
 
@@ -90,6 +90,8 @@ async function checkSession() {
     LOTES = Number(d.lotes) || 0;
     PROGRAMAR = Number(d.programar) || 0;
     PROGRAMAR_FALTA = d.programar_falta || null;
+    AGENTE = !!d.agente;
+    AGENTE_ABIERTO = !!d.agente_abierto;
     applyCaps(d.role, d.caps, d.auth_enabled);
     // Sin volumen de datos o sin SECRET_KEY las sesiones guardadas viven sólo en memoria: se
     // le avisa a quien puede guardarlas. Un servidor que no lo informa no dispara el aviso.
@@ -137,6 +139,9 @@ logoutBtn.addEventListener("click", async () => {
   permitirVistas(null);      // sin sesión no queda a la vista nada que dependa del rol
   if (window.loteOlvidar) window.loteOlvidar();
   if (window.progOlvidar) window.progOlvidar();
+  if (window.agenteOlvidar) window.agenteOlvidar();
+  if (window.recetasOlvidar) window.recetasOlvidar();
+  if (window.sesionesOlvidar) window.sesionesOlvidar();
   setUserName("");
   showLogin();
 });

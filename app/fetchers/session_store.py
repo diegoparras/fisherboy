@@ -30,10 +30,14 @@ def _slug(name: str) -> str:
     return _KEY_RE.sub("-", (name or "").strip().lower())[:64]
 
 
-def _key(owner: str, name: str) -> str:
+def _prefijo(owner: str) -> str:
     # El dueño va hasheado: la clave de Redis no tiene por qué exponer el jti de nadie.
     who = hashlib.sha256((owner or "anon").encode("utf-8")).hexdigest()[:16]
-    return f"fisherboy:bsession:{who}:{_slug(name)}"
+    return f"fisherboy:bsession:{who}:"
+
+
+def _key(owner: str, name: str) -> str:
+    return _prefijo(owner) + _slug(name)
 
 
 def _key_fecha(owner: str, name: str) -> str:
@@ -128,6 +132,27 @@ class BrowserSessionStore:
         except Exception:  # noqa: BLE001
             pass
         return True
+
+    def nombres(self, owner: str) -> list[str]:
+        """Los nombres de las sesiones del dueño que hay en Redis. [] si Redis no contesta."""
+        if not self._r:
+            return []
+        prefijo = _prefijo(owner)
+        try:
+            claves = [_texto(k) for k in self._r.scan_iter(match=prefijo + "*", count=200)]
+        except Exception:  # noqa: BLE001
+            return []
+        return sorted({k[len(prefijo):] for k in claves if not k.endswith(":t")})
+
+    def queda(self, owner: str, name: str) -> int | None:
+        """Cuántos segundos le quedan a esta copia. None si no se sabe."""
+        if not (self._r and name):
+            return None
+        try:
+            segundos = int(self._r.ttl(_key(owner, name)))
+        except Exception:  # noqa: BLE001
+            return None
+        return segundos if segundos > 0 else None
 
     def delete(self, owner: str, name: str) -> bool:
         if not (self._r and name):

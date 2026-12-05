@@ -180,4 +180,8 @@ def registrar_me(app: FastAPI, ctx: Contexto) -> None:
                 # "almacen" (un volumen de datos) o null.
                 "programar_falta": ctx.programados.falta(),
                 "sesiones_persistentes": ctx.sesiones_persistentes(),
+                # El agente: si está prendido (AGENT_ALLOWED_DOMAINS) y si es «abierto» (`*`:
+                # cada sesión tiene que decir sus dominios).
+                "agente": bool(settings.agent_allowed_domains),
+                "agente_abierto": settings.agent_allowed_domains == ["*"],
                 "allowed_modes": allowed_modes, "default_mode": app.state.policy._default.value}
