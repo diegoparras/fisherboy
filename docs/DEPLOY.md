@@ -390,6 +390,21 @@ From the API: `GET` and `POST /api/programados` (`{"nombre", "cada", "avisar", "
 `PUT {"activo": false}`), `POST /api/programados/{id}/correr`,
 `GET /api/programados/{id}/corridas` and `GET /api/programados/novedades`.
 
+### Chrome extension: scrape what your browser already has open
+
+From the user menu → **Extension** you download a Chrome extension built for your server. It
+sends Fisherboy the page you are looking at (with what only your browser sees: your login,
+what you clicked) and can lend a site's cookies to a saved session. Every action takes a
+click; the extension talks to your Fisherboy and to no one else.
+
+**What it needs.** The data volume (`DATA_DIR`, API only) and a fixed `SECRET_KEY`: each
+browser is linked with its own token, signed with a key derived from `SECRET_KEY` and
+revocable from the screen. Without them the screen says so and the routes answer `503`. The
+worker needs nothing new. Set **`PUBLIC_URL`** if Fisherboy is reached by more than one
+address: the zip carries the address it talks to.
+
+Install, link, permissions, what it sends and the routes: [docs/EXTENSION.md](EXTENSION.md).
+
 ### AI model: env vars or the UI
 
 LLM extraction (`output_format=json`) and the AI agent need a model. There are two ways to
@@ -538,6 +553,9 @@ Optional add‑ons: `docker-compose.observability.yml` (Prometheus + Loki + Graf
 | `BROWSER_SESSION_TTL_S` | `2592000` | How long a saved browser session lives without being used (30 days). |
 | `AGENT_ALLOWED_DOMAINS` | — | The agent session: empty = off, a list of domains = only those, `*` = each session declares its own. See [docs/AGENT.md](AGENT.md#seguridad). |
 | `RECETAS_MAX` | `200` | Agent recipes saved per owner (the «Recetas» screen and `/api/recetas`). Past that, saving a new one is refused. They need the data volume. API only. |
+| `EXTENSION_TOKEN_DIAS` | `90` | Days a Chrome extension link lasts before it has to be linked again. Needs the data volume and `SECRET_KEY`. API only — see [docs/EXTENSION.md](EXTENSION.md). |
+| `EXTENSION_MAX_MB` | `8` | Largest page (its HTML) the extension can send. API only. |
+| `PUBLIC_URL` | — | The address Fisherboy is reached at (`https://fisherboy.example.com`). The extension zip carries it; when empty it is taken from the request (`X-Forwarded-Proto`/`X-Forwarded-Host`). API only. |
 | `ALLOW_PRIVATE_TARGETS` | `0` | Dev/test only — **disables SSRF protection**. Never in prod. |
 
 Full list with comments: [`.env.example`](../.env.example).

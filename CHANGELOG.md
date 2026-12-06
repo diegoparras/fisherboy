@@ -3,6 +3,38 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 Versionado semántico. Cada versión publicada tiene su sección: sin ella, el CI no publica.
 
+## [2.0.0] - 2026-12-05
+
+### La 2.0 entera
+- **Con esta versión se cierra Fisherboy 2.0.** Lo que trae, sumando las versiones 1.17 a
+  1.23: un menú lateral; lo tuyo (trabajos y sesiones guardadas) es de tu usuario y no del
+  login de turno; las sesiones guardadas sobreviven a un reinicio, cifradas en el disco; el
+  **Historial** de lo que scrapeaste; los **Lotes** de muchas direcciones con las mismas
+  opciones; los **Programados**, que repiten un trabajo solos y avisan si algo cambió; el
+  **Agente** con pantalla («En vivo», «Recetas» y «Sesiones»); y ahora la **extensión de
+  Chrome**.
+
+### Agregado
+- **Extensión de Chrome.** En el menú de tu usuario, «Extensión» baja un zip armado para tu
+  servidor; se carga en Chrome como extensión descomprimida. Todo lo que hace pasa con un
+  clic tuyo y habla sólo con tu Fisherboy.
+- **Pescar la página** tal como la ves (con tu login, después de tus clics) o sólo lo que
+  marcaste. Fisherboy la procesa como cualquier trabajo, con el modo de privacidad y la salida
+  que elijas, y queda en el Historial con origen «extensión». Tope: `EXTENSION_MAX_MB` (8).
+- **Prestar la sesión del sitio**: copia sus cookies a una sesión guardada, para que los
+  trabajos, los programados y el agente entren como vos. Chrome pide permiso para ese sitio y
+  nada más. Pide un rol que pueda capturar.
+- **Abrir en Fisherboy**: lleva la dirección de la pestaña a «Una página», ya cargada.
+- **Cada navegador se vincula con su propio token**, que la página de Fisherboy le pasa sólo
+  a la extensión que lo pidió. En «Extensión» ves tus navegadores vinculados y los podés
+  revocar; el rol `dios` ve los de todos. Un vínculo vence a los `EXTENSION_TOKEN_DIAS` días
+  (90) y se borra solo si tu rol baja. Necesita `DATA_DIR` y `SECRET_KEY`.
+- `PUBLIC_URL`: la dirección pública de Fisherboy, que el zip lleva adentro. Si no está, se
+  toma del pedido.
+- Rutas nuevas: `GET /api/extension.zip`, `/api/extension/vincular`, `/api/extension/vinculos`
+  y, con el token de la extensión, `/api/extension/estado`, `/pagina` y `/sesion`. Ver
+  `docs/EXTENSION.md`.
+
 ## [1.23.0] - 2026-12-05
 
 ### Agregado

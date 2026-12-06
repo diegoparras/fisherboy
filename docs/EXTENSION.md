@@ -1,0 +1,111 @@
+# Extensión de Chrome: pescar lo que tu navegador ya tiene abierto
+
+Hay páginas que Fisherboy no puede traer solo: las que piden login, las que arman su contenido
+con lo que hiciste antes, las que frenan a un navegador del servidor. La extensión hace dos
+cosas desde el navegador de todos los días, siempre con un clic tuyo:
+
+1. **Pescar la página.** Manda a Fisherboy la página tal como la estás viendo (o sólo lo que
+   marcaste) y Fisherboy la procesa como cualquier trabajo: modo de privacidad, Markdown o
+   `llms.txt`, y la fila queda en el **Historial** con origen «extensión».
+2. **Prestar la sesión de un sitio.** Copia las cookies de ese sitio a una **sesión guardada**
+   de Fisherboy, para que los trabajos, los programados y el agente entren como vos sin hacer
+   el login de nuevo en el servidor.
+
+Además, «Abrir en Fisherboy» lleva la dirección de la pestaña a «Una página», ya cargada.
+
+## Qué necesita el servidor
+
+- **`DATA_DIR` con un volumen y `SECRET_KEY` fija.** El vínculo de cada navegador se guarda en
+  el disco y el token se firma con una clave que sale de `SECRET_KEY`. Sin alguno de los dos,
+  la pantalla lo dice y las rutas responden `503`.
+- **Entrar con tu usuario.** Un vínculo es de su dueño: sin un usuario (por ejemplo, una
+  sesión abierta sin clave) no se puede vincular.
+- Opcional: **`PUBLIC_URL`**, la dirección con la que se llega a tu Fisherboy (por ejemplo
+  `https://fisherboy.tu-dominio`). El zip trae esa dirección adentro. Si no está, se toma de
+  la dirección por la que bajaste el zip (con los encabezados `X-Forwarded-Proto` y
+  `X-Forwarded-Host` del proxy). Conviene ponerla si se llega por más de una dirección.
+
+Ver las variables en [DEPLOY.md](DEPLOY.md#environment-reference).
+
+## Instalarla
+
+En Fisherboy, menú de tu usuario → **Extensión** → «Bajar la extensión». Es un zip armado para
+tu servidor: no sirve para otro.
+
+1. Descomprimí el zip en una carpeta que no vayas a borrar.
+2. En Chrome, abrí `chrome://extensions` y activá el «Modo de desarrollador».
+3. Tocá «Cargar descomprimida» y elegí la carpeta.
+
+Chrome no la actualiza sola. Cuando el servidor tiene una versión más nueva, el popup avisa y
+se baja de nuevo desde la misma pantalla (se reemplaza la carpeta y se toca «Actualizar» en
+`chrome://extensions`).
+
+## Vincularla
+
+1. Abrí la extensión y tocá «Vincular». Se abre Fisherboy en una pestaña nueva.
+2. Fisherboy muestra con qué rol vas a quedar vinculado y un nombre para este navegador
+   («Chrome», «Notebook del trabajo»). Confirmás.
+3. El token pasa de esa página a la extensión, y a ninguna otra: la extensión sólo lo acepta
+   si viene de **su** Fisherboy y con el código que ella misma generó al tocar «Vincular».
+   Si la extensión no lo recibe, el vínculo recién creado se borra.
+
+El vínculo vale `EXTENSION_TOKEN_DIAS` días (90). Después, la extensión pide vincular de nuevo.
+
+## Los permisos y para qué son
+
+| Permiso | Para qué |
+|---|---|
+| `activeTab` + `scripting` | Leer la página en la que estás **cuando tocás «Pescar»**. No lee nada por su cuenta. |
+| `storage` | Guardar el token, el código del vínculo mientras se vincula y cuándo fue lo último que mandaste. |
+| Tu Fisherboy (`host_permissions`) | Hablar con tu servidor, y con ningún otro. |
+| `cookies` + el sitio, a pedido | Sólo al tocar «Prestar la sesión»: Chrome te pregunta por **ese** sitio y nada más. Sin tu sí, no se lee ninguna cookie. |
+| `externally_connectable` | Que la página de tu Fisherboy le pueda pasar el token al vincular. |
+
+## Qué manda y qué queda guardado
+
+- **Al pescar** manda la dirección, el título y el HTML que tu navegador ya tiene cargado (o
+  sólo lo marcado). Eso puede incluir datos tuyos que se ven en la página. Fisherboy lo procesa
+  con el modo de privacidad que elijas y guarda el resultado en el **Historial**, como
+  cualquier trabajo (ver `HISTORIAL_DIAS`). El HTML crudo queda en Redis sólo hasta que el
+  worker lo toma. Tope: `EXTENSION_MAX_MB` (8 MB).
+- **Al prestar la sesión** manda las cookies de ese sitio (incluidas las que la página no
+  puede leer). Quedan como cualquier sesión guardada: cifradas en el disco y con una copia de
+  trabajo en Redis. Vencen igual que las otras, sin uso, a los `BROWSER_SESSION_TTL_S`. Quien
+  tiene la sesión entra al sitio como vos: prestá sólo las que necesitás y borralas en
+  «Sesiones» cuando ya no.
+- **El token** vive en el almacenamiento de la extensión. Fisherboy guarda sólo el id del
+  vínculo, su nombre, el dueño, el rol y las fechas; nunca el token.
+- La extensión no manda nada sola, no lee otras pestañas y no habla con otros servidores.
+
+## Revocar
+
+Menú de tu usuario → **Extensión** muestra tus navegadores vinculados (con filtro, orden y
+paginación). «Revocar» borra el vínculo: la próxima vez que la extensión le hable a
+Fisherboy recibe un `401`, borra su token y vuelve a «Vincular». Quien tiene el rol `dios` puede
+ver y revocar los de todos.
+
+Un vínculo también deja de valer si:
+
+- vence;
+- cambia `SECRET_KEY`;
+- **tu rol baja**: si entrás con un rol menor que el del vínculo, el vínculo se borra al
+  entrar.
+
+## Rutas
+
+Con la sesión de la pantalla (cookie):
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /api/extension.zip` | Baja la extensión armada para este servidor. |
+| `POST /api/extension/vincular` | `{"nombre"}` → `{"token", "id", "vence"}`. Lo usa la vista «vincular». |
+| `GET /api/extension/vinculos` | Tus vínculos (`?todos=1`, sólo `dios`: los de todos). |
+| `DELETE /api/extension/vinculos/{id}` | Revoca uno. `204`, o `404` si no está. |
+
+Con el token de la extensión (`Authorization: Bearer fbx_…`; la cookie no sirve acá):
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /api/extension/estado` | La versión del servidor, cuándo vence el vínculo, si el rol puede prestar sesiones y los modos de privacidad que tiene. |
+| `POST /api/extension/pagina` | `{"url", "titulo", "html", "seleccion", "privacy_mode", "output_format"}` → `202 {"job_id", "status"}`. Pasa por el mismo control que un trabajo mandado a mano, con el rol del vínculo. |
+| `POST /api/extension/sesion` | `{"dominio", "nombre", "cookies": [...]}` (como las da `chrome.cookies`) → `{"ok", "session", "vence"}`. Pide un rol con `capture`. Hasta 300 cookies, sólo las de ese sitio. |
