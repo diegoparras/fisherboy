@@ -3,6 +3,12 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 Versionado semántico. Cada versión publicada tiene su sección: sin ella, el CI no publica.
 
+## [Unreleased]
+
+### Arreglado
+- **El pie de la página dice la versión de verdad.** Decía «Fisherboy v1» y «modo standalone»
+  escritos a mano; ahora muestra la versión y el modo que informa el servidor.
+
 ## [2.0.0] - 2026-12-05
 
 ### La 2.0 entera
