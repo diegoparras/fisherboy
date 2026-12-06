@@ -12,15 +12,20 @@ Dos puertas distintas:
 - `GET    /api/extension/estado`          (token) versión, vencimiento y qué puede
 - `POST   /api/extension/pagina`          (token) {url, titulo, html, seleccion, privacy_mode,
                                           output_format} → {job_id}
+- `POST   /api/extension/sesion`          (token) {dominio, nombre, cookies} → {ok, session,
+                                          vence}: las cookies de un sitio, como sesión guardada
 """
 from __future__ import annotations
 
 import json
+import time
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import ValidationError
 
 from .. import __version__
+from ..cookies_extension import COOKIES_MAX, de_chrome
+from ..fetchers.session_store import MAX_STATE_BYTES, _slug
 from ..logging import get_logger
 from ..models import JobRequest, JobStatus
 from ..security import auth, ratelimit
@@ -143,6 +148,35 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
         log.info("página de la extensión encolada",
                  extra={"job_id": sobre.job_id, "mode": sobre.privacy_mode.value, "rol": v.rol})
         return {"job_id": sobre.job_id, "status": JobStatus.PENDIENTE.value}
+
+    @app.post("/api/extension/sesion")
+    async def sesion(request: Request, cuerpo: dict):
+        """Las cookies de un sitio pasan a ser una sesión guardada del dueño del vínculo. Pide
+        lo mismo que abrir un navegador (`capture`). Nunca devuelve las cookies."""
+        v = ctx.vinculo(request)
+        if not auth.caps_for(v.rol).get("capture"):
+            raise HTTPException(status_code=403,
+                                detail=f"Tu rol '{v.rol}' no habilita guardar sesiones.")
+        nombre = _slug(cuerpo.get("nombre") if isinstance(cuerpo.get("nombre"), str) else "")
+        if not nombre.strip("-"):
+            raise HTTPException(status_code=400, detail="Poné un nombre para la sesión.")
+        cookies = cuerpo.get("cookies")
+        if not isinstance(cookies, list) or not cookies:
+            raise HTTPException(status_code=400, detail="No llegó ninguna cookie de ese sitio.")
+        if len(cookies) > COOKIES_MAX:
+            raise HTTPException(status_code=413,
+                                detail=f"Son más de {COOKIES_MAX} cookies: no se guardó nada.")
+        try:
+            estado = {"cookies": de_chrome(cookies, cuerpo.get("dominio")), "origins": []}
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        if len(json.dumps(estado)) > MAX_STATE_BYTES:
+            raise HTTPException(status_code=413, detail="La sesión pesa demasiado: no se guardó.")
+        if not ctx.login_store().save(v.dueno, nombre, estado):
+            raise HTTPException(status_code=503, detail="No se pudo guardar la sesión; probá de nuevo.")
+        log.info("sesión prestada por la extensión", extra={"rol": v.rol})
+        return {"ok": True, "session": nombre,
+                "vence": int(time.time()) + settings.browser_session_ttl_s}
 
 
 def _muy_grande(mb: int) -> str:
