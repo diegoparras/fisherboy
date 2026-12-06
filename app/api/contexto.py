@@ -23,6 +23,9 @@ from ..recetas import Recetas
 from ..recolector import Recolector
 from ..security import auth
 from ..security.ssrf import SSRFError, validate_proxy_url
+from ..vinculos import PREFIJO, Vinculo, Vinculos
+
+SIN_VINCULOS = "La extensión necesita DATA_DIR (un volumen) y SECRET_KEY en el servidor."
 
 
 @dataclass(frozen=True)
@@ -38,6 +41,7 @@ class Contexto:
     programados: Programados  # los trabajos que se repiten solos (viven en el almacén)
     disparador: Disparador  # el hilo que pone en la cola los programados que vencieron
     recetas: Recetas        # la biblioteca de recetas del agente (vive en el almacén)
+    vinculos: Vinculos | None = None  # los navegadores con la extensión vinculada (almacén)
 
     def download_enabled(self) -> None:
         """Corta con 403 si la descarga vía Fisherboy está apagada. La usan descargas y redes."""
@@ -91,3 +95,19 @@ class Contexto:
         if dueno is None:       # no debería pasar: ningún rol anónimo tiene `capture`
             raise HTTPException(status_code=401, detail="Necesitás iniciar sesión.")
         return dueno
+
+    def vinculo(self, request: Request) -> Vinculo:
+        """El vínculo de la extensión que hace el pedido. Sólo cuenta `Authorization: Bearer
+        fbx_...`: la cookie de sesión no abre las rutas de la extensión (si no, cualquier
+        sitio podría mandar páginas en nombre de quien tenga Fisherboy abierto)."""
+        cabecera = request.headers.get("authorization", "")
+        token = cabecera[7:].strip() if cabecera.lower().startswith("bearer ") else ""
+        if not token.startswith(PREFIJO):
+            raise HTTPException(status_code=401, detail="Vinculá la extensión desde Fisherboy.")
+        if self.vinculos is None or not self.vinculos.disponible():
+            raise HTTPException(status_code=503, detail=SIN_VINCULOS)
+        v = self.vinculos.verificar(token)
+        if v is None:
+            raise HTTPException(status_code=401, detail="Este vínculo ya no vale: vinculá la "
+                                                        "extensión de nuevo desde Fisherboy.")
+        return v
