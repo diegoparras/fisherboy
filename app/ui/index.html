@@ -55,6 +55,7 @@
         <span data-i18n="nav.lang">Idioma</span>
         <select class="langsel" id="langsel" aria-label="Idioma"></select>
       </div>
+      <button class="menu-item hidden" id="extBtn" role="menuitem"><span><svg class="mi-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12h-2a2 2 0 1 0 0 4h2v4H4v-4h2a2 2 0 1 0 0-4H4V8h4V6a2 2 0 1 1 4 0v2h8z"/></svg></span><span data-i18n="nav.v.extension">Extensión de Chrome</span></button>
       <button class="menu-item" id="aboutBtn" role="menuitem"><span><svg class="mi-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg></span><span data-i18n="nav.about">Acerca de</span></button>
       <div class="menu-sep"></div>
       <button class="menu-item danger hidden" id="logoutBtn" role="menuitem"><span><svg class="mi-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg></span><span data-i18n="nav.logout">Salir</span></button>
@@ -651,6 +652,51 @@
   </div>
   </section>
 
+  <!-- Extensión de Chrome: bajarla, cómo se instala y los navegadores vinculados
+       (/api/extension/vinculos; nunca sus tokens). extension.js -->
+  <section class="vista hidden" data-vistas="extension">
+  <div class="panel">
+    <p class="vista-aviso hidden" id="ext-falta" role="status" data-i18n="ext.falta">La extensión necesita DATA_DIR (un volumen) y SECRET_KEY en el servidor.</p>
+    <p class="vista-aviso hidden" id="ext-aviso" role="status"></p>
+    <div class="ext-bajar">
+      <a class="fbtn" id="ext-bajar" href="/api/extension.zip" download><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span data-i18n="ext.bajar">Bajar la extensión</span></a>
+    </div>
+    <h3 class="ext-tit" data-i18n="ext.pasos">Cómo se instala</h3>
+    <ol class="ext-pasos">
+      <li data-i18n="ext.paso1">Descomprimí el zip en una carpeta que no vayas a borrar.</li>
+      <li data-i18n="ext.paso2">En Chrome, abrí chrome://extensions y activá el «Modo de desarrollador».</li>
+      <li data-i18n="ext.paso3">Tocá «Cargar descomprimida», elegí la carpeta y abrí la extensión para vincularla.</li>
+    </ol>
+    <p class="help" data-i18n="ext.nota">Chrome no la actualiza sola: cuando haya una versión nueva, la extensión te avisa y la bajás de acá.</p>
+    <h3 class="ext-tit" data-i18n="ext.vinculados">Navegadores vinculados</h3>
+    <div class="hist-barra">
+      <p class="help" id="ext-resumen" role="status"></p>
+      <label class="ext-todos hidden" id="ext-todos"><input type="checkbox" id="ext-todos-check" /> <span data-i18n="ext.todos">Ver los de todos</span></label>
+    </div>
+    <div id="ext-tabla"></div>
+  </div>
+  </section>
+
+  <!-- Vincular: a donde lleva la extensión (#/vincular?ext=…&codigo=…) para recibir su token. -->
+  <section class="vista hidden" data-vistas="vincular">
+  <div class="panel">
+    <p class="vista-aviso hidden" id="vin-aviso" role="status"></p>
+    <form class="ext-vincular hidden" id="vin-form" novalidate>
+      <h3 class="ext-tit" data-i18n="ext.vin.tit">Vincular la extensión a tu cuenta</h3>
+      <p class="help" id="vin-rol"></p>
+      <div class="field">
+        <label for="vin-nombre" data-i18n="ext.vin.nombre">Nombre de este navegador</label>
+        <input id="vin-nombre" type="text" maxlength="60" autocomplete="off" spellcheck="false" value="Chrome" />
+      </div>
+      <div class="ext-botones">
+        <button type="submit" class="fbtn" id="vin-ok"><span data-i18n="ext.vin.confirmar">Confirmar</span></button>
+        <button type="button" class="fbtn ghost" id="vin-no"><span data-i18n="ext.vin.cancelar">Cancelar</span></button>
+      </div>
+    </form>
+    <p class="vista-aviso hidden" id="vin-listo" role="status" data-i18n="ext.vin.listo">Listo: ya podés cerrar esta pestaña y volver a la extensión.</p>
+  </div>
+  </section>
+
   <!-- Modelo de IA (sólo dios; lee y guarda por /api/ajustes/ia) -->
   <section class="vista hidden" id="vista-modelo-de-ia" data-vistas="modelo-de-ia">
   <div class="panel ia-card">
@@ -1055,6 +1101,7 @@
 <script src="/ui/js/agente.js"></script>
 <script src="/ui/js/recetas.js"></script>
 <script src="/ui/js/sesiones.js"></script>
+<script src="/ui/js/extension.js"></script>
 <script src="/ui/js/editor.js"></script>
 <script src="/ui/js/arranque.js"></script>
 </body>

@@ -765,3 +765,14 @@ th[aria-sort="descending"] .tabla-orden svg { transform: rotate(180deg); }
 .ses-nueva .field { margin-top: 10px; }
 .ses-nueva .field input { width: 100%; }
 .ses-nueva .fbtn { margin-top: 10px; }
+
+/* Extensión de Chrome: bajarla, los pasos y los navegadores vinculados; y la vista vincular. */
+.ext-bajar { margin-bottom: 14px; }
+.ext-bajar .fbtn { text-decoration: none; }
+.ext-tit { font-size: 14px; font-weight: 600; margin: 16px 0 8px; }
+.ext-pasos { margin: 0 0 8px; padding-left: 22px; line-height: 1.6; }
+.ext-todos { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.ext-vincular { max-width: 520px; }
+.ext-vincular .field { margin-top: 10px; }
+.ext-vincular .field input { width: 100%; }
+.ext-botones { display: flex; gap: 8px; margin-top: 12px; }

@@ -17,6 +17,8 @@ SOLO_DIOS = {"modelo-de-ia", "navegador-en-la-nube"}
 # Las que dependen del rol o del servidor salen ocultas y el script las muestra con /api/me.
 CON_PERMISO = SOLO_DIOS | {"rastrear", "video-y-audio", "lote", "programados", "historial", "en-vivo", "recetas", "sesiones"}
 DEL_FORMULARIO = ["una-pagina", "rastrear", "redes", "video-y-audio", "lote"]
+# Las que no están en el menú lateral: se llega desde el menú de usuario (o un enlace).
+DEL_MENU_USUARIO = ["extension", "vincular"]
 
 
 @pytest.fixture(scope="module")
@@ -99,18 +101,22 @@ def test_cada_item_tiene_icono_y_nombre(html):
 def test_cada_vista_tiene_una_sola_seccion(html):
     secciones = re.findall(r'<section class="vista[^"]*"[^>]*data-vistas="([\w -]+)"', html)
     cubiertas = [v for s in secciones for v in s.split()]
-    assert sorted(cubiertas) == sorted(VISTAS)
+    assert sorted(cubiertas) == sorted(VISTAS + DEL_MENU_USUARIO)
     assert DEL_FORMULARIO in [s.split() for s in secciones], "las de Scrapear comparten una sección"
 
 
 def test_la_navegacion_declara_las_mismas_vistas(nav_js):
     bloque = re.search(r"const VISTAS = \{(.*?)\n\};", nav_js, re.S).group(1)
     declaradas = re.findall(r'^  "([\w-]+)": \{', bloque, re.M)
-    assert declaradas == VISTAS
+    assert declaradas == VISTAS + DEL_MENU_USUARIO
     for vista in VISTAS:
         linea = re.search(rf'^  "{vista}": \{{(.*)\}},?$', bloque, re.M).group(1)
         assert ('solo: "dios"' in linea) == (vista in SOLO_DIOS), vista
         assert ("puede:" in linea or "solo:" in linea) == (vista in CON_PERMISO), vista
+        assert 'menu: "usuario"' not in linea, vista
+    for vista in DEL_MENU_USUARIO:
+        linea = re.search(rf'^  "{vista}": \{{(.*)\}},?$', bloque, re.M).group(1)
+        assert 'menu: "usuario"' in linea and "puede: (s) => !!s.caps.extension" in linea, vista
 
 
 def test_la_vista_por_defecto_es_una_pagina(nav_js):
@@ -120,7 +126,8 @@ def test_la_vista_por_defecto_es_una_pagina(nav_js):
 def test_el_menu_de_usuario_ya_no_trae_lo_que_paso_al_lateral(html):
     menu = html[html.index('id="headerMenu"'):html.index("</header>")]
     assert 'id="settingsBtn"' not in html
-    for queda in ('id="themeBtn"', 'id="langsel"', 'id="aboutBtn"', 'id="logoutBtn"', 'id="roleBadge"'):
+    for queda in ('id="themeBtn"', 'id="langsel"', 'id="extBtn"', 'id="aboutBtn"', 'id="logoutBtn"',
+                  'id="roleBadge"'):
         assert queda in menu, queda
     assert "nav-it" not in menu
 
@@ -183,7 +190,7 @@ def test_los_textos_nuevos_estan_en_los_siete_idiomas(html, scripts, textos):
 
 
 def test_cada_vista_tiene_nombre_titulo_y_bajada(textos, nav_js):
-    for vista in VISTAS:
+    for vista in VISTAS + DEL_MENU_USUARIO:
         clave = re.search(rf'^  "{vista}": \{{.*?clave: "(\w+)"', nav_js, re.M).group(1)
         for k in (f"nav.v.{clave}", f"vista.{clave}.sub"):
             assert k in textos["es"], k

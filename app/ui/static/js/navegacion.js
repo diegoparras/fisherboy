@@ -3,6 +3,7 @@
 // Cada vista: su grupo del menú, la clave de sus textos (`nav.v.<clave>`, `vista.<clave>.sub`)
 // y, si no es para todos, quién la ve: `solo` un rol, o `puede(sesion)`.
 // `form: true` = es una cara del formulario de scraping (las cinco comparten una sección).
+// `menu: "usuario"` = no está en el menú lateral: se llega desde el menú de usuario (o un enlace).
 const VISTA_INICIAL = "una-pagina";
 const VISTAS = {
   "una-pagina": { grupo: "scrapear", clave: "unaPagina", form: true },
@@ -18,16 +19,20 @@ const VISTAS = {
   "modelo-de-ia": { grupo: "sistema", clave: "ia", solo: "dios" },
   "navegador-en-la-nube": { grupo: "sistema", clave: "nube", solo: "dios" },
   "novedades": { grupo: "sistema", clave: "novedades" },
+  "extension": { grupo: "cuenta", clave: "extension", menu: "usuario", puede: (s) => !!s.caps.extension },
+  "vincular": { grupo: "cuenta", clave: "vincular", menu: "usuario", puede: (s) => !!s.caps.extension },
 };
 // El texto del botón de enviar, según la vista del formulario («Lote» tiene su propio botón).
 const ENVIAR = { "una-pagina": "form.submit", "rastrear": "enviar.rastrear", "redes": "enviar.redes", "video-y-audio": "enviar.video" };
 
 let SESION = null;        // { rol, caps, media, historial, lotes, programar, programarFalta, agente, agenteAbierto } — lo que dijo /api/me. null = todavía no se sabe.
 let vistaVisible = null;
-const ganchos = { entrar: {}, salir: {} };
+const ganchos = { entrar: {}, salir: {}, parametros: {} };
 
 function alEntrar(id, fn) { (ganchos.entrar[id] = ganchos.entrar[id] || []).push(fn); }
 function alSalir(id, fn) { (ganchos.salir[id] = ganchos.salir[id] || []).push(fn); }
+// Cada vez que la ruta lleva a esta vista, con lo que trae después del `?` (vacío si nada).
+function alParametros(id, fn) { (ganchos.parametros[id] = ganchos.parametros[id] || []).push(fn); }
 function vistaActual() { return vistaVisible || VISTA_INICIAL; }
 function etiquetaEnviar() { return T(ENVIAR[vistaActual()] || ENVIAR[VISTA_INICIAL]); }
 
@@ -39,9 +44,14 @@ function vistaPermitida(id) {
   return v.solo ? SESION.rol === v.solo : !!v.puede(SESION);
 }
 
+// La ruta es `#/<vista>` o `#/<vista>?<parámetros>`: la vista es lo de antes del `?`.
 function vistaDelHash() {
-  const m = /^#\/([\w-]+)$/.exec(location.hash);
+  const m = /^#\/([\w-]+)(?:\?.*)?$/.exec(location.hash);
   return m ? m[1] : "";
+}
+function parametrosDelHash() {
+  const i = location.hash.indexOf("?");
+  return new URLSearchParams(i < 0 ? "" : location.hash.slice(i + 1));
 }
 
 // Cambia de vista por la ruta, así el botón Atrás y los enlaces directos funcionan.
@@ -68,6 +78,8 @@ function pintarMenu() {
     if (ve) visibles++;
   });
   cerrarGrupo();                                   // un grupo sin ítems visibles no muestra su título
+  const ext = document.getElementById("extBtn");   // la extensión va en el menú de usuario
+  if (ext) ext.classList.toggle("hidden", !vistaPermitida("extension"));
 }
 
 function pintarCabecera() {
@@ -105,7 +117,12 @@ function mostrarVista(id) {
 // sin tocar la ruta, y cuando llega /api/me se vuelve a mirar.
 function aplicarRuta() {
   const pedida = vistaDelHash();
-  if (VISTAS[pedida] && vistaPermitida(pedida)) { mostrarVista(pedida); return; }
+  if (VISTAS[pedida] && vistaPermitida(pedida)) {
+    mostrarVista(pedida);
+    const ps = parametrosDelHash();
+    (ganchos.parametros[pedida] || []).forEach((f) => f(ps));
+    return;
+  }
   if (!(VISTAS[pedida] && !SESION)) {
     try { history.replaceState(null, "", "#/" + VISTA_INICIAL); } catch (e) {}
   }
@@ -196,6 +213,19 @@ window.addEventListener("keydown", (e) => {
   else if (raiz.getAttribute("data-avanzadas-movil") === "abierto" && !document.querySelector(".modal-back:not(.hidden)")) cerrarAvanzadas();
 });
 window.addEventListener("hashchange", aplicarRuta);
+
+// «Una página» con `?url=`: la precarga (la usa «Abrir en Fisherboy» de la extensión). Sólo
+// una dirección web; después la ruta vuelve a quedar sin parámetros.
+alParametros("una-pagina", (ps) => {
+  const url = (ps.get("url") || "").trim();
+  if (!ps.has("url")) return;
+  const campo = document.getElementById("url");
+  if (campo && /^https?:\/\/\S+$/i.test(url) && url.length <= 2000) {
+    campo.value = url;
+    campo.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  try { history.replaceState(null, "", "#/una-pagina"); } catch (e) {}
+});
 medirTopbar();
 syncNavBtn();
 syncAvanzadas();
