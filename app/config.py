@@ -154,6 +154,9 @@ class Settings:
         self.extension_token_dias = max(1, int(e.get("EXTENSION_TOKEN_DIAS", "90")))
         # Lo más que pesa una página que manda la extensión (el HTML, en MB).
         self.extension_max_mb = max(1, int(e.get("EXTENSION_MAX_MB", "8")))
+        # La dirección pública de Fisherboy (https://fisherboy.ejemplo.com), la que se escribe en
+        # el zip de la extensión. Vacía: la del pedido (respetando X-Forwarded-Proto/Host).
+        self.public_url = (e.get("PUBLIC_URL", "") or "").strip().rstrip("/")
         # La acción `eval` corre JS ARBITRARIO en la página. Apagada por defecto a propósito:
         # un script puede pedirle cosas a la red interna desde el browser del server (un SSRF
         # que esquiva el chequeo de la URL). Encenderla es una decisión consciente, y aun

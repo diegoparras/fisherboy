@@ -1,0 +1,149 @@
+{
+  "extName": {
+    "message": "Fisherboy"
+  },
+  "extDescription": {
+    "message": "把当前打开的页面发送到 Fisherboy，或把某个网站的会话借给它。"
+  },
+  "conectado": {
+    "message": "已连接"
+  },
+  "desconectado": {
+    "message": "未关联"
+  },
+  "vincularNota": {
+    "message": "先把扩展关联到你的 Fisherboy 账户。"
+  },
+  "vincular": {
+    "message": "关联"
+  },
+  "vincularAbierto": {
+    "message": "请在刚打开的 Fisherboy 标签页中继续，然后重新打开扩展。"
+  },
+  "vincularDeNuevo": {
+    "message": "此关联已失效：请重新关联扩展。"
+  },
+  "pescar": {
+    "message": "抓取此页面"
+  },
+  "privacidad": {
+    "message": "隐私"
+  },
+  "salida": {
+    "message": "输出"
+  },
+  "salidaMarkdown": {
+    "message": "Markdown"
+  },
+  "salidaLlms": {
+    "message": "llms.txt"
+  },
+  "modoDirecto": {
+    "message": "直接"
+  },
+  "modoOpaco": {
+    "message": "脱敏"
+  },
+  "modoReversible": {
+    "message": "可还原"
+  },
+  "todaLaPagina": {
+    "message": "整个页面"
+  },
+  "loMarcado": {
+    "message": "选中内容"
+  },
+  "mandando": {
+    "message": "正在发送…"
+  },
+  "mandada": {
+    "message": "完成：页面已在 Fisherboy 中。"
+  },
+  "prestar": {
+    "message": "借出 $DOMINIO$ 的会话",
+    "placeholders": {
+      "dominio": {
+        "content": "$1"
+      }
+    }
+  },
+  "prestarResumen": {
+    "message": "$DOMINIO$ 的 $CANTIDAD$ 个 Cookie，将在 Fisherboy 中保存 $DIAS$ 天。",
+    "placeholders": {
+      "cantidad": {
+        "content": "$1"
+      },
+      "dominio": {
+        "content": "$2"
+      },
+      "dias": {
+        "content": "$3"
+      }
+    }
+  },
+  "nombreSesion": {
+    "message": "会话名称"
+  },
+  "confirmar": {
+    "message": "保存"
+  },
+  "cancelar": {
+    "message": "取消"
+  },
+  "prestada": {
+    "message": "会话“$NOMBRE$”已保存到 Fisherboy。",
+    "placeholders": {
+      "nombre": {
+        "content": "$1"
+      }
+    }
+  },
+  "sinPermiso": {
+    "message": "没有读取此网站 Cookie 的权限：未发送任何内容。"
+  },
+  "sinCookies": {
+    "message": "此网站没有可借出的 Cookie。"
+  },
+  "abrir": {
+    "message": "在 Fisherboy 中打开"
+  },
+  "ultimo": {
+    "message": "上一次：$CUANDO$",
+    "placeholders": {
+      "cuando": {
+        "content": "$1"
+      }
+    }
+  },
+  "recien": {
+    "message": "刚刚"
+  },
+  "haceMin": {
+    "message": "$MIN$ 分钟前",
+    "placeholders": {
+      "min": {
+        "content": "$1"
+      }
+    }
+  },
+  "verResultado": {
+    "message": "查看结果"
+  },
+  "versionNueva": {
+    "message": "有新版本：请从 Fisherboy 下载（用户菜单 → Chrome 扩展）。"
+  },
+  "noSePuede": {
+    "message": "无法读取此标签页（浏览器或应用商店页面）。"
+  },
+  "error": {
+    "message": "失败：$DETALLE$",
+    "placeholders": {
+      "detalle": {
+        "content": "$1"
+      }
+    }
+  },
+  "servidorNoResponde": {
+    "message": "Fisherboy 没有响应，请稍后再试。"
+  }
+}

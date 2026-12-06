@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Fisherboy</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="cabeza">
+    <strong>Fisherboy</strong>
+    <span id="estado" class="estado"></span>
+  </header>
+
+  <p id="aviso" class="aviso hidden" role="status" aria-live="polite"></p>
+  <p id="version-nueva" class="aviso hidden" data-i18n="versionNueva"></p>
+
+  <section id="sin-vinculo" class="hidden">
+    <p data-i18n="vincularNota"></p>
+    <button id="vincular" class="primario" type="button" data-i18n="vincular"></button>
+  </section>
+
+  <section id="con-vinculo" class="hidden">
+    <p id="direccion" class="direccion"></p>
+
+    <div class="bloque">
+      <button id="pescar" class="primario" type="button" data-i18n="pescar"></button>
+      <div class="opciones">
+        <label><span data-i18n="privacidad"></span>
+          <select id="modo"></select></label>
+        <label><span data-i18n="salida"></span>
+          <select id="salida">
+            <option value="markdown" data-i18n="salidaMarkdown"></option>
+            <option value="llms_txt" data-i18n="salidaLlms"></option>
+          </select></label>
+      </div>
+      <div id="alcance" class="alcance hidden">
+        <label><input type="radio" name="alcance" value="todo" checked>
+          <span data-i18n="todaLaPagina"></span></label>
+        <label><input type="radio" name="alcance" value="marcado">
+          <span data-i18n="loMarcado"></span></label>
+      </div>
+    </div>
+
+    <div class="bloque">
+      <button id="prestar" class="hidden" type="button"></button>
+      <div id="prestar-caja" class="caja hidden">
+        <p id="prestar-resumen"></p>
+        <label><span data-i18n="nombreSesion"></span>
+          <input id="prestar-nombre" maxlength="64" autocomplete="off"></label>
+        <div class="fila">
+          <button id="prestar-ok" class="primario" type="button" data-i18n="confirmar"></button>
+          <button id="prestar-no" type="button" data-i18n="cancelar"></button>
+        </div>
+      </div>
+    </div>
+
+    <button id="abrir" type="button" data-i18n="abrir"></button>
+
+    <p id="ultimo" class="ultimo hidden">
+      <span id="ultimo-texto"></span> ·
+      <a href="#" id="ver" data-i18n="verResultado"></a>
+    </p>
+  </section>
+
+  <script src="config.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

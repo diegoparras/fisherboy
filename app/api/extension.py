@@ -12,22 +12,28 @@ Dos puertas distintas:
 - `GET    /api/extension/estado`          (token) versión, vencimiento y qué puede
 - `POST   /api/extension/pagina`          (token) {url, titulo, html, seleccion, privacy_mode,
                                           output_format} → {job_id}
+- `GET    /api/extension.zip`             (sesión) la extensión, con la dirección de este servidor
 - `POST   /api/extension/sesion`          (token) {dominio, nombre, cookies} → {ok, session,
                                           vence}: las cookies de un sitio, como sesión guardada
 """
 from __future__ import annotations
 
+import io
 import json
+import re
 import time
+import zipfile
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 
 from .. import __version__
 from ..cookies_extension import COOKIES_MAX, de_chrome
 from ..fetchers.session_store import MAX_STATE_BYTES, _slug
 from ..logging import get_logger
-from ..models import JobRequest, JobStatus
+from ..models import JobRequest, JobStatus, Rol
 from ..security import auth, ratelimit
 from ..vinculos import nombre_valido
 from .admision import Rechazo, armar_sobre
@@ -35,6 +41,40 @@ from .contexto import SIN_VINCULOS, Contexto
 
 _TITULO_MAX = 200
 _MB = 1024 * 1024
+CARPETA = Path(__file__).resolve().parent.parent / "extension"
+_TEXTOS = {".json", ".js", ".html", ".css"}
+_HOST_RE = re.compile(r"^(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?$")
+
+
+def origen_publico(settings, request: Request) -> str:
+    """De dónde se ve este Fisherboy desde el navegador: `https://host[:puerto]`, sin barra.
+    `PUBLIC_URL` manda; si no, el del pedido, respetando lo que dice el proxy que termina el
+    TLS. Va escrito dentro de código: un host con algo raro no se acepta."""
+    if settings.public_url:
+        esquema, _, resto = settings.public_url.partition("://")
+        host = resto.split("/", 1)[0]
+    else:
+        esquema = (request.headers.get("x-forwarded-proto") or request.url.scheme or "http")
+        esquema = esquema.split(",")[0].strip().lower()
+        host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "")
+        host = host.split(",")[0].strip()
+    if esquema not in ("http", "https") or not _HOST_RE.fullmatch(host):
+        raise HTTPException(status_code=400, detail="No se pudo saber la dirección pública de "
+                                                    "Fisherboy: configurá PUBLIC_URL.")
+    return f"{esquema}://{host.lower()}"
+
+
+def armar_zip(origen: str) -> bytes:
+    """La extensión con este servidor y esta versión escritos adentro."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for ruta in sorted(CARPETA.rglob("*")):
+            if not ruta.is_file() or ruta.suffix not in _TEXTOS:
+                continue
+            texto = (ruta.read_text(encoding="utf-8").replace("__SERVIDOR__", origen)
+                     .replace("__VERSION__", __version__))
+            zf.writestr(ruta.relative_to(CARPETA).as_posix(), texto)
+    return buf.getvalue()
 
 log = get_logger("fisherboy.api")
 
@@ -93,9 +133,30 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
     @app.get("/api/extension/estado")
     async def estado(request: Request):
         v = ctx.vinculo(request)
+        politica = app.state.policy
+        permitidos = {m.value for m in politica.allowed_modes(Rol(v.rol))}
+        try:
+            modo = politica.resolve_mode(Rol(v.rol), None).value
+        except Exception:  # noqa: BLE001 — un rol sin ningún modo: la extensión no ofrece
+            modo = None
         return {"version": __version__, "vence": v.vence, "nombre": v.nombre,
                 "capture": bool(auth.caps_for(v.rol).get("capture")),
-                "sesion_dias": max(1, settings.browser_session_ttl_s // 86_400)}
+                "sesion_dias": max(1, settings.browser_session_ttl_s // 86_400),
+                # Del más privado al menos, como en la pantalla.
+                "modos": [m for m in ("opaco", "reversible", "directo") if m in permitidos],
+                "modo": modo}
+
+    @app.get("/api/extension.zip")
+    async def bajar_zip(request: Request):
+        rol = auth.role_from_request(request)
+        if rol is None:
+            raise HTTPException(status_code=401, detail="Necesitás iniciar sesión.")
+        if not auth.caps_for(rol).get("extension"):
+            raise HTTPException(status_code=403, detail=f"Tu rol '{rol}' no usa la extensión.")
+        datos = armar_zip(origen_publico(settings, request))
+        nombre = f"fisherboy-extension-{__version__}.zip"
+        return StreamingResponse(iter([datos]), media_type="application/zip",
+                                 headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
 
     @app.post("/api/extension/pagina", status_code=202)
     async def pagina(request: Request):

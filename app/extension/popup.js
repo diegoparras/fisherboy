@@ -1,0 +1,305 @@
+// El popup: todo lo que hace la extensión pasa acá, con un clic de la persona.
+//
+// Habla sólo con SERVIDOR (config.js) y con el token del vínculo. Un 401 quiere decir que el
+// vínculo ya no vale (revocado, vencido, otra SECRET_KEY): se borra el token y se vuelve a
+// «Vincular».
+"use strict";
+
+const T = (clave, huecos) => chrome.i18n.getMessage(clave, huecos) || clave;
+const $ = (id) => document.getElementById(id);
+
+const MODOS = {
+  directo: () => T("modoDirecto"),
+  opaco: () => T("modoOpaco"),
+  reversible: () => T("modoReversible"),
+};
+
+class Desvinculada extends Error {}
+
+let pestana = null;     // la pestaña sobre la que se trabaja
+let estado = null;      // lo que dijo GET /api/extension/estado
+let cookiesListas = []; // las del sitio, leídas al tocar «Prestar»
+
+function traducir() {
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    el.textContent = T(el.dataset.i18n);
+  });
+  document.documentElement.lang = chrome.i18n.getUILanguage() || "es";
+}
+
+function mostrar(id, si) {
+  $(id).classList.toggle("hidden", !si);
+}
+
+function avisar(texto, esError) {
+  const el = $("aviso");
+  el.textContent = texto || "";
+  el.classList.toggle("error", !!esError);
+  mostrar("aviso", !!texto);
+}
+
+async function token() {
+  return (await chrome.storage.local.get("token")).token || "";
+}
+
+async function api(ruta, opciones = {}) {
+  const t = await token();
+  const r = await fetch(SERVIDOR + ruta, {
+    ...opciones,
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + t },
+  });
+  if (r.status === 401) {
+    await chrome.storage.local.remove(["token", "vence"]);
+    sinVinculo(T("vincularDeNuevo"));
+    throw new Desvinculada();
+  }
+  let datos = null;
+  try {
+    datos = await r.json();
+  } catch (_e) {
+    datos = null;
+  }
+  if (!r.ok) {
+    throw new Error((datos && typeof datos.detail === "string" && datos.detail) || ("HTTP " + r.status));
+  }
+  return datos;
+}
+
+function fallo(e) {
+  if (e instanceof Desvinculada) return;
+  avisar(T("error", [String((e && e.message) || e)]), true);
+}
+
+// --------------------------------------------------------------------------- la pestaña
+async function pestanaObjetivo() {
+  // `popup.html?tab=<id>` fija la pestaña (abrir el popup como página); si no, la activa.
+  const fija = new URLSearchParams(location.search).get("tab");
+  if (fija && /^\d+$/.test(fija)) {
+    try {
+      return await chrome.tabs.get(Number(fija));
+    } catch (_e) {
+      return null;
+    }
+  }
+  const [activa] = await chrome.tabs.query({ active: true, currentWindow: true });
+  return activa || null;
+}
+
+function esWeb(url) {
+  return /^https?:\/\//i.test(url || "");
+}
+
+function hostDe(url) {
+  try {
+    return new URL(url).hostname;
+  } catch (_e) {
+    return "";
+  }
+}
+
+// Corre en la página (no en el popup): devuelve lo que el navegador ya tiene cargado.
+function leerPagina(marcado) {
+  let html = document.documentElement.outerHTML;
+  if (marcado) {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount) {
+      const caja = document.createElement("div");
+      for (let i = 0; i < sel.rangeCount; i++) caja.appendChild(sel.getRangeAt(i).cloneContents());
+      html = "<!doctype html><html><body>" + caja.innerHTML + "</body></html>";
+    }
+  }
+  return { url: location.href, titulo: document.title, html };
+}
+
+function haySeleccion() {
+  const sel = window.getSelection();
+  return !!(sel && sel.toString().trim());
+}
+
+async function enLaPagina(func, args = []) {
+  const [res] = await chrome.scripting.executeScript({ target: { tabId: pestana.id }, func, args });
+  return res ? res.result : null;
+}
+
+// --------------------------------------------------------------------------- las vistas
+function sinVinculo(motivo) {
+  $("estado").textContent = T("desconectado");
+  mostrar("con-vinculo", false);
+  mostrar("sin-vinculo", true);
+  avisar(motivo || "", false);
+}
+
+function mayor(a, b) {
+  const pa = String(a).split(".").map((x) => parseInt(x, 10) || 0);
+  const pb = String(b).split(".").map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+  }
+  return false;
+}
+
+async function pintarUltimo() {
+  const { ultimo } = await chrome.storage.local.get("ultimo");
+  if (!ultimo || !ultimo.cuando) {
+    mostrar("ultimo", false);
+    return;
+  }
+  const min = Math.floor((Date.now() - ultimo.cuando) / 60000);
+  const hace = min < 1 ? T("recien") : T("haceMin", [String(min)]);
+  $("ultimo-texto").textContent = T("ultimo", [hace]);
+  mostrar("ultimo", true);
+}
+
+async function conVinculo() {
+  $("estado").textContent = T("conectado");
+  mostrar("sin-vinculo", false);
+  mostrar("con-vinculo", true);
+  mostrar("version-nueva", mayor(estado.version, chrome.runtime.getManifest().version));
+
+  const modo = $("modo");
+  modo.replaceChildren();
+  for (const m of estado.modos || []) {
+    const op = document.createElement("option");
+    op.value = m;
+    op.textContent = MODOS[m] ? MODOS[m]() : m;
+    op.selected = m === estado.modo;
+    modo.appendChild(op);
+  }
+
+  const url = pestana && pestana.url;
+  const web = esWeb(url);
+  $("direccion").textContent = web ? url.replace(/^https?:\/\//i, "") : T("noSePuede");
+  $("pescar").disabled = !web;
+  $("abrir").disabled = !web;
+  const host = hostDe(url);
+  mostrar("prestar", web && !!estado.capture && !!host);
+  $("prestar").textContent = T("prestar", [host]);
+  if (web) {
+    try {
+      mostrar("alcance", !!(await enLaPagina(haySeleccion)));
+    } catch (_e) {
+      $("direccion").textContent = T("noSePuede");
+      $("pescar").disabled = true;
+    }
+  }
+  await pintarUltimo();
+}
+
+// --------------------------------------------------------------------------- las acciones
+async function vincular() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const codigo = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  await chrome.storage.session.set({ codigo });
+  const destino = SERVIDOR + "/#/vincular?ext=" + encodeURIComponent(chrome.runtime.id)
+    + "&codigo=" + codigo;
+  await chrome.tabs.create({ url: destino });
+  avisar(T("vincularAbierto"), false);
+}
+
+async function pescar() {
+  const boton = $("pescar");
+  boton.disabled = true;
+  avisar(T("mandando"), false);
+  try {
+    const marcado = !$("alcance").classList.contains("hidden")
+      && document.querySelector("input[name=alcance]:checked").value === "marcado";
+    const pagina = await enLaPagina(leerPagina, [marcado]);
+    if (!pagina || !pagina.html) throw new Error(T("noSePuede"));
+    const datos = await api("/api/extension/pagina", {
+      method: "POST",
+      body: JSON.stringify({
+        url: pagina.url, titulo: pagina.titulo, html: pagina.html, seleccion: marcado,
+        privacy_mode: $("modo").value || null, output_format: $("salida").value,
+      }),
+    });
+    await chrome.storage.local.set({ ultimo: { job: datos.job_id, cuando: Date.now() } });
+    avisar(T("mandada"), false);
+    await pintarUltimo();
+  } catch (e) {
+    fallo(e);
+  } finally {
+    boton.disabled = false;
+  }
+}
+
+async function prepararPrestamo() {
+  const url = new URL(pestana.url);
+  const host = url.hostname;
+  // El permiso para leer las cookies se pide ahora y sólo para este sitio.
+  const ok = await chrome.permissions.request({ origins: [url.protocol + "//" + host + "/*"] });
+  if (!ok) {
+    avisar(T("sinPermiso"), true);
+    return;
+  }
+  const vistas = new Map();
+  const todas = [...await chrome.cookies.getAll({ url: pestana.url }),
+    ...await chrome.cookies.getAll({ domain: host })];
+  for (const c of todas) vistas.set([c.name, c.domain, c.path].join("\u0000"), c);
+  cookiesListas = [...vistas.values()];
+  if (!cookiesListas.length) {
+    avisar(T("sinCookies"), true);
+    return;
+  }
+  $("prestar-resumen").textContent = T("prestarResumen",
+    [String(cookiesListas.length), host, String(estado.sesion_dias)]);
+  $("prestar-nombre").value = host;
+  mostrar("prestar-caja", true);
+  avisar("", false);
+}
+
+async function prestar() {
+  const boton = $("prestar-ok");
+  boton.disabled = true;
+  try {
+    const datos = await api("/api/extension/sesion", {
+      method: "POST",
+      body: JSON.stringify({
+        dominio: hostDe(pestana.url), nombre: $("prestar-nombre").value, cookies: cookiesListas,
+      }),
+    });
+    cookiesListas = [];
+    mostrar("prestar-caja", false);
+    avisar(T("prestada", [datos.session]), false);
+  } catch (e) {
+    fallo(e);
+  } finally {
+    boton.disabled = false;
+  }
+}
+
+function abrir(ruta) {
+  chrome.tabs.create({ url: SERVIDOR + ruta });
+}
+
+// --------------------------------------------------------------------------- arranque
+async function iniciar() {
+  traducir();
+  $("vincular").addEventListener("click", () => vincular().catch(fallo));
+  $("pescar").addEventListener("click", pescar);
+  $("prestar").addEventListener("click", () => prepararPrestamo().catch(fallo));
+  $("prestar-ok").addEventListener("click", prestar);
+  $("prestar-no").addEventListener("click", () => {
+    cookiesListas = [];
+    mostrar("prestar-caja", false);
+  });
+  $("abrir").addEventListener("click", () => abrir("/#/una-pagina?url=" + encodeURIComponent(pestana.url)));
+  $("ver").addEventListener("click", (ev) => {
+    ev.preventDefault();
+    abrir("/#/historial");
+  });
+
+  pestana = await pestanaObjetivo();
+  if (!(await token())) {
+    sinVinculo();
+    return;
+  }
+  try {
+    estado = await api("/api/extension/estado");
+  } catch (e) {
+    if (!(e instanceof Desvinculada)) avisar(T("servidorNoResponde"), true);
+    return;
+  }
+  await conVinculo();
+}
+
+iniciar();

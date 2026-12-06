@@ -1,0 +1,74 @@
+/* El popup de la extensión: claro u oscuro según el sistema, sin íconos ni brillos. */
+:root {
+  color-scheme: light dark;
+  --fondo: #ffffff;
+  --texto: #1b1b1f;
+  --suave: #5f6368;
+  --borde: #d0d4da;
+  --acento: #0f6cbd;
+  --acento-texto: #ffffff;
+  --error: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fondo: #1f1f23;
+    --texto: #ececf1;
+    --suave: #a6a9b0;
+    --borde: #3a3c42;
+    --acento: #4f9ce0;
+    --acento-texto: #0c1724;
+    --error: #f2b8b5;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 12px 14px;
+  width: 340px;
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--fondo);
+  color: var(--texto);
+}
+.hidden { display: none !important; }
+.cabeza { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.estado { color: var(--suave); font-size: 12px; }
+.direccion { color: var(--suave); word-break: break-all; margin: 0 0 10px; }
+.bloque { margin-bottom: 10px; }
+button {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--borde);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+button:hover { border-color: var(--acento); }
+button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 1px;
+}
+button.primario { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); }
+button:disabled { opacity: .55; cursor: default; }
+.opciones { display: flex; gap: 10px; margin-top: 6px; }
+.opciones label { display: flex; flex-direction: column; gap: 2px; color: var(--suave); font-size: 12px; flex: 1; }
+select, input {
+  padding: 4px 6px;
+  border: 1px solid var(--borde);
+  border-radius: 4px;
+  background: var(--fondo);
+  color: var(--texto);
+  font: inherit;
+}
+.alcance { display: flex; gap: 12px; margin-top: 6px; }
+.alcance label { display: flex; align-items: center; gap: 4px; }
+.caja { border: 1px solid var(--borde); border-radius: 4px; padding: 8px; margin-top: 6px; }
+.caja label { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; }
+.fila { display: flex; gap: 8px; }
+.fila button { text-align: center; }
+.aviso { margin: 0 0 10px; padding: 6px 8px; border-left: 3px solid var(--acento); }
+.aviso.error { border-left-color: var(--error); color: var(--error); }
+.ultimo { color: var(--suave); margin: 10px 0 0; }
+a { color: var(--acento); }

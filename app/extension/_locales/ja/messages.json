@@ -1,0 +1,149 @@
+{
+  "extName": {
+    "message": "Fisherboy"
+  },
+  "extDescription": {
+    "message": "開いているページを Fisherboy に送るか、サイトのセッションを貸し出します。"
+  },
+  "conectado": {
+    "message": "接続済み"
+  },
+  "desconectado": {
+    "message": "未連携"
+  },
+  "vincularNota": {
+    "message": "まず拡張機能を Fisherboy のアカウントに連携してください。"
+  },
+  "vincular": {
+    "message": "連携する"
+  },
+  "vincularAbierto": {
+    "message": "開いた Fisherboy のタブで続けてから、拡張機能をもう一度開いてください。"
+  },
+  "vincularDeNuevo": {
+    "message": "この連携は無効になりました。もう一度連携してください。"
+  },
+  "pescar": {
+    "message": "このページを取り込む"
+  },
+  "privacidad": {
+    "message": "プライバシー"
+  },
+  "salida": {
+    "message": "出力"
+  },
+  "salidaMarkdown": {
+    "message": "Markdown"
+  },
+  "salidaLlms": {
+    "message": "llms.txt"
+  },
+  "modoDirecto": {
+    "message": "そのまま"
+  },
+  "modoOpaco": {
+    "message": "匿名化"
+  },
+  "modoReversible": {
+    "message": "復元可能"
+  },
+  "todaLaPagina": {
+    "message": "ページ全体"
+  },
+  "loMarcado": {
+    "message": "選択部分"
+  },
+  "mandando": {
+    "message": "送信中…"
+  },
+  "mandada": {
+    "message": "完了：ページを Fisherboy に送りました。"
+  },
+  "prestar": {
+    "message": "$DOMINIO$ のセッションを貸す",
+    "placeholders": {
+      "dominio": {
+        "content": "$1"
+      }
+    }
+  },
+  "prestarResumen": {
+    "message": "$DOMINIO$ の Cookie $CANTIDAD$ 件。Fisherboy に $DIAS$ 日間保存されます。",
+    "placeholders": {
+      "cantidad": {
+        "content": "$1"
+      },
+      "dominio": {
+        "content": "$2"
+      },
+      "dias": {
+        "content": "$3"
+      }
+    }
+  },
+  "nombreSesion": {
+    "message": "セッション名"
+  },
+  "confirmar": {
+    "message": "保存"
+  },
+  "cancelar": {
+    "message": "キャンセル"
+  },
+  "prestada": {
+    "message": "セッション「$NOMBRE$」を Fisherboy に保存しました。",
+    "placeholders": {
+      "nombre": {
+        "content": "$1"
+      }
+    }
+  },
+  "sinPermiso": {
+    "message": "このサイトの Cookie を読む権限がないため、何も送信していません。"
+  },
+  "sinCookies": {
+    "message": "このサイトには貸し出せる Cookie がありません。"
+  },
+  "abrir": {
+    "message": "Fisherboy で開く"
+  },
+  "ultimo": {
+    "message": "前回：$CUANDO$",
+    "placeholders": {
+      "cuando": {
+        "content": "$1"
+      }
+    }
+  },
+  "recien": {
+    "message": "たった今"
+  },
+  "haceMin": {
+    "message": "$MIN$ 分前",
+    "placeholders": {
+      "min": {
+        "content": "$1"
+      }
+    }
+  },
+  "verResultado": {
+    "message": "結果を見る"
+  },
+  "versionNueva": {
+    "message": "新しいバージョンがあります。Fisherboy（ユーザーメニュー → Chrome 拡張機能）からダウンロードしてください。"
+  },
+  "noSePuede": {
+    "message": "このタブは読み取れません（ブラウザーやストアのページ）。"
+  },
+  "error": {
+    "message": "失敗しました：$DETALLE$",
+    "placeholders": {
+      "detalle": {
+        "content": "$1"
+      }
+    }
+  },
+  "servidorNoResponde": {
+    "message": "Fisherboy が応答しません。しばらくしてからもう一度お試しください。"
+  }
+}
