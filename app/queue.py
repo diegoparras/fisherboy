@@ -17,6 +17,9 @@ _SOBRE_TTL_S = 24 * 60 * 60
 _TERMINADOS_KEY = "fisherboy:terminados"
 TERMINADOS_MAX = 5000
 _ARTEFACTO_PREFIX = "fisherboy:artifact:"
+# El HTML que mandó la extensión de Chrome: no viaja en el sobre (pesa y es crudo). El worker
+# lo saca una sola vez; si nadie lo saca, vence con el sobre.
+_PROVISTO_PREFIX = "fisherboy:provisto:"
 
 
 class JobQueue:
@@ -89,6 +92,18 @@ class JobQueue:
         self._r.delete(self._key(sobre.job_id),
                        *(f"{_ARTEFACTO_PREFIX}{sobre.job_id}:{n}"
                          for n in (sobre.meta.get("artifact_names") or [])))
+
+    def guardar_provisto(self, job_id: str, html: bytes) -> None:
+        """Guarda el HTML que mandó la extensión para este trabajo (antes de encolarlo)."""
+        self._r.set(f"{_PROVISTO_PREFIX}{job_id}", html, ex=self._ttl)
+
+    def provisto(self, job_id: str) -> bytes | None:
+        """Saca el HTML que mandó la extensión: lo entrega una vez y lo borra. None si ya no
+        está (venció, o ya se usó)."""
+        p = self._r.pipeline()
+        p.get(f"{_PROVISTO_PREFIX}{job_id}")
+        p.delete(f"{_PROVISTO_PREFIX}{job_id}")
+        return p.execute()[0]
 
     def artefacto(self, job_id: str, nombre: str) -> bytes | None:
         """Una captura o PDF que dejaron las acciones de navegador (vive lo que el sobre)."""

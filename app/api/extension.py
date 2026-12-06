@@ -10,16 +10,26 @@ Dos puertas distintas:
 - `GET    /api/extension/vinculos`        los míos (`?todos=1`, sólo dios: los de todos)
 - `DELETE /api/extension/vinculos/{id}`   revoca (uno ajeno, sólo dios)
 - `GET    /api/extension/estado`          (token) versión, vencimiento y qué puede
+- `POST   /api/extension/pagina`          (token) {url, titulo, html, seleccion, privacy_mode,
+                                          output_format} → {job_id}
 """
 from __future__ import annotations
 
+import json
+
 from fastapi import FastAPI, HTTPException, Request, Response
+from pydantic import ValidationError
 
 from .. import __version__
 from ..logging import get_logger
-from ..security import auth
+from ..models import JobRequest, JobStatus
+from ..security import auth, ratelimit
 from ..vinculos import nombre_valido
+from .admision import Rechazo, armar_sobre
 from .contexto import SIN_VINCULOS, Contexto
+
+_TITULO_MAX = 200
+_MB = 1024 * 1024
 
 log = get_logger("fisherboy.api")
 
@@ -81,3 +91,59 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
         return {"version": __version__, "vence": v.vence, "nombre": v.nombre,
                 "capture": bool(auth.caps_for(v.rol).get("capture")),
                 "sesion_dias": max(1, settings.browser_session_ttl_s // 86_400)}
+
+    @app.post("/api/extension/pagina", status_code=202)
+    async def pagina(request: Request):
+        """La página que el navegador ya tiene abierta (con lo que sólo se ve con su sesión).
+        Pasa por la misma admisión que un trabajo de la pantalla, con el rol del vínculo."""
+        v = ctx.vinculo(request)
+        tope = settings.extension_max_mb * _MB
+        # Antes de leer el cuerpo: el JSON puede inflar el HTML (comillas, acentos), pero no
+        # tanto. Lo justo se mide después, sobre el HTML.
+        try:
+            largo = int(request.headers.get("content-length") or 0)
+        except ValueError:
+            largo = 0
+        if largo > 6 * tope + _MB:
+            raise HTTPException(status_code=413, detail=_muy_grande(settings.extension_max_mb))
+        client_ip = request.client.host if request.client else "?"
+        if not ratelimit.allow(ctx.queue()._r, f"jobs:{client_ip}", limit=settings.max_jobs_per_min):
+            raise HTTPException(status_code=429, detail="Demasiados jobs; probá en un minuto.")
+        try:
+            cuerpo = json.loads(await request.body())
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail="El pedido no es JSON.") from e
+        if not isinstance(cuerpo, dict):
+            raise HTTPException(status_code=400, detail="El pedido no es un objeto JSON.")
+        html = cuerpo.get("html")
+        if not isinstance(html, str) or not html.strip():
+            raise HTTPException(status_code=400, detail="La página llegó vacía.")
+        crudo = html.encode("utf-8", errors="replace")
+        if len(crudo) > tope:
+            raise HTTPException(status_code=413, detail=_muy_grande(settings.extension_max_mb))
+        pedido = {k: cuerpo[k] for k in ("url", "privacy_mode", "output_format")
+                  if cuerpo.get(k) is not None}
+        try:
+            req = JobRequest(**pedido)
+        except ValidationError as e:
+            raise HTTPException(status_code=400,
+                                detail="La dirección de la página tiene que ser http o https.") from e
+        try:
+            sobre = armar_sobre(settings, app.state.policy, req, role=v.rol, dueno=v.dueno,
+                                owner_jti=None, origen="extension")
+        except Rechazo as e:
+            raise HTTPException(status_code=e.status, detail=e.detalle) from e
+        titulo = cuerpo.get("titulo")
+        sobre.meta.update({"html_provisto": True, "seleccion": cuerpo.get("seleccion") is True,
+                           "titulo": titulo.strip()[:_TITULO_MAX] if isinstance(titulo, str) else ""})
+        cola = ctx.queue()
+        cola.guardar_provisto(sobre.job_id, crudo)      # antes de encolar: el worker lo busca
+        ctx.ajustes_ia().asegurar_copia()
+        cola.enqueue(sobre)
+        log.info("página de la extensión encolada",
+                 extra={"job_id": sobre.job_id, "mode": sobre.privacy_mode.value, "rol": v.rol})
+        return {"job_id": sobre.job_id, "status": JobStatus.PENDIENTE.value}
+
+
+def _muy_grande(mb: int) -> str:
+    return f"La página pesa más de {mb} MB: probá mandando sólo lo seleccionado."
