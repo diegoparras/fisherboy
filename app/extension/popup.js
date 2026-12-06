@@ -225,7 +225,8 @@ async function pescar() {
 async function prepararPrestamo() {
   const url = new URL(pestana.url);
   const host = url.hostname;
-  // El permiso para leer las cookies se pide ahora y sólo para este sitio.
+  // El permiso para leer las cookies se pide ahora y sólo para este sitio. Va sin puerto:
+  // Chrome decide qué cookies se ven por su dominio, que no tiene puerto.
   const ok = await chrome.permissions.request({ origins: [url.protocol + "//" + host + "/*"] });
   if (!ok) {
     avisar(T("sinPermiso"), true);
