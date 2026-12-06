@@ -227,10 +227,17 @@ async function prepararPrestamo() {
   const host = url.hostname;
   // El permiso para leer las cookies se pide ahora y sólo para este sitio. Va sin puerto:
   // Chrome decide qué cookies se ven por su dominio, que no tiene puerto.
-  const ok = await chrome.permissions.request({ origins: [url.protocol + "//" + host + "/*"] });
-  if (!ok) {
-    avisar(T("sinPermiso"), true);
-    return;
+  const origen = url.protocol + "//" + host + "/*";
+  if (!(await chrome.permissions.contains({ origins: [origen] }))) {
+    // Chrome puede cerrar el popup al mostrar su cuadro: el paso queda anotado y, al volver a
+    // abrirlo con el permiso dado, se retoma solo (ver iniciar).
+    await chrome.storage.session.set({ prestarPendiente: { tab: pestana.id, origen } });
+    const ok = await chrome.permissions.request({ origins: [origen] });
+    await chrome.storage.session.remove("prestarPendiente");
+    if (!ok) {
+      avisar(T("sinPermiso"), true);
+      return;
+    }
   }
   const vistas = new Map();
   const todas = [...await chrome.cookies.getAll({ url: pestana.url }),
@@ -301,6 +308,20 @@ async function iniciar() {
     return;
   }
   await conVinculo();
+  await retomarPrestamo();
+}
+
+// Si Chrome cerró el popup mientras pedía el permiso para prestar la sesión, se sigue desde ahí:
+// sólo en la misma pestaña y si el permiso quedó dado.
+async function retomarPrestamo() {
+  const { prestarPendiente: p } = await chrome.storage.session.get("prestarPendiente");
+  if (!p) return;
+  await chrome.storage.session.remove("prestarPendiente");
+  if (!pestana || p.tab !== pestana.id || !estado.capture || !esWeb(pestana.url)) return;
+  const url = new URL(pestana.url);
+  if (p.origen !== url.protocol + "//" + url.hostname + "/*") return;   // ya está en otro sitio
+  if (!(await chrome.permissions.contains({ origins: [p.origen] }))) return;
+  await prepararPrestamo().catch(fallo);
 }
 
 iniciar();

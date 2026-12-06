@@ -46,6 +46,13 @@ def _mandar(c, token, **cuerpo):
 
 
 # --------------------------------------------------------------------------- la API
+@pytest.mark.parametrize("token", ["fbx_é.abc", "fbx_abc.é"])
+def test_un_token_con_letras_raras_da_401_y_no_500(extension, token):
+    c, _ = extension("angel")
+    r = c.get("/api/extension/estado", headers={"Authorization": ("Bearer " + token).encode("latin-1")})
+    assert r.status_code == 401
+
+
 def test_encola_con_el_dueno_y_el_rol_del_vinculo(extension, fake_queue):
     c, token = extension("angel")
     r = _mandar(c, token, privacy_mode="opaco")

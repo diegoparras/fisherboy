@@ -50,6 +50,8 @@ se baja de nuevo desde la misma pantalla (se reemplaza la carpeta y se toca «Ac
    Si la extensión no lo recibe, el vínculo recién creado se borra.
 
 El vínculo vale `EXTENSION_TOKEN_DIAS` días (90). Después, la extensión pide vincular de nuevo.
+Cada persona puede tener hasta 20 navegadores vinculados a la vez; para sumar otro, revocá
+alguno.
 
 ## Los permisos y para qué son
 
@@ -90,6 +92,12 @@ Un vínculo también deja de valer si:
 - cambia `SECRET_KEY`;
 - **tu rol baja**: si entrás con un rol menor que el del vínculo, el vínculo se borra al
   entrar.
+
+**Ojo al sacarle el acceso a alguien.** El vínculo no depende de la sesión de la pantalla:
+dura sus días aunque esa persona no vuelva a entrar. Si le quitás el acceso (la das de baja,
+le bajás el rol y no vuelve a entrar, o cambiás la clave de un rol que compartía), entrá como
+`dios` a **Extensión**, marcá «Ver los de todos» y revocá sus vínculos. Cambiar `SECRET_KEY`
+los corta todos de una vez (y también las sesiones guardadas).
 
 ## Rutas
 

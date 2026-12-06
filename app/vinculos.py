@@ -25,6 +25,8 @@ from .almacen import Almacen, AlmacenNoDisponible, resumen_dueno
 
 PREFIJO = "fbx_"
 NOMBRE_MAX = 60
+# Navegadores vinculados a la vez por dueño (los vencidos no cuentan).
+VINCULOS_MAX = 20
 _QUIEN_MAX = 80
 _TOKEN_MAX = 4096
 _INFO_HKDF = b"fisherboy/extension/v1"
@@ -55,6 +57,10 @@ def nombre_valido(valor) -> str:
     if not isinstance(valor, str) or not valor.strip() or len(valor.strip()) > NOMBRE_MAX:
         raise ValueError(f"Poné un nombre para este navegador (hasta {NOMBRE_MAX} caracteres).")
     return valor.strip()
+
+
+class TopeVinculos(Exception):
+    """El dueño ya tiene VINCULOS_MAX vínculos vigentes."""
 
 
 class Vinculos:
@@ -93,6 +99,10 @@ class Vinculos:
                 "vence": ahora + self._dias * _DIA}
         with self._almacen.conexion() as con:
             con.execute("DELETE FROM vinculos WHERE vence_en <= ?", (ahora,))
+            (n,) = con.execute("SELECT COUNT(*) FROM vinculos WHERE dueno = ?",
+                               (resumen_dueno(dueno),)).fetchone()
+            if n >= VINCULOS_MAX:
+                raise TopeVinculos
             con.execute("INSERT INTO vinculos (id, dueno, rol, nombre, quien, creado_en, vence_en)"
                         " VALUES (?, ?, ?, ?, ?, ?, ?)",
                         (fila["id"], resumen_dueno(dueno), rol, nombre, (quien or "")[:_QUIEN_MAX],
@@ -104,7 +114,8 @@ class Vinculos:
     def verificar(self, token) -> Vinculo | None:
         """El vínculo del token, o None si no vale (roto, firmado con otra clave, vencido,
         revocado, o con otro dueño o rol que la fila). Nunca lanza."""
-        if (not isinstance(token, str) or not token.startswith(PREFIJO)
+        # Sólo ASCII: una cabecera llega como latin-1, y con otras letras la firma ni se calcula.
+        if (not isinstance(token, str) or not token.isascii() or not token.startswith(PREFIJO)
                 or len(token) > _TOKEN_MAX or token.count(".") != 1 or not self._secreto):
             return None
         cuerpo, firma = token.split(".")

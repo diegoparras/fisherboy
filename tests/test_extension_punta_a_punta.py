@@ -192,9 +192,14 @@ def test_vincular_pescar_prestar_y_revocar(servidor, chromium_con_extension):
     resultado = pedido.get(servidor + "/api/historial/" + fila["id"]).json()
     assert "ya estuviste" in (resultado.get("content_md") or ""), resultado.get("error")
 
-    # 3) Prestar la sesión del sitio.
-    popup.click("#prestar")
+    # 3) Prestar la sesión del sitio. Chrome puede cerrar el popup al mostrar su cuadro de
+    # permiso: el popup deja anotado el paso y, al reabrirlo con el permiso ya dado, lo retoma
+    # solo. Acá se simula eso: el paso anotado y el popup que se vuelve a abrir.
+    popup.evaluate("(t) => chrome.storage.session.set({prestarPendiente: {tab: t, origen: 'http://127.0.0.1/*'}})",
+                   tab_id)
+    popup.reload()
     popup.wait_for_selector("#prestar-caja:not(.hidden), #aviso.error:not(.hidden)", timeout=10_000)
+    assert popup.evaluate("(async () => (await chrome.storage.session.get('prestarPendiente')).prestarPendiente)()") is None
     assert popup.is_visible("#prestar-caja"), popup.text_content("#aviso")
     popup.fill("#prestar-nombre", "maqueta")
     popup.click("#prestar-ok")

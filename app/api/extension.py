@@ -35,7 +35,7 @@ from ..fetchers.session_store import MAX_STATE_BYTES, _slug
 from ..logging import get_logger
 from ..models import JobRequest, JobStatus, Rol
 from ..security import auth, ratelimit
-from ..vinculos import nombre_valido
+from ..vinculos import VINCULOS_MAX, TopeVinculos, nombre_valido
 from .admision import Rechazo, armar_sobre
 from .contexto import SIN_VINCULOS, Contexto
 
@@ -111,7 +111,11 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
             raise HTTPException(status_code=400, detail=str(e)) from e
         vs = _vinculos()
         quien = auth.nombre_de(request) or dueno
-        token, fila = vs.crear(dueno, rol, nombre, quien)
+        try:
+            token, fila = vs.crear(dueno, rol, nombre, quien)
+        except TopeVinculos as e:
+            raise HTTPException(status_code=409, detail=f"Ya tenés {VINCULOS_MAX} navegadores "
+                                "vinculados: revocá alguno para vincular otro.") from e
         log.info("extensión vinculada", extra={"rol": rol})
         return {"token": token, "id": fila["id"], "vence": fila["vence"]}
 

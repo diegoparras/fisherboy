@@ -13,7 +13,7 @@ import pytest
 from app import almacen as mod_almacen
 from app.almacen import Almacen
 from app.security import auth
-from app.vinculos import Vinculos
+from app.vinculos import VINCULOS_MAX, TopeVinculos, Vinculos
 
 CLAVE = "clave-de-prueba-para-firmar-" + "x" * 16
 
@@ -120,9 +120,39 @@ def test_con_otra_clave_no_sirve_y_no_rompe(tmp_path):
 
 
 @pytest.mark.parametrize("basura", ["", "fbx_", "fbx_abc", "fbx_a.b", "fbx_%%%.###",
-                                    "Bearer fbx_x.y", "x" * 5000])
+                                    "Bearer fbx_x.y", "x" * 5000, "fbx_é.abc", "fbx_abc.é"])
 def test_un_token_roto_no_es_nadie(tmp_path, basura):
     assert Vinculos(Almacen(str(tmp_path)), CLAVE, dias=90).verificar(basura) is None
+
+
+def test_hay_un_tope_de_vinculos_por_dueno(tmp_path):
+    vs = Vinculos(Almacen(str(tmp_path)), CLAVE, dias=90)
+    for i in range(VINCULOS_MAX):
+        vs.crear("angel", "angel", f"Chrome {i}", "angel")
+    with pytest.raises(TopeVinculos):
+        vs.crear("angel", "angel", "Uno más", "angel")
+    # El tope es por dueño: otro sigue pudiendo.
+    vs.crear("dios", "dios", "Chrome", "dios")
+    # Revocar uno deja lugar.
+    vs.revocar("angel", vs.listar("angel")[0]["id"])
+    vs.crear("angel", "angel", "Ahora sí", "angel")
+
+
+def test_los_vencidos_no_cuentan_para_el_tope(tmp_path):
+    ahora = [1_000_000.0]
+    vs = Vinculos(Almacen(str(tmp_path)), CLAVE, dias=1, reloj=lambda: ahora[0])
+    for i in range(VINCULOS_MAX):
+        vs.crear("angel", "angel", f"Chrome {i}", "angel")
+    ahora[0] += 86_400 + 1
+    vs.crear("angel", "angel", "Nuevo", "angel")
+
+
+def test_pasado_el_tope_vincular_responde_409(cliente):
+    c = cliente("angel")
+    for i in range(VINCULOS_MAX):
+        assert c.post("/api/extension/vincular", json={"nombre": f"C{i}"}).status_code == 200
+    r = c.post("/api/extension/vincular", json={"nombre": "Otro"})
+    assert r.status_code == 409 and "revocá" in r.json()["detail"]
 
 
 def test_un_token_de_sesion_disfrazado_no_sirve(cliente):

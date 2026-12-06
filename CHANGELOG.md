@@ -28,7 +28,8 @@ Versionado semántico. Cada versión publicada tiene su sección: sin ella, el C
 - **Cada navegador se vincula con su propio token**, que la página de Fisherboy le pasa sólo
   a la extensión que lo pidió. En «Extensión» ves tus navegadores vinculados y los podés
   revocar; el rol `dios` ve los de todos. Un vínculo vence a los `EXTENSION_TOKEN_DIAS` días
-  (90) y se borra solo si tu rol baja. Necesita `DATA_DIR` y `SECRET_KEY`.
+  (90) y se borra solo si tu rol baja; hasta 20 por persona. Necesita `DATA_DIR` y
+  `SECRET_KEY`. Al sacarle el acceso a alguien, revocá sus vínculos desde ahí.
 - `PUBLIC_URL`: la dirección pública de Fisherboy, que el zip lleva adentro. Si no está, se
   toma del pedido.
 - Rutas nuevas: `GET /api/extension.zip`, `/api/extension/vincular`, `/api/extension/vinculos`

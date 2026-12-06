@@ -400,7 +400,9 @@ click; the extension talks to your Fisherboy and to no one else.
 **What it needs.** The data volume (`DATA_DIR`, API only) and a fixed `SECRET_KEY`: each
 browser is linked with its own token, signed with a key derived from `SECRET_KEY` and
 revocable from the screen. Without them the screen says so and the routes answer `503`. The
-worker needs nothing new. Set **`PUBLIC_URL`** if Fisherboy is reached by more than one
+worker needs nothing new. A link lasts its days even if that person never logs in again: when
+you take someone's access away (or change a shared role password), revoke their links from
+**Extension** as `dios` («Show everyone's»). Set **`PUBLIC_URL`** if Fisherboy is reached by more than one
 address: the zip carries the address it talks to.
 
 Install, link, permissions, what it sends and the routes: [docs/EXTENSION.md](EXTENSION.md).
