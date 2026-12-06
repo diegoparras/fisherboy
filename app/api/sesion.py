@@ -140,11 +140,25 @@ def registrar_me(app: FastAPI, ctx: Contexto) -> None:
             log.warning("programados pausados: el rol ya no programa", extra={"rol": role})
         return tope
 
+    def _bajar_vinculos(request: Request, role: str) -> None:
+        """Si la persona entra ahora con un rol más bajo, los navegadores que vinculó con uno
+        más alto dejan de valer: la extensión no conserva permisos que ella ya no tiene."""
+        dueno = auth.dueno_de(request)
+        vs = ctx.vinculos
+        if not dueno or dueno.startswith("s:") or vs is None or not vs.disponible():
+            return
+        try:
+            if vs.bajar_rol(dueno, role):
+                log.warning("vínculos de la extensión borrados: el rol bajó", extra={"rol": role})
+        except Exception as e:  # noqa: BLE001 — que /api/me nunca se caiga por esto
+            log.warning("no se pudieron revisar los vínculos", extra={"error": type(e).__name__})
+
     @app.get("/api/me")
     async def me(request: Request):
         role = auth.role_from_request(request)
         if role is None:
             raise HTTPException(status_code=401, detail="Necesitás iniciar sesión.")
+        _bajar_vinculos(request, role)
         from ..net import gallery, instagram, media
         proxy_modes = settings.file_download_mode in ("both", "proxy")
         can_capture = bool(auth.caps_for(role).get("capture"))

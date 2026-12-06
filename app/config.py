@@ -149,6 +149,14 @@ class Settings:
         self.programado_corte_s = max(60, int(e.get("PROGRAMADO_CORTE_S", "7200")))
         # Recetas del agente: cuántas puede guardar cada dueño en su biblioteca.
         self.recetas_max = max(1, int(e.get("RECETAS_MAX", "200")))
+        # Cuántos días vale el token de la extensión de Chrome (después hay que vincularla de
+        # nuevo). Ver docs/EXTENSION.md.
+        self.extension_token_dias = max(1, int(e.get("EXTENSION_TOKEN_DIAS", "90")))
+        # Lo más que pesa una página que manda la extensión (el HTML, en MB).
+        self.extension_max_mb = max(1, int(e.get("EXTENSION_MAX_MB", "8")))
+        # La dirección pública de Fisherboy (https://fisherboy.ejemplo.com), la que se escribe en
+        # el zip de la extensión. Vacía: la del pedido (respetando X-Forwarded-Proto/Host).
+        self.public_url = (e.get("PUBLIC_URL", "") or "").strip().rstrip("/")
         # La acción `eval` corre JS ARBITRARIO en la página. Apagada por defecto a propósito:
         # un script puede pedirle cosas a la red interna desde el browser del server (un SSRF
         # que esquiva el chequeo de la URL). Encenderla es una decisión consciente, y aun

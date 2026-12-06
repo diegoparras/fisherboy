@@ -63,6 +63,7 @@ class PipelineDeps:
     redis: object | None = None                                 # cache de anclas aprendidas (ADR-014)
     file_download_mode: str = "both"                            # both|direct|proxy|off (FILE_DOWNLOAD_MODE)
     huella_secreto: str = ""                                    # SECRET_KEY: la clave de la huella
+    provisto: Callable[[str], bytes | None] | None = None       # (job_id) -> HTML de la extensión (lo consume)
 
 
 def _huella(sobre: Sobre, deps: PipelineDeps, *, texto: str | None = None,
@@ -216,7 +217,14 @@ def build_default_deps(settings, *, redis_client=None) -> PipelineDeps:
         except Exception:  # noqa: BLE001 — best-effort: el job no falla por un screenshot
             return False
 
+    def _provisto(job_id: str) -> bytes | None:
+        if redis_client is None:
+            return None
+        from .queue import JobQueue
+        return JobQueue(redis_client).provisto(job_id)
+
     deps = PipelineDeps(
+        provisto=_provisto,
         fetch=_fetch,
         extract=_extract,
         anonymize_opaco=_anon_opaco,
@@ -418,6 +426,16 @@ def _harvest_actions(sobre: Sobre, deps: PipelineDeps, pages: list[FetchResult])
         _report(deps, sobre, f"Capturas guardadas: {', '.join(names)}")
 
 
+def _pagina_provista(sobre: Sobre, deps: PipelineDeps, url: str) -> FetchResult:
+    html = deps.provisto(sobre.job_id) if deps.provisto is not None else None
+    if not html:
+        raise FetchError("La página que mandó la extensión venció antes de procesarse. "
+                         "Mandala de nuevo.")
+    return FetchResult(url=url, status_code=200, content=html,
+                       text=html.decode("utf-8", errors="replace"),
+                       content_type="text/html; charset=utf-8", meta={"tier_name": "extension"})
+
+
 def _gather(sobre: Sobre, deps: PipelineDeps) -> list[FetchResult]:
     """Trae la(s) página(s): crawl si se pidió y hay crawler, si no un solo fetch."""
     url = str(sobre.source_url)
@@ -425,6 +443,11 @@ def _gather(sobre: Sobre, deps: PipelineDeps) -> list[FetchResult]:
     crawl_depth = int(sobre.meta.get("crawl_depth", 0) or 0)
     max_pages = int(sobre.meta.get("max_pages", 1) or 1)
     overrides = _job_overrides(sobre)
+
+    # La página la mandó la extensión de Chrome (con lo que el navegador ya veía): no se va a
+    # buscar. Sin rastreo ni paginado: es esa página y nada más.
+    if sobre.meta.get("html_provisto"):
+        return [_pagina_provista(sobre, deps, url)]
 
     # Modo barrer paginado: recorre TODAS las páginas (postback ASP.NET / links / ?page=)
     # y junta los hipervínculos de cada una.

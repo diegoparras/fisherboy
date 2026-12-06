@@ -1,0 +1,149 @@
+{
+  "extName": {
+    "message": "Fisherboy"
+  },
+  "extDescription": {
+    "message": "Invia a Fisherboy la pagina che hai aperta, o prestagli la sessione di un sito."
+  },
+  "conectado": {
+    "message": "connesso"
+  },
+  "desconectado": {
+    "message": "non collegato"
+  },
+  "vincularNota": {
+    "message": "Collega l’estensione al tuo account Fisherboy per iniziare."
+  },
+  "vincular": {
+    "message": "Collega"
+  },
+  "vincularAbierto": {
+    "message": "Continua nella scheda di Fisherboy appena aperta, poi riapri l’estensione."
+  },
+  "vincularDeNuevo": {
+    "message": "Questo collegamento non è più valido: collega di nuovo l’estensione."
+  },
+  "pescar": {
+    "message": "Pesca questa pagina"
+  },
+  "privacidad": {
+    "message": "Privacy"
+  },
+  "salida": {
+    "message": "Output"
+  },
+  "salidaMarkdown": {
+    "message": "Markdown"
+  },
+  "salidaLlms": {
+    "message": "llms.txt"
+  },
+  "modoDirecto": {
+    "message": "diretto"
+  },
+  "modoOpaco": {
+    "message": "opaco"
+  },
+  "modoReversible": {
+    "message": "reversibile"
+  },
+  "todaLaPagina": {
+    "message": "tutta la pagina"
+  },
+  "loMarcado": {
+    "message": "la selezione"
+  },
+  "mandando": {
+    "message": "Invio…"
+  },
+  "mandada": {
+    "message": "Fatto: la pagina è in Fisherboy."
+  },
+  "prestar": {
+    "message": "Presta la sessione di $DOMINIO$",
+    "placeholders": {
+      "dominio": {
+        "content": "$1"
+      }
+    }
+  },
+  "prestarResumen": {
+    "message": "$CANTIDAD$ cookie di $DOMINIO$. Restano salvati in Fisherboy per $DIAS$ giorni.",
+    "placeholders": {
+      "cantidad": {
+        "content": "$1"
+      },
+      "dominio": {
+        "content": "$2"
+      },
+      "dias": {
+        "content": "$3"
+      }
+    }
+  },
+  "nombreSesion": {
+    "message": "Nome della sessione"
+  },
+  "confirmar": {
+    "message": "Salva"
+  },
+  "cancelar": {
+    "message": "Annulla"
+  },
+  "prestada": {
+    "message": "Sessione «$NOMBRE$» salvata in Fisherboy.",
+    "placeholders": {
+      "nombre": {
+        "content": "$1"
+      }
+    }
+  },
+  "sinPermiso": {
+    "message": "Nessun permesso per leggere i cookie di questo sito: non è stato inviato nulla."
+  },
+  "sinCookies": {
+    "message": "Questo sito non ha cookie da prestare."
+  },
+  "abrir": {
+    "message": "Apri in Fisherboy"
+  },
+  "ultimo": {
+    "message": "Ultimo: $CUANDO$",
+    "placeholders": {
+      "cuando": {
+        "content": "$1"
+      }
+    }
+  },
+  "recien": {
+    "message": "proprio ora"
+  },
+  "haceMin": {
+    "message": "$MIN$ min fa",
+    "placeholders": {
+      "min": {
+        "content": "$1"
+      }
+    }
+  },
+  "verResultado": {
+    "message": "vedi risultato"
+  },
+  "versionNueva": {
+    "message": "C’è una nuova versione: scaricala da Fisherboy (menu utente, Estensione di Chrome)."
+  },
+  "noSePuede": {
+    "message": "Questa scheda non si può leggere (pagine del browser o dello store)."
+  },
+  "error": {
+    "message": "Non è riuscito: $DETALLE$",
+    "placeholders": {
+      "detalle": {
+        "content": "$1"
+      }
+    }
+  },
+  "servidorNoResponde": {
+    "message": "Fisherboy non risponde. Riprova tra poco."
+  }
+}

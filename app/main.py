@@ -17,6 +17,7 @@ from .api import (
     agente,
     cloudflare,
     descargas,
+    extension,
     guardadas,
     historial,
     login_pantalla,
@@ -41,6 +42,7 @@ from .queue import JobQueue, get_queue
 from .recetas import Recetas
 from .recolector import Recolector
 from .security import auth
+from .vinculos import Vinculos
 
 log = get_logger("fisherboy.api")
 
@@ -277,7 +279,9 @@ def create_app(
     ctx = Contexto(settings=settings, queue=_queue, ajustes_ia=_ajustes_ia,
                    almacen=_almacen, historial=_historial, recolector=_recolector,
                    lotes=_lotes, programados=_programados, disparador=_disparador,
-                   recetas=Recetas(_almacen, maximo=settings.recetas_max))
+                   recetas=Recetas(_almacen, maximo=settings.recetas_max),
+                   vinculos=Vinculos(_almacen, settings.secret_key,
+                                     dias=settings.extension_token_dias))
     app.state.ctx = ctx
 
     # El orden de registro es el de siempre y no se toca: es el orden en que se prueban las rutas
@@ -302,6 +306,7 @@ def create_app(
     redes.registrar(app, ctx)
     descargas.registrar_cookies(app, ctx)
     cloudflare.registrar(app, ctx)
+    extension.registrar(app, ctx)
     sistema.registrar_metricas(app)
 
     # UI solo en standalone (ADR-001): el núcleo REST/MCP queda en los dos modos.

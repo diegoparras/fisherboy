@@ -1,0 +1,149 @@
+{
+  "extName": {
+    "message": "Fisherboy"
+  },
+  "extDescription": {
+    "message": "Manda a Fisherboy la página que tenés abierta, o le presta la sesión de un sitio."
+  },
+  "conectado": {
+    "message": "conectado"
+  },
+  "desconectado": {
+    "message": "sin vincular"
+  },
+  "vincularNota": {
+    "message": "Vinculá la extensión con tu cuenta de Fisherboy para empezar."
+  },
+  "vincular": {
+    "message": "Vincular"
+  },
+  "vincularAbierto": {
+    "message": "Seguí en la pestaña de Fisherboy que se abrió y después volvé a abrir la extensión."
+  },
+  "vincularDeNuevo": {
+    "message": "Este vínculo ya no vale: vinculá la extensión de nuevo."
+  },
+  "pescar": {
+    "message": "Pescar esta página"
+  },
+  "privacidad": {
+    "message": "Privacidad"
+  },
+  "salida": {
+    "message": "Salida"
+  },
+  "salidaMarkdown": {
+    "message": "Markdown"
+  },
+  "salidaLlms": {
+    "message": "llms.txt"
+  },
+  "modoDirecto": {
+    "message": "directo"
+  },
+  "modoOpaco": {
+    "message": "opaco"
+  },
+  "modoReversible": {
+    "message": "reversible"
+  },
+  "todaLaPagina": {
+    "message": "toda la página"
+  },
+  "loMarcado": {
+    "message": "lo marcado"
+  },
+  "mandando": {
+    "message": "Mandando…"
+  },
+  "mandada": {
+    "message": "Listo: la página está en Fisherboy."
+  },
+  "prestar": {
+    "message": "Prestar la sesión de $DOMINIO$",
+    "placeholders": {
+      "dominio": {
+        "content": "$1"
+      }
+    }
+  },
+  "prestarResumen": {
+    "message": "$CANTIDAD$ cookies de $DOMINIO$. Quedan guardadas en Fisherboy $DIAS$ días.",
+    "placeholders": {
+      "cantidad": {
+        "content": "$1"
+      },
+      "dominio": {
+        "content": "$2"
+      },
+      "dias": {
+        "content": "$3"
+      }
+    }
+  },
+  "nombreSesion": {
+    "message": "Nombre de la sesión"
+  },
+  "confirmar": {
+    "message": "Guardar"
+  },
+  "cancelar": {
+    "message": "Cancelar"
+  },
+  "prestada": {
+    "message": "Sesión «$NOMBRE$» guardada en Fisherboy.",
+    "placeholders": {
+      "nombre": {
+        "content": "$1"
+      }
+    }
+  },
+  "sinPermiso": {
+    "message": "Sin permiso para leer las cookies de este sitio: no se mandó nada."
+  },
+  "sinCookies": {
+    "message": "Este sitio no tiene cookies para prestar."
+  },
+  "abrir": {
+    "message": "Abrir en Fisherboy"
+  },
+  "ultimo": {
+    "message": "Último: $CUANDO$",
+    "placeholders": {
+      "cuando": {
+        "content": "$1"
+      }
+    }
+  },
+  "recien": {
+    "message": "recién"
+  },
+  "haceMin": {
+    "message": "hace $MIN$ min",
+    "placeholders": {
+      "min": {
+        "content": "$1"
+      }
+    }
+  },
+  "verResultado": {
+    "message": "ver resultado"
+  },
+  "versionNueva": {
+    "message": "Hay una versión nueva: bajala desde Fisherboy (menú de usuario, Extensión de Chrome)."
+  },
+  "noSePuede": {
+    "message": "Esta pestaña no se puede leer (páginas del navegador o de la tienda)."
+  },
+  "error": {
+    "message": "No se pudo: $DETALLE$",
+    "placeholders": {
+      "detalle": {
+        "content": "$1"
+      }
+    }
+  },
+  "servidorNoResponde": {
+    "message": "Fisherboy no responde. Probá de nuevo en un rato."
+  }
+}

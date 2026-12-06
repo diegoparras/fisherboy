@@ -1,0 +1,149 @@
+{
+  "extName": {
+    "message": "Fisherboy"
+  },
+  "extDescription": {
+    "message": "Envoie à Fisherboy la page ouverte, ou lui prête ta session sur un site."
+  },
+  "conectado": {
+    "message": "connecté"
+  },
+  "desconectado": {
+    "message": "non associé"
+  },
+  "vincularNota": {
+    "message": "Associe l’extension à ton compte Fisherboy pour commencer."
+  },
+  "vincular": {
+    "message": "Associer"
+  },
+  "vincularAbierto": {
+    "message": "Continue dans l’onglet Fisherboy qui vient de s’ouvrir, puis rouvre l’extension."
+  },
+  "vincularDeNuevo": {
+    "message": "Cette association n’est plus valable : associe de nouveau l’extension."
+  },
+  "pescar": {
+    "message": "Pêcher cette page"
+  },
+  "privacidad": {
+    "message": "Confidentialité"
+  },
+  "salida": {
+    "message": "Sortie"
+  },
+  "salidaMarkdown": {
+    "message": "Markdown"
+  },
+  "salidaLlms": {
+    "message": "llms.txt"
+  },
+  "modoDirecto": {
+    "message": "direct"
+  },
+  "modoOpaco": {
+    "message": "opaque"
+  },
+  "modoReversible": {
+    "message": "réversible"
+  },
+  "todaLaPagina": {
+    "message": "toute la page"
+  },
+  "loMarcado": {
+    "message": "la sélection"
+  },
+  "mandando": {
+    "message": "Envoi…"
+  },
+  "mandada": {
+    "message": "C’est fait : la page est dans Fisherboy."
+  },
+  "prestar": {
+    "message": "Prêter la session de $DOMINIO$",
+    "placeholders": {
+      "dominio": {
+        "content": "$1"
+      }
+    }
+  },
+  "prestarResumen": {
+    "message": "$CANTIDAD$ cookies de $DOMINIO$. Elles restent enregistrées dans Fisherboy $DIAS$ jours.",
+    "placeholders": {
+      "cantidad": {
+        "content": "$1"
+      },
+      "dominio": {
+        "content": "$2"
+      },
+      "dias": {
+        "content": "$3"
+      }
+    }
+  },
+  "nombreSesion": {
+    "message": "Nom de la session"
+  },
+  "confirmar": {
+    "message": "Enregistrer"
+  },
+  "cancelar": {
+    "message": "Annuler"
+  },
+  "prestada": {
+    "message": "Session « $NOMBRE$ » enregistrée dans Fisherboy.",
+    "placeholders": {
+      "nombre": {
+        "content": "$1"
+      }
+    }
+  },
+  "sinPermiso": {
+    "message": "Pas d’autorisation pour lire les cookies de ce site : rien n’a été envoyé."
+  },
+  "sinCookies": {
+    "message": "Ce site n’a pas de cookies à prêter."
+  },
+  "abrir": {
+    "message": "Ouvrir dans Fisherboy"
+  },
+  "ultimo": {
+    "message": "Dernier : $CUANDO$",
+    "placeholders": {
+      "cuando": {
+        "content": "$1"
+      }
+    }
+  },
+  "recien": {
+    "message": "à l’instant"
+  },
+  "haceMin": {
+    "message": "il y a $MIN$ min",
+    "placeholders": {
+      "min": {
+        "content": "$1"
+      }
+    }
+  },
+  "verResultado": {
+    "message": "voir le résultat"
+  },
+  "versionNueva": {
+    "message": "Une nouvelle version est disponible : télécharge-la depuis Fisherboy (menu utilisateur, Extension Chrome)."
+  },
+  "noSePuede": {
+    "message": "Cet onglet ne peut pas être lu (pages du navigateur ou de la boutique)."
+  },
+  "error": {
+    "message": "Échec : $DETALLE$",
+    "placeholders": {
+      "detalle": {
+        "content": "$1"
+      }
+    }
+  },
+  "servidorNoResponde": {
+    "message": "Fisherboy ne répond pas. Réessaie dans un moment."
+  }
+}

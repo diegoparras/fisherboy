@@ -126,6 +126,20 @@ MIGRACIONES: list[str] = [
     CREATE INDEX recetas_dueno ON recetas (dueno, cambiada_en);
     ALTER TABLE sesiones ADD COLUMN sitio TEXT NOT NULL DEFAULT '';
     """,
+    # 5 — los vínculos de la extensión de Chrome: uno por navegador vinculado. El token no se
+    #     guarda (lo tiene la extensión); revocar es borrar la fila. Ver app/vinculos.py.
+    """
+    CREATE TABLE vinculos (
+        id        TEXT PRIMARY KEY,
+        dueno     TEXT NOT NULL,
+        rol       TEXT NOT NULL,
+        nombre    TEXT NOT NULL,
+        quien     TEXT NOT NULL DEFAULT '',
+        creado_en INTEGER NOT NULL,
+        vence_en  INTEGER NOT NULL
+    );
+    CREATE INDEX vinculos_dueno ON vinculos (dueno, creado_en);
+    """,
 ]
 
 

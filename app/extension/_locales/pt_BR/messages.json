@@ -1,0 +1,149 @@
+{
+  "extName": {
+    "message": "Fisherboy"
+  },
+  "extDescription": {
+    "message": "Envia ao Fisherboy a página que você tem aberta, ou empresta a sessão de um site."
+  },
+  "conectado": {
+    "message": "conectado"
+  },
+  "desconectado": {
+    "message": "não vinculado"
+  },
+  "vincularNota": {
+    "message": "Vincule a extensão à sua conta do Fisherboy para começar."
+  },
+  "vincular": {
+    "message": "Vincular"
+  },
+  "vincularAbierto": {
+    "message": "Continue na aba do Fisherboy que abriu e depois abra a extensão de novo."
+  },
+  "vincularDeNuevo": {
+    "message": "Este vínculo não vale mais: vincule a extensão de novo."
+  },
+  "pescar": {
+    "message": "Pescar esta página"
+  },
+  "privacidad": {
+    "message": "Privacidade"
+  },
+  "salida": {
+    "message": "Saída"
+  },
+  "salidaMarkdown": {
+    "message": "Markdown"
+  },
+  "salidaLlms": {
+    "message": "llms.txt"
+  },
+  "modoDirecto": {
+    "message": "direto"
+  },
+  "modoOpaco": {
+    "message": "opaco"
+  },
+  "modoReversible": {
+    "message": "reversível"
+  },
+  "todaLaPagina": {
+    "message": "página inteira"
+  },
+  "loMarcado": {
+    "message": "a seleção"
+  },
+  "mandando": {
+    "message": "Enviando…"
+  },
+  "mandada": {
+    "message": "Pronto: a página está no Fisherboy."
+  },
+  "prestar": {
+    "message": "Emprestar a sessão de $DOMINIO$",
+    "placeholders": {
+      "dominio": {
+        "content": "$1"
+      }
+    }
+  },
+  "prestarResumen": {
+    "message": "$CANTIDAD$ cookies de $DOMINIO$. Ficam salvos no Fisherboy por $DIAS$ dias.",
+    "placeholders": {
+      "cantidad": {
+        "content": "$1"
+      },
+      "dominio": {
+        "content": "$2"
+      },
+      "dias": {
+        "content": "$3"
+      }
+    }
+  },
+  "nombreSesion": {
+    "message": "Nome da sessão"
+  },
+  "confirmar": {
+    "message": "Salvar"
+  },
+  "cancelar": {
+    "message": "Cancelar"
+  },
+  "prestada": {
+    "message": "Sessão “$NOMBRE$” salva no Fisherboy.",
+    "placeholders": {
+      "nombre": {
+        "content": "$1"
+      }
+    }
+  },
+  "sinPermiso": {
+    "message": "Sem permissão para ler os cookies deste site: nada foi enviado."
+  },
+  "sinCookies": {
+    "message": "Este site não tem cookies para emprestar."
+  },
+  "abrir": {
+    "message": "Abrir no Fisherboy"
+  },
+  "ultimo": {
+    "message": "Último: $CUANDO$",
+    "placeholders": {
+      "cuando": {
+        "content": "$1"
+      }
+    }
+  },
+  "recien": {
+    "message": "agora mesmo"
+  },
+  "haceMin": {
+    "message": "há $MIN$ min",
+    "placeholders": {
+      "min": {
+        "content": "$1"
+      }
+    }
+  },
+  "verResultado": {
+    "message": "ver resultado"
+  },
+  "versionNueva": {
+    "message": "Há uma versão nova: baixe pelo Fisherboy (menu do usuário, Extensão do Chrome)."
+  },
+  "noSePuede": {
+    "message": "Esta aba não pode ser lida (páginas do navegador ou da loja)."
+  },
+  "error": {
+    "message": "Não deu certo: $DETALLE$",
+    "placeholders": {
+      "detalle": {
+        "content": "$1"
+      }
+    }
+  },
+  "servidorNoResponde": {
+    "message": "O Fisherboy não responde. Tente de novo daqui a pouco."
+  }
+}
