@@ -12,6 +12,8 @@ async function ping() {
     // "Acerca de": versión y modo reales del server (/healthz → app/__init__.__version__).
     const av = document.getElementById("about-version"); if (av) av.textContent = "v" + d.version;
     const am = document.getElementById("about-mode"); if (am) am.textContent = d.app_mode;
+    window.FB_INFO = { version: d.version, modo: d.app_mode };
+    if (typeof syncFooter === "function") syncFooter();
   } catch (e) {
     dot.className = "status-dot crit";
     txt.textContent = "sin conexión";
