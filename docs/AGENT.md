@@ -270,6 +270,7 @@ Las dos con la misma puerta que el agente (`capture`). Lo de otro dueño es 404,
 | PUT | `/api/recetas/{id}` | La cambia (mismo cuerpo que al crear) |
 | DELETE | `/api/recetas/{id}` | La borra. 204 |
 | GET | `/api/sesiones` | `{sesiones: [{nombre, sitio, actualizada, vence}], persistentes}`. Nunca el estado ni las cookies |
+| POST | `/api/sesiones` | Guarda cookies pegadas como sesión: `{nombre, url, cookies}`. 201 con `{nombre, cookies, vence, persistente}`; sólo las del sitio de `url` |
 | DELETE | `/api/sesiones/{nombre}` | La borra del almacén y de Redis. 204 o 404 |
 
 - Los pasos pasan por el mismo validador que el `start`: un paso inválido es 400 y dice cuál

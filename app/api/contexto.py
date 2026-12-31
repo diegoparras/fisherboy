@@ -18,6 +18,7 @@ from ..disparador import Disparador
 from ..historial import Historial
 from ..lotes import Lotes
 from ..programados import Programados
+from ..proxies_guardados import ProxiesGuardados
 from ..queue import JobQueue
 from ..recetas import Recetas
 from ..recolector import Recolector
@@ -41,6 +42,7 @@ class Contexto:
     programados: Programados  # los trabajos que se repiten solos (viven en el almacén)
     disparador: Disparador  # el hilo que pone en la cola los programados que vencieron
     recetas: Recetas        # la biblioteca de recetas del agente (vive en el almacén)
+    proxies: ProxiesGuardados   # los proxies que guardó cada dueño, cifrados (almacén)
     vinculos: Vinculos | None = None  # los navegadores con la extensión vinculada (almacén)
 
     def download_enabled(self) -> None:
@@ -49,13 +51,24 @@ class Contexto:
             raise HTTPException(status_code=403,
                                 detail="La descarga vía Fisherboy está deshabilitada (FILE_DOWNLOAD_MODE).")
 
-    def proxy_valido(self, proxy) -> str:
-        """El proxy que vino en el pedido, ya revisado; "" si no vino ninguno.
+    def proxy_real(self, dueno: str | None, proxy) -> str:
+        """La dirección del proxy que vino en el pedido: si es `guardado:<nombre>`, la que ese
+        dueño tiene guardada. 400 si no tiene uno con ese nombre. Falta revisarla."""
+        try:
+            return self.proxies.resolver(dueno, str(proxy or "").strip())
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=f"proxy inválido: {e}") from e
+
+    def proxy_valido(self, proxy, request: Request | None = None) -> str:
+        """El proxy que vino en el pedido, ya revisado; "" si no vino ninguno. Con `request`
+        acepta también `guardado:<nombre>`, el de quien pide.
 
         El tráfico sale POR el proxy, así que uno que apunte a la red interna serviría para
         alcanzarla esquivando la denylist del destino. Toda ruta que acepte un proxy del
         pedido lo pasa por acá (los trabajos encolados hacen lo mismo al admitirse)."""
         proxy = str(proxy or "").strip()
+        if request is not None:
+            proxy = self.proxy_real(auth.dueno_de(request), proxy)
         if not proxy:
             return ""
         try:

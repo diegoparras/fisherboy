@@ -34,6 +34,7 @@ import uuid
 from urllib.parse import urljoin, urlsplit
 
 from ..logging import get_logger
+from ..security.salida import salida_vigilada
 from ..security.ssrf import resolve_and_validate
 from . import agent_ai, recipe, sugerir, traza
 from .irreversible import irreversible
@@ -1027,8 +1028,11 @@ class _SesionAgente:
             return
         try:
             self._chequear_destino(self.url)
-            with sync_playwright() as p:
-                browser = p.chromium.launch(headless=True)
+            # `_guardia` mira a qué dominio se navega; la salida vigilada, a qué IP se conecta
+            # (también en los saltos de una redirección). Ver app/security/salida.py.
+            with (salida_vigilada(allow_private=self.allow_private) as salida,
+                  sync_playwright() as p):
+                browser = p.chromium.launch(headless=True, proxy=salida.proxy)
                 try:
                     opts = {"viewport": {"width": ANCHO, "height": ALTO}, "locale": self.locale,
                             "accept_downloads": True}

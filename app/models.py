@@ -65,6 +65,7 @@ class JobRequest(BaseModel):
     crawl_depth: int = Field(default=0, ge=0, le=5)
     max_pages: int = Field(default=1, ge=1, le=200)   # tope duro adicional en config (crawl_max_pages)
     paginate: bool = False                # barrer el paginado de la URL (postback/links/?page=)
+    archivada: bool = False               # leer la última copia de Internet Archive en vez del original
     crawl_scope: str = "domain"           # "domain" (todo el sitio) | "path" (solo la sección de la semilla)
     capture_api: bool = False             # capturar el JSON/XHR oculto en vez del HTML (ADR-010)
     social: bool = False                  # redes sociales: posts como registros (ADR-012)

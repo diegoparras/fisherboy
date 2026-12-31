@@ -30,7 +30,9 @@ import time
 import uuid
 
 from ..logging import get_logger
+from ..security.salida import salida_vigilada
 from ..security.ssrf import resolve_and_validate
+from .identidad import ua_del_browser
 
 log = get_logger("fisherboy.browser_login")
 
@@ -144,14 +146,17 @@ class _Sesion:
             return
 
         try:
-            with sync_playwright() as p:
+            # Cada conexión del browser se valida (redirects incluidos): ver security/salida.py.
+            with (salida_vigilada(proxy=self.proxy, allow_private=self.allow_private) as salida,
+                  sync_playwright() as p):
                 lanzar = {"headless": True}
-                if self.proxy:
-                    lanzar["proxy"] = {"server": self.proxy}
+                if salida.proxy:
+                    lanzar["proxy"] = salida.proxy
                 browser = p.chromium.launch(**lanzar)
                 opts = {"viewport": {"width": ANCHO, "height": ALTO}, "locale": self.locale}
-                if self.user_agent:
-                    opts["user_agent"] = self.user_agent
+                agente = ua_del_browser(browser, self.user_agent)
+                if agente:
+                    opts["user_agent"] = agente
                 # Si ya había una sesión con ese nombre, se arranca desde ahí: sirve para
                 # renovar un login vencido sin empezar de cero.
                 previo = None

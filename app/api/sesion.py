@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from ..logging import get_logger
 from ..models import Rol
 from ..security import auth, ratelimit
+from ..security.ip import ip_del_cliente
 from .contexto import Contexto
 from .programados import puede_programar
 
@@ -54,7 +55,7 @@ def registrar_login(app: FastAPI, ctx: Contexto, lk: Callable[[], object]) -> No
         # Anti fuerza-bruta: rate-limit por IP sobre los intentos de login (falla
         # abierto si no hay Redis, igual que el resto). Cuenta TODOS los intentos,
         # válidos o no, para que un atacante no pueda sondear claves sin freno.
-        client_ip = request.client.host if request.client else "?"
+        client_ip = ip_del_cliente(request)
         if not ratelimit.allow(_queue()._r, f"login:{client_ip}",
                                limit=settings.max_logins_per_min):
             raise HTTPException(status_code=429, detail="Demasiados intentos; probá en un minuto.")

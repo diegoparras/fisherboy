@@ -14,14 +14,15 @@ Necesita patchright o playwright. Import perezoso; si no están, no disponible.
 from __future__ import annotations
 
 import importlib.util
-import ipaddress
 import json
 import re
 from urllib.parse import urlsplit
 
-from ..security.ssrf import SSRFError, resolve_and_validate
+from ..net.identidad import ua_del_browser
+from ..security.salida import salida_vigilada
+from ..security.ssrf import resolve_and_validate
 from .actions import persist_session, run_actions, session_state
-from .base import FetchContext, FetchError
+from .base import FetchContext, FetchError, motivo
 
 # Endpoints de telemetría/tracking/analytics/PUBLICIDAD: NUNCA son el dato. Se descartan.
 _TELEMETRY = re.compile(
@@ -90,20 +91,6 @@ def _sync_playwright():
     return sync_playwright
 
 
-def _resolver_pin_arg(url: str, ips: list[str]) -> str | None:
-    """Arg de Chromium que fija la resolución del host de ENTRADA a su IP ya validada
-    (anti DNS-rebinding del tier browser). Solo dominios; una IP literal no se mapea.
-    Chromium conecta a esa IP pero mantiene el hostname para SNI/verificación de cert."""
-    host = urlsplit(url).hostname or ""
-    if not host or not ips:
-        return None
-    try:
-        ipaddress.ip_address(host)
-        return None  # ya es IP literal: nada que mapear
-    except ValueError:
-        return f"--host-resolver-rules=MAP {host} {ips[0]}"
-
-
 def capture_xhr(url: str, ctx: FetchContext, *, max_endpoints: int = 40,
                 min_bytes: int = 0) -> list[dict]:
     """Renderiza `url` y captura las respuestas XHR/fetch JSON. Devuelve endpoints."""
@@ -119,7 +106,7 @@ def capture_page(url: str, ctx: FetchContext, *, max_endpoints: int = 40,
     """
     if not available():  # pragma: no cover
         raise FetchError("Captura de API no disponible: instalá patchright o playwright.")
-    ips = resolve_and_validate(url, allow_private=ctx.allow_private)
+    resolve_and_validate(url, allow_private=ctx.allow_private)
 
     sync_playwright = _sync_playwright()
     captured: list[dict] = []
@@ -151,23 +138,14 @@ def capture_page(url: str, ctx: FetchContext, *, max_endpoints: int = 40,
             return
 
     launch: dict = {"headless": ctx.headless}
-    # Pin anti DNS-rebinding del host de entrada a su IP ya validada (solo sin proxy: con
-    # proxy el DNS lo resuelve el proxy). El route-guard de abajo cubre redirects/subrecursos.
-    # El cierre COMPLETO del tier browser es filtrar el egress a rangos privados a nivel de
-    # red/contenedor (ver docs/DEPLOY.md → egress firewall) — ningún código de app lo garantiza solo. Auditoría 2026-06.
-    args: list[str] = []
-    if not ctx.allow_private and not ctx.proxy:
-        pin = _resolver_pin_arg(url, ips)
-        if pin:
-            args.append(pin)
-    if args:
-        launch["args"] = args
-    if ctx.proxy:
-        launch["proxy"] = {"server": ctx.proxy}
-
-    with sync_playwright() as p:
+    # El browser re-resuelve y sigue redirects por su cuenta: sale por el proxy vigilado, que
+    # valida cada conexión (documento, saltos, XHR). Ver app/security/salida.py.
+    with (salida_vigilada(proxy=ctx.proxy, allow_private=ctx.allow_private) as salida,
+          sync_playwright() as p):
+        if salida.proxy:
+            launch["proxy"] = salida.proxy
         browser = p.chromium.launch(**launch)
-        _opts = {"user_agent": ctx.user_agent, "locale": ctx.locale,
+        _opts = {"user_agent": ua_del_browser(browser, ctx.user_agent), "locale": ctx.locale,
                  "viewport": {"width": 1920, "height": 1080}}
         _state = session_state(ctx)     # sesión de browser guardada (ADR-011)
         if _state:
@@ -179,21 +157,6 @@ def capture_page(url: str, ctx: FetchContext, *, max_endpoints: int = 40,
             ])
         page = context.new_page()
 
-        # SSRF en CADA request del browser (documento, redirects 3xx, XHR/fetch): el
-        # browser re-resuelve y sigue redirects por su cuenta; sin esto un 302 a
-        # 169.254.169.254 o a un servicio interno conectaría sin pasar por la denylist.
-        def _guard(route):
-            try:
-                resolve_and_validate(route.request.url, allow_private=ctx.allow_private)
-            except SSRFError:
-                route.abort()
-                return
-            except Exception:  # noqa: BLE001 — ante la duda, dejar seguir (no romper la carga)
-                pass
-            route.continue_()
-
-        if not ctx.allow_private:
-            page.route("**/*", _guard)
         page.on("response", _on_response)
         html = ""
         try:
@@ -218,8 +181,11 @@ def capture_page(url: str, ctx: FetchContext, *, max_endpoints: int = 40,
             raise
         except Exception as e:  # noqa: BLE001
             browser.close()
-            raise FetchError(f"Fallo al capturar API: {type(e).__name__}.") from e
+            salida.revisar()
+            raise FetchError(f"Fallo al capturar API: {motivo(e)}.") from e
+        final = page.url
         browser.close()
+        salida.revisar(final)
 
     # Rankea por "cuán dato es" (no por tamaño crudo): mismo dominio / api.* / arrays
     # grandes primero. La telemetría ya se filtró en _on_response.

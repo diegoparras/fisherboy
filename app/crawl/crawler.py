@@ -38,14 +38,20 @@ def crawl(
     same_domain: bool = True,
     drop_chrome: bool = True,
     scope_path: str | None = None,
+    max_total_bytes: int = 0,
 ) -> list[CrawlPage]:
-    """BFS desde `seed_url`. Devuelve las páginas traídas (semilla incluida)."""
+    """BFS desde `seed_url`. Devuelve las páginas traídas (semilla incluida). Con
+    `max_total_bytes`, no pide otra página una vez que lo bajado llegó a ese tope."""
     seen_urls: set[str] = {seed_url}
     seen_hashes: set[str] = set()
     pages: list[CrawlPage] = []
     queue: deque[tuple[str, int, str | None]] = deque([(seed_url, 0, None)])
 
+    total = 0
     while queue and len(pages) < max_pages:
+        if max_total_bytes and total >= max_total_bytes:
+            log.info("crawl: tope de bytes", extra={"seed": seed_url, "bytes": total})
+            break
         url, depth, parent = queue.popleft()
 
         if robots_allowed is not None and not robots_allowed(url):
@@ -58,6 +64,7 @@ def crawl(
             log.info("crawl: fetch falló", extra={"url": url, "error": type(e).__name__})
             continue
 
+        total += len(result.content)
         digest = hashlib.sha256(result.content).hexdigest()
         if digest in seen_hashes:
             continue  # contenido duplicado (misma página, otra URL)

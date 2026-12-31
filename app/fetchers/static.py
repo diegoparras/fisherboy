@@ -9,6 +9,7 @@ from __future__ import annotations
 import httpx
 
 from ..net import captcha
+from ..net.identidad import ua_http
 from ..security.ssrf import (
     SSRFError,
     guarded_client,
@@ -21,14 +22,23 @@ from .base import (
     FetchContext,
     FetchError,
     FetchResult,
+    TierError,
+    cookies_para,
+    motivo,
 )
 
 # Umbral de cuerpo mínimo para 200 sospechosos de soft-block (tier 0 ve poco JS).
 _MIN_OK_BODY = 64
-_DEFAULT_UA = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-)
+
+
+def _falla_de_red(e: httpx.HTTPError, mensaje: str) -> FetchError:
+    """¿Puede andar con otro tier? Un corte a mitad de camino o un TLS rechazado, sí: es como
+    contestan varios anti-bot. Un puerto cerrado, un servidor que ni acepta la conexión o un
+    proxy caído van a fallar igual con cualquiera."""
+    mensaje = f"{mensaje}: {motivo(e)}."
+    if isinstance(e, (httpx.ConnectTimeout, httpx.ProxyError)) or "refused" in str(e).lower():
+        return FetchError(mensaje)
+    return TierError(mensaje)
 
 
 def _enforce_byte_cap(response: httpx.Response, max_bytes: int) -> bytes:
@@ -55,9 +65,8 @@ class StaticFetcher:
     def fetch(self, url: str, ctx: FetchContext) -> FetchResult:
         resolve_and_validate(url, allow_private=ctx.allow_private)  # falla cerrado pre-red
 
-        headers = {"User-Agent": ctx.user_agent, "Accept-Encoding": "gzip, deflate", **ctx.headers}
-        if ctx.cookies:
-            headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in ctx.cookies.items())
+        headers = {"User-Agent": ctx.user_agent or ua_http(),
+                   "Accept-Encoding": "gzip, deflate", **ctx.headers}
         current = url
         client_kwargs = dict(
             follow_redirects=False,
@@ -69,8 +78,11 @@ class StaticFetcher:
         # guarded_client pinea la IP validada (anti DNS-rebinding) cuando no hay proxy.
         with guarded_client(allow_private=ctx.allow_private, proxy=ctx.proxy, **client_kwargs) as client:
             for _hop in range(ctx.max_redirects + 1):
+                cookies = cookies_para(current, url, ctx.cookies)
+                extra = ({"Cookie": "; ".join(f"{k}={v}" for k, v in cookies.items())}
+                         if cookies else None)
                 try:
-                    with client.stream("GET", current) as resp:
+                    with client.stream("GET", current, headers=extra) as resp:
                         if resp.is_redirect:
                             location = resp.headers.get("location")
                             if not location:
@@ -102,8 +114,10 @@ class StaticFetcher:
                         if resp.status_code >= 400:
                             raise FetchError(f"El servidor respondió {resp.status_code}.")
 
+                        # `current` y no `resp.url`: el pin conecta a la IP ya validada, y la
+                        # dirección que le sirve al que llama es la del sitio.
                         return FetchResult(
-                            url=str(resp.url),
+                            url=current,
                             status_code=resp.status_code,
                             content=raw,
                             text=text,
@@ -111,11 +125,12 @@ class StaticFetcher:
                             tier=self.tier,
                             proxy_used=ctx.proxy,
                             headers=dict(resp.headers),
+                            meta={"necesita_js": True} if captcha.necesita_js(text, ctype) else {},
                         )
                 except SSRFError:
                     raise
                 except httpx.HTTPError as e:
-                    raise FetchError(f"Fallo de red al traer la URL: {type(e).__name__}.") from e
+                    raise _falla_de_red(e, "Fallo de red al traer la URL") from e
 
         raise FetchError(f"Demasiados redirects (>{ctx.max_redirects}).")
 
@@ -133,7 +148,7 @@ def fetch_post(
     allow_private: bool = False,
     cookies: dict | None = None,
     proxy: str | None = None,
-    user_agent: str = _DEFAULT_UA,
+    user_agent: str = "",
 ) -> FetchResult:
     """POST form-urlencoded SSRF-safe (postback ASP.NET / forms). Devuelve FetchResult.
 
@@ -142,9 +157,8 @@ def fetch_post(
     (p.ej. 302 → 169.254.169.254) antes de cualquier chequeo SSRF. Tras 301/302/303 el
     método baja a GET (comportamiento estándar de navegadores y clientes HTTP)."""
     resolve_and_validate(url, allow_private=allow_private)
-    headers = {"User-Agent": user_agent, "Content-Type": "application/x-www-form-urlencoded"}
-    if cookies:
-        headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in cookies.items())
+    headers = {"User-Agent": user_agent or ua_http(),
+               "Content-Type": "application/x-www-form-urlencoded"}
     client_kwargs = dict(follow_redirects=False, timeout=timeout_s, headers=headers)
 
     current = url
@@ -153,8 +167,11 @@ def fetch_post(
         with guarded_client(allow_private=allow_private, proxy=proxy, **client_kwargs) as client:
             for _hop in range(max_redirects + 1):
                 # El body solo viaja en el POST inicial; tras un redirect se hace GET sin body.
-                stream = (client.stream("POST", current, data=data) if method == "POST"
-                          else client.stream("GET", current))
+                propias = cookies_para(current, url, cookies)
+                extra = ({"Cookie": "; ".join(f"{k}={v}" for k, v in propias.items())}
+                         if propias else None)
+                stream = (client.stream("POST", current, data=data, headers=extra)
+                          if method == "POST" else client.stream("GET", current, headers=extra))
                 with stream as resp:
                     if resp.is_redirect:
                         location = resp.headers.get("location")
@@ -173,14 +190,14 @@ def fetch_post(
                     except (LookupError, UnicodeDecodeError):
                         text = raw.decode("utf-8", errors="replace")
                     return FetchResult(
-                        url=str(resp.url), status_code=resp.status_code, content=raw, text=text,
+                        url=current, status_code=resp.status_code, content=raw, text=text,
                         content_type=resp.headers.get("content-type", ""), tier=0,
                         proxy_used=proxy, headers=dict(resp.headers),
                     )
     except SSRFError:
         raise
     except httpx.HTTPError as e:
-        raise FetchError(f"Fallo de red en POST: {type(e).__name__}.") from e
+        raise FetchError(f"Fallo de red en POST: {motivo(e)}.") from e
     raise FetchError(f"Demasiados redirects (>{max_redirects}).")
 
 

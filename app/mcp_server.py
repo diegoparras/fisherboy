@@ -72,6 +72,7 @@ def build_server(*, queue=None, policy=None):
         captcha_api_key: str | None = None,
         cookies: str | None = None,
         cookies_browser: str | None = None,
+        archivada: bool = False,
     ) -> dict:
         """Encola un job de scraping. Devuelve job_id y status.
 
@@ -79,7 +80,8 @@ def build_server(*, queue=None, policy=None):
         rol no habilita el modo o el callback apunta a un destino prohibido.
         `tier_hint` (0-3) fuerza el tier de fetch mínimo. `crawl_depth`/`max_pages`
         habilitan el crawl multipágina. `extract_schema` (con output_format='json')
-        dispara la extracción estructurada por LLM.
+        dispara la extracción estructurada por LLM. `archivada=true` lee la última copia
+        de la página en Internet Archive, para cuando el original no está o no se puede leer.
 
         `rol` es OPCIONAL: sin él se usa el techo del servidor (MCP_ROLE). Pasarlo solo
         sirve para PEDIR MENOS; un rol mayor al techo se ignora.
@@ -109,6 +111,7 @@ def build_server(*, queue=None, policy=None):
             captcha_api_key=captcha_api_key,
             cookies=cookies,
             cookies_browser=cookies_browser,
+            archivada=archivada,
         )
         from .security import ratelimit
         if not ratelimit.allow(queue._r, "jobs:mcp", limit=settings.max_jobs_per_min):
@@ -124,6 +127,11 @@ def build_server(*, queue=None, policy=None):
             auth.enforce_job_caps(effective, req, is_sidekick=settings.is_sidekick)
         except auth.CapDenied as e:
             raise ValueError(str(e))
+        if req.archivada:
+            from .api.admision import copia_no_admite
+            motivo = copia_no_admite(req)
+            if motivo:
+                raise ValueError(motivo)
         caps = auth.caps_for(effective)
         if req.callback_url is not None:
             try:
@@ -159,6 +167,8 @@ def build_server(*, queue=None, policy=None):
         sobre.meta["max_pages"] = min(int(req.max_pages), settings.crawl_max_pages)  # tope duro
         if req.paginate:
             sobre.meta["paginate"] = True
+        if req.archivada:
+            sobre.meta["archivada"] = True
         if req.crawl_scope == "path":
             sobre.meta["crawl_scope"] = "path"
         if req.capture_api:

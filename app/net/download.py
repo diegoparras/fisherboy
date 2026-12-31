@@ -13,18 +13,15 @@ from urllib.parse import unquote, urlsplit
 
 import httpx
 
-from ..fetchers.base import FetchError
+from ..fetchers.base import FetchError, cookies_para
 from ..security.ssrf import (
     SSRFError,
     guarded_client,
     resolve_and_validate,
     validate_scheme_and_host,
 )
+from .identidad import ua_http
 
-_UA = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-)
 _FNAME_RE = re.compile(r'filename\*?=(?:UTF-8\'\')?"?([^";]+)"?', re.IGNORECASE)
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9._\- ()]+")
 
@@ -68,9 +65,7 @@ def open_stream(
     Falla cerrado ante cualquier destino prohibido.
     """
     resolve_and_validate(url, allow_private=allow_private)
-    headers = {"User-Agent": _UA, "Accept": "*/*"}
-    if cookies:
-        headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in cookies.items())
+    headers = {"User-Agent": ua_http(), "Accept": "*/*"}
     client = guarded_client(
         allow_private=allow_private, proxy=proxy,
         follow_redirects=False, timeout=timeout_s, headers=headers,
@@ -79,7 +74,10 @@ def open_stream(
     current = url
     try:
         for _hop in range(max_redirects + 1):
-            resp = client.send(client.build_request("GET", current), stream=True)
+            propias = cookies_para(current, url, cookies)
+            extra = ({"Cookie": "; ".join(f"{k}={v}" for k, v in propias.items())}
+                     if propias else None)
+            resp = client.send(client.build_request("GET", current, headers=extra), stream=True)
             if resp.is_redirect:
                 location = resp.headers.get("location")
                 resp.close()

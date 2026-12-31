@@ -16,6 +16,7 @@ from starlette.concurrency import run_in_threadpool
 from . import ajustes_ia
 from .logging import get_logger
 from .security import auth, ratelimit
+from .security.ip import ip_del_cliente
 
 log = get_logger("fisherboy.ajustes_api")
 
@@ -92,7 +93,7 @@ def registrar(app: FastAPI, settings, ajustes: Callable[[], ajustes_ia.AjustesIA
     @app.post("/api/ajustes/ia/probar")
     async def ajustes_ia_probar(request: Request):
         _solo_dios(request)
-        ip = request.client.host if request.client else "?"
+        ip = ip_del_cliente(request)
         if not ratelimit.allow(redis(), f"ia-probar:{ip}", limit=_PROBAR_POR_MINUTO):
             raise HTTPException(status_code=429, detail="Demasiadas pruebas; esperá un minuto.")
         body = await _cuerpo(request)

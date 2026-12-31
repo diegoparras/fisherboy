@@ -9,6 +9,7 @@ from __future__ import annotations
 from fastapi import FastAPI, HTTPException, Request
 
 from ..security import auth, ratelimit
+from ..security.ip import ip_del_cliente
 from .contexto import Contexto
 
 
@@ -74,7 +75,7 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
         role, _ = auth.identity_from_request(request)
         if role != "dios":
             raise HTTPException(status_code=403, detail="Solo el rol dios prueba el browser en la nube.")
-        client_ip = request.client.host if request.client else "?"
+        client_ip = ip_del_cliente(request)
         if not ratelimit.allow(_queue()._r, f"cftest:{client_ip}", limit=settings.max_jobs_per_min):
             raise HTTPException(status_code=429, detail="Demasiadas pruebas; probá en un minuto.")
         import json

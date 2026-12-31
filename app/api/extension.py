@@ -35,6 +35,7 @@ from ..fetchers.session_store import MAX_STATE_BYTES, _slug
 from ..logging import get_logger
 from ..models import JobRequest, JobStatus, Rol
 from ..security import auth, ratelimit
+from ..security.ip import ip_del_cliente
 from ..vinculos import VINCULOS_MAX, TopeVinculos, nombre_valido
 from .admision import Rechazo, armar_sobre
 from .contexto import SIN_VINCULOS, Contexto
@@ -176,7 +177,7 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
             largo = 0
         if largo > 6 * tope + _MB:
             raise HTTPException(status_code=413, detail=_muy_grande(settings.extension_max_mb))
-        client_ip = request.client.host if request.client else "?"
+        client_ip = ip_del_cliente(request)
         if not ratelimit.allow(ctx.queue()._r, f"jobs:{client_ip}", limit=settings.max_jobs_per_min):
             raise HTTPException(status_code=429, detail="Demasiados jobs; probá en un minuto.")
         try:

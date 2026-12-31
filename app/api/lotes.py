@@ -30,6 +30,7 @@ from ..lotes import limpiar_direcciones
 from ..lotes_descarga import armar_csv, escribir_zip
 from ..models import JobRequest, LoteRequest, Sobre
 from ..security import auth, ratelimit
+from ..security.ip import ip_del_cliente
 from .admision import Rechazo, armar_sobre
 from .contexto import Contexto
 from .trabajos import _effective_role
@@ -80,7 +81,7 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
         role = _effective_role(request, req.rol, session_role)
         # 1b. el límite por minuto de siempre: un lote cuenta como un pedido
         r = ctx.queue()._r
-        client_ip = request.client.host if request.client else "?"
+        client_ip = ip_del_cliente(request)
         if not ratelimit.allow(r, f"jobs:{client_ip}", limit=settings.max_jobs_per_min):
             raise HTTPException(status_code=429, detail="Demasiados jobs; probá en un minuto.")
         # 2. un lote es una página por dirección
@@ -101,6 +102,7 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
                        f"(quedaron {len(urls)}).")
         # 4. la misma puerta que un trabajo suelto. Las opciones son las mismas para todas,
         #    así que se validan una vez; las demás direcciones copian ese sobre.
+        req.proxy = ctx.proxy_real(dueno, req.proxy) or None    # `guardado:casa` → el de verdad
         opciones = req.model_dump(exclude={"urls", "crawl_depth", "paginate", "social", "tarantula"})
         try:
             primero = armar_sobre(settings, app.state.policy, JobRequest(url=urls[0], **opciones),

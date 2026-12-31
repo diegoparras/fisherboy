@@ -22,7 +22,8 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from ..security import auth, ratelimit
-from ..security.ssrf import SSRFError, validate_proxy_url
+from ..security.ip import ip_del_cliente
+from ..security.ssrf import SSRFError
 from .contexto import Contexto
 
 
@@ -53,13 +54,12 @@ def registrar_archivos(app: FastAPI, ctx: Contexto) -> None:
             raise HTTPException(status_code=401, detail="Necesitás iniciar sesión.")
         if not auth.caps_for(role).get("proxy"):
             raise HTTPException(status_code=403, detail=f"Tu rol '{role}' no habilita usar proxy.")
-        client_ip = request.client.host if request.client else "?"
+        client_ip = ip_del_cliente(request)
         if not ratelimit.allow(_queue()._r, f"proxytest:{client_ip}", limit=settings.max_jobs_per_min):
             raise HTTPException(status_code=429, detail="Demasiadas pruebas; probá en un minuto.")
-        try:
-            validate_proxy_url(req.proxy, allow_private=settings.allow_private_targets)
-        except SSRFError as e:
-            raise HTTPException(status_code=400, detail=f"proxy inválido: {e}")
+        proxy = ctx.proxy_valido(req.proxy, request)
+        if not proxy:
+            raise HTTPException(status_code=400, detail="proxy inválido: falta la dirección.")
 
         import time as _time
 
@@ -76,7 +76,7 @@ def registrar_archivos(app: FastAPI, ctx: Contexto) -> None:
         # Echo de IP a través del proxy (destino fijo y seguro). ip-api da IP + país.
         t0 = _time.monotonic()
         try:
-            with httpx.Client(proxy=req.proxy, timeout=12.0, follow_redirects=False) as c:
+            with httpx.Client(proxy=proxy, timeout=12.0, follow_redirects=False) as c:
                 r = c.get("http://ip-api.com/json/?fields=status,country,countryCode,query")
                 ms = int((_time.monotonic() - t0) * 1000)
                 data = {}
@@ -120,13 +120,12 @@ def registrar_archivos(app: FastAPI, ctx: Contexto) -> None:
         if role is None:
             raise HTTPException(status_code=401, detail="Necesitás iniciar sesión.")
         _download_enabled()
-        client_ip = request.client.host if request.client else "?"
+        client_ip = ip_del_cliente(request)
         if not ratelimit.allow(_queue()._r, f"dl:{client_ip}", limit=settings.max_jobs_per_min):
             raise HTTPException(status_code=429, detail="Demasiadas descargas; probá en un minuto.")
 
         from ..fetchers.base import FetchError
         from ..net.download import open_stream, safe_filename
-        from ..security.ssrf import SSRFError
         try:
             dl_client, resp = open_stream(url, allow_private=settings.allow_private_targets,
                                           timeout_s=settings.fetch_timeout_s)
@@ -168,7 +167,7 @@ def registrar_archivos(app: FastAPI, ctx: Contexto) -> None:
         if role is None:
             raise HTTPException(status_code=401, detail="Necesitás iniciar sesión.")
         _download_enabled()
-        client_ip = request.client.host if request.client else "?"
+        client_ip = ip_del_cliente(request)
         if not ratelimit.allow(_queue()._r, f"dlzip:{client_ip}", limit=settings.max_jobs_per_min):
             raise HTTPException(status_code=429, detail="Demasiadas descargas; probá en un minuto.")
         urls = [u for u in (req.urls or []) if isinstance(u, str) and u.strip()][:100]
@@ -180,7 +179,6 @@ def registrar_archivos(app: FastAPI, ctx: Contexto) -> None:
 
         from ..fetchers.base import FetchError
         from ..net.download import fetch_bytes
-        from ..security.ssrf import SSRFError
 
         buf = io.BytesIO()
         budget = settings.download_max_bytes
@@ -272,7 +270,7 @@ def registrar_medios(app: FastAPI, ctx: Contexto) -> None:
         quality = body.get("quality") or "best"
         audio = bool(body.get("audio"))
         raw_cookies = body.get("cookies") or ""
-        req_proxy = ctx.proxy_valido(body.get("proxy"))
+        req_proxy = ctx.proxy_valido(body.get("proxy"), request)
         from ..net import media
         if not url:
             raise HTTPException(status_code=400, detail="Falta la URL.")
@@ -281,7 +279,7 @@ def registrar_medios(app: FastAPI, ctx: Contexto) -> None:
         if not media.host_allowed(url):
             raise HTTPException(status_code=400,
                                 detail="Solo se pueden bajar videos de plataformas conocidas (YouTube, Vimeo, etc.).")
-        client_ip = request.client.host if request.client else "?"
+        client_ip = ip_del_cliente(request)
         if not ratelimit.allow(_queue()._r, f"dlvid:{client_ip}", limit=settings.max_jobs_per_min):
             raise HTTPException(status_code=429, detail="Demasiadas descargas; probá en un minuto.")
 
@@ -463,7 +461,7 @@ def registrar_medios(app: FastAPI, ctx: Contexto) -> None:
         if not gallery.gallery_host_allowed(url):
             raise HTTPException(status_code=400,
                                 detail="Solo se pueden bajar galerías de plataformas conocidas (Instagram, X, Reddit, etc.).")
-        client_ip = request.client.host if request.client else "?"
+        client_ip = ip_del_cliente(request)
         if not ratelimit.allow(_queue()._r, f"dlgal:{client_ip}", limit=settings.max_jobs_per_min):
             raise HTTPException(status_code=429, detail="Demasiadas descargas; probá en un minuto.")
 

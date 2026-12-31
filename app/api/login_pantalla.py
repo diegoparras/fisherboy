@@ -52,7 +52,7 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
         nombre = (body.get("session") or "").strip()[:64]
         if not url or not nombre:
             raise HTTPException(status_code=400, detail="Faltan `url` y `session` (el nombre).")
-        proxy = ctx.proxy_valido(body.get("proxy"))
+        proxy = ctx.proxy_valido(body.get("proxy"), request)
         try:
             token, ses = browser_login.abrir(
                 url, nombre=nombre, dueno=dueno, store=_login_store(),
@@ -167,7 +167,7 @@ def registrar_vnc(app: FastAPI, ctx: Contexto) -> None:
         nombre = (body.get("session") or "").strip()[:64]
         if not url or not nombre:
             raise HTTPException(status_code=400, detail="Faltan `url` y `session` (el nombre).")
-        proxy = ctx.proxy_valido(body.get("proxy"))
+        proxy = ctx.proxy_valido(body.get("proxy"), request)
         try:
             token, ses = browser_vnc.abrir(
                 url, nombre=nombre, dueno=dueno, store=_login_store(),

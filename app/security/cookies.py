@@ -12,7 +12,11 @@ Devuelve siempre un dict {name: value}. Nunca lanza.
 """
 from __future__ import annotations
 
+import ipaddress
 import json
+import re
+import time
+from urllib.parse import urlsplit
 
 
 def parse_cookies(raw: str | None) -> dict[str, str]:
@@ -127,3 +131,114 @@ def storage_state_to_netscape(state: dict | None) -> str:
             expira = 0
         lineas.append("\t".join([dominio, subdominios, path, seguro, str(expira), nombre, valor]))
     return "\n".join(lineas) + "\n" if len(lineas) > 1 else ""
+
+
+# --- cookies pegadas → una sesión guardada -----------------------------------------------------
+COOKIES_MAX = 300
+_RARO = re.compile(r"[\x00-\x1f\x7f;]")
+_SAME_SITE = {"no_restriction": "None", "none": "None", "lax": "Lax", "strict": "Strict"}
+
+
+def _es_del_sitio(dominio: str, host: str) -> bool:
+    """¿Un pedido a `host` puede llevar una cookie de `dominio`, o es de un subdominio suyo?"""
+    d, sitio = dominio.lstrip("."), host.removeprefix("www.")
+    if d == host or d == sitio or d.endswith("." + sitio):
+        return True
+    return "." in d and host.endswith("." + d)
+
+
+def _crudas(raw: str) -> list[dict]:
+    """Las cookies del texto con todo lo que diga cada una. Mismos formatos que `parse_cookies`."""
+    if raw[0] in "[{":
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            data = None
+        if isinstance(data, dict) and isinstance(data.get("cookies"), list):
+            data = data["cookies"]
+        if isinstance(data, list):
+            return [c for c in data if isinstance(c, dict) and c.get("name")]
+    filas = []
+    for linea in raw.splitlines():
+        solo_http = linea.startswith("#HttpOnly_")
+        partes = linea.removeprefix("#HttpOnly_").rstrip("\r").split("\t")
+        if len(partes) < 7 or not partes[5] or (partes[0].startswith("#") and not solo_http):
+            continue
+        filas.append({"domain": partes[0], "path": partes[2], "secure": partes[3].upper() == "TRUE",
+                      "expires": partes[4], "name": partes[5], "value": partes[6],
+                      "httpOnly": solo_http})
+    return filas or [{"name": k, "value": v} for k, v in parse_cookies(raw).items()]
+
+
+def _vence(c: dict) -> float:
+    """Segundos, o -1 si dura lo que la sesión (0 y negativos, o si no lo dice)."""
+    if c.get("session") is True:
+        return -1
+    for clave in ("expirationDate", "expires", "expiry"):
+        try:
+            v = float(c.get(clave))
+        except (TypeError, ValueError):
+            continue
+        return v if v > 0 else -1
+    return -1
+
+
+def cookies_a_estado(raw: str | None, url: str) -> dict:
+    """Las cookies que pegó una persona, como `storage_state` de Playwright, para guardarlas
+    como sesión del sitio de `url`. ValueError, con un texto para la persona, si no hay nada
+    que sirva.
+
+    Un cookies.txt puede traer las de todo el navegador: se guardan sólo las de ese sitio. Las
+    que no dicen de dónde son (`nombre=valor`) se toman como de ahí."""
+    try:
+        partes = urlsplit((url or "").strip())
+        host = (partes.hostname or "").lower()
+    except ValueError:
+        partes, host = None, ""
+    if not host or partes.scheme not in ("http", "https"):
+        raise ValueError("Poné la dirección del sitio de esas cookies.")
+    try:
+        ipaddress.ip_address(host)
+        propio = host
+    except ValueError:
+        propio = "." + host.removeprefix("www.") if "." in host else host
+    crudas = _crudas(raw.strip()) if raw and raw.strip() else []
+    if not crudas:
+        raise ValueError("No hay ninguna cookie en ese texto. Sirven nombre=valor, un "
+                         "cookies.txt o el JSON de una extensión.")
+    out: list[dict] = []
+    ajenas: set[str] = set()
+    vencidas = 0
+    for c in crudas:
+        nombre, valor = str(c["name"]).strip(), str(c.get("value") or "")
+        if not nombre or "=" in nombre or _RARO.search(nombre) or _RARO.search(valor):
+            continue                    # el navegador la rechaza, y con ella la sesión entera
+        dominio = str(c.get("domain") or "").strip().lower()
+        if dominio.lstrip(".") and not _es_del_sitio(dominio, host):
+            ajenas.add(dominio.lstrip("."))
+            continue
+        vence = _vence(c)
+        if 0 < vence < time.time():
+            vencidas += 1
+            continue
+        seguro = (c.get("secure") is True or nombre.startswith(("__Secure-", "__Host-"))
+                  or ("secure" not in c and partes.scheme == "https"))
+        same = _SAME_SITE.get(str(c.get("sameSite") or "").lower(), "Lax")
+        sin_dominio = not dominio.lstrip(".")
+        camino = c.get("path")
+        out.append({
+            "name": nombre, "value": valor,
+            # `__Host-` no admite dominio: vale para ese servidor y nada más.
+            "domain": host if sin_dominio and nombre.startswith("__Host-") else dominio or propio,
+            "path": camino if isinstance(camino, str) and camino.startswith("/") else "/",
+            "expires": vence, "httpOnly": c.get("httpOnly") is True, "secure": seguro,
+            "sameSite": "Lax" if same == "None" and not seguro else same})
+    if not out:
+        if vencidas:
+            raise ValueError("Esas cookies ya vencieron: exportalas de nuevo.")
+        if ajenas:
+            raise ValueError(f"Esas cookies son de {', '.join(sorted(ajenas)[:3])}, no de {host}.")
+        raise ValueError("Ninguna de esas cookies se puede usar.")
+    if len(out) > COOKIES_MAX:
+        raise ValueError(f"Son más de {COOKIES_MAX} cookies de ese sitio: no se guardó nada.")
+    return {"cookies": out, "origins": []}

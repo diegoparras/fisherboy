@@ -27,6 +27,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from .cancelacion import Cancelado, revisar
 from .extractors.documents import filename_from_url, is_document
 from .extractors.llm_extract import LLMError, extract_structured
 from .extractors.text_main import ExtractError
@@ -34,6 +35,7 @@ from .fetchers.base import FetchError, FetchResult
 from .huella import huella_de
 from .logging import get_logger
 from .models import FetchTier, JobStatus, OutputFormat, PrivacyMode, Sobre
+from .net.copias import muro_de_pago
 from .output.formats import bundle_pages, title_from_markdown, to_llms_txt
 from .privacy.anonimal_client import AnonimalClient, AnonimalError, build_opaco
 from .security.ssrf import SSRFError
@@ -64,6 +66,46 @@ class PipelineDeps:
     file_download_mode: str = "both"                            # both|direct|proxy|off (FILE_DOWNLOAD_MODE)
     huella_secreto: str = ""                                    # SECRET_KEY: la clave de la huella
     provisto: Callable[[str], bytes | None] | None = None       # (job_id) -> HTML de la extensión (lo consume)
+    max_total_bytes: int = 0                                    # tope de lo bajado por trabajo (0 = sin tope)
+    llm_max_partes: int = 8                                     # en cuántas partes lee la IA una página larga
+
+
+def _avisar(sobre: Sobre, codigo: str, **datos) -> None:
+    """Deja anotado que al resultado le falta algo y por qué: un «ok» a medias sin decirlo es
+    peor que un error. La pantalla traduce el código (`res.aviso.<codigo>`)."""
+    avisos = sobre.meta.setdefault("avisos", [])
+    if not any(a.get("codigo") == codigo for a in avisos):
+        avisos.append({"codigo": codigo, **datos})
+
+
+def _enmascarar(deps: PipelineDeps, valor):
+    """`valor` (texto, lista, dict) con los datos personales tapados. None si no se pudo: el
+    que llama lo descarta, nunca lo entrega crudo."""
+    try:
+        if isinstance(valor, str):
+            return deps.anonymize_opaco(valor)[0]
+        return json.loads(deps.anonymize_opaco(json.dumps(valor, ensure_ascii=False))[0])
+    except Exception:  # noqa: BLE001 — sin anonimizador o JSON roto por un marcador: no sale
+        return None
+
+
+# Lo que en `meta` viene de la página (y no del pedido): puede traer datos de personas. Se pone
+# SIEMPRE con `_poner_de_la_pagina`.
+_DE_LA_PAGINA = ("records", "api_urls", "files", "huella", "hyperlinks", "tree", "final_url",
+                 "actions_log", "social_muestra", "social_urls")
+
+
+def _poner_de_la_pagina(sobre: Sobre, deps: PipelineDeps, clave: str, valor) -> None:
+    """Deja en `meta` algo que salió de la página. Fuera de `directo` se tapa ANTES de tocar el
+    sobre: el progreso lo guarda en Redis a mitad del trabajo, y de ahí ya sale por la API."""
+    if valor in (None, "", [], {}):
+        return
+    if sobre.privacy_mode is not PrivacyMode.DIRECTO:
+        valor = _enmascarar(deps, valor)
+        if valor is None:
+            sobre.meta.pop(clave, None)
+            return
+    sobre.meta[clave] = valor
 
 
 def _huella(sobre: Sobre, deps: PipelineDeps, *, texto: str | None = None,
@@ -88,7 +130,9 @@ def _huella(sobre: Sobre, deps: PipelineDeps, *, texto: str | None = None,
 
 
 def _report(deps: PipelineDeps, sobre: Sobre, msg: str) -> None:
-    """Agrega un paso al progreso del job y lo persiste para que la UI lo vea en vivo."""
+    """Agrega un paso al progreso del job y lo persiste para que la UI lo vea en vivo. Si
+    alguien canceló el trabajo, acá se corta."""
+    revisar()
     steps = sobre.meta.setdefault("progress", [])
     steps.append(msg)
     if len(steps) > 60:
@@ -193,6 +237,7 @@ def build_default_deps(settings, *, redis_client=None) -> PipelineDeps:
             max_pages=max_pages,
             max_depth=max_depth,
             scope_path=scope_path,
+            max_total_bytes=settings.job_max_total_bytes,
         )  # devuelve CrawlPage[] (con parent/depth) → el pipeline arma el árbol
 
     # Anonimización opaca: si hay ANONIMAL_URL usa el NER de Anonimal; si no (standalone
@@ -236,6 +281,8 @@ def build_default_deps(settings, *, redis_client=None) -> PipelineDeps:
         redis=redis_client,
         file_download_mode=settings.file_download_mode,
         huella_secreto=settings.secret_key,
+        max_total_bytes=settings.job_max_total_bytes,
+        llm_max_partes=settings.llm_max_partes,
     )
 
     # Sub-pipeline documental: delega PDFs/docs a Escriba si ESCRIBA_URL está.
@@ -378,7 +425,7 @@ def _sweep_pagination(sobre, deps, url, tier_hint, max_pages, overrides) -> list
         post_text = lambda u, data: deps.post(u, data, **post_kw).text  # noqa: E731
 
     swept = paginate(first.text, first.url, get_text=get_text, post_text=post_text,
-                     max_pages=max(max_pages, 1))
+                     max_pages=max(max_pages, 1), max_total_bytes=deps.max_total_bytes)
 
     results, links, seen = [], [], set()
     for u, html in swept:
@@ -391,7 +438,7 @@ def _sweep_pagination(sobre, deps, url, tier_hint, max_pages, overrides) -> list
                 seen.add(link)
                 links.append(link)
 
-    sobre.meta["hyperlinks"] = links[:1000]
+    _poner_de_la_pagina(sobre, deps, "hyperlinks", links[:1000])
     sobre.meta["hyperlinks_total"] = len(links)
     sobre.meta["paginas_barridas"] = len(results)
     return results
@@ -420,7 +467,7 @@ def _harvest_actions(sobre: Sobre, deps: PipelineDeps, pages: list[FetchResult])
                 names.append(name)
         p.meta.pop("artifacts", None)   # los bytes no siguen viaje dentro del resultado
     if log:
-        sobre.meta["actions_log"] = log
+        _poner_de_la_pagina(sobre, deps, "actions_log", log)
     if names:
         sobre.meta["artifact_names"] = names
         _report(deps, sobre, f"Capturas guardadas: {', '.join(names)}")
@@ -436,6 +483,21 @@ def _pagina_provista(sobre: Sobre, deps: PipelineDeps, url: str) -> FetchResult:
                        content_type="text/html; charset=utf-8", meta={"tier_name": "extension"})
 
 
+def _copia_archivada(sobre: Sobre, deps: PipelineDeps, url: str) -> FetchResult:
+    """La página como quedó en Internet Archive. Va por los tiers sin navegador: el archivo no
+    bloquea, y lo que devuelve es el HTML de aquel día."""
+    from .net import copias
+    kw = {"max_tier": 1}
+    if sobre.meta.get("proxy"):
+        kw["proxy"] = sobre.meta["proxy"]
+    _report(deps, sobre, "Buscando la última copia en Internet Archive…")
+    result, copia = copias.leer(url, lambda u: deps.fetch(u, None, **kw))
+    sobre.meta["copia"] = {"fuente": "Internet Archive", "cuando": copia.cuando}
+    if sobre.privacy_mode is PrivacyMode.DIRECTO:
+        sobre.meta["copia"]["url"] = copia.para_ver
+    return result
+
+
 def _gather(sobre: Sobre, deps: PipelineDeps) -> list[FetchResult]:
     """Trae la(s) página(s): crawl si se pidió y hay crawler, si no un solo fetch."""
     url = str(sobre.source_url)
@@ -448,6 +510,8 @@ def _gather(sobre: Sobre, deps: PipelineDeps) -> list[FetchResult]:
     # buscar. Sin rastreo ni paginado: es esa página y nada más.
     if sobre.meta.get("html_provisto"):
         return [_pagina_provista(sobre, deps, url)]
+    if sobre.meta.get("archivada"):
+        return [_copia_archivada(sobre, deps, url)]
 
     # Modo barrer paginado: recorre TODAS las páginas (postback ASP.NET / links / ?page=)
     # y junta los hipervínculos de cada una.
@@ -464,7 +528,7 @@ def _gather(sobre: Sobre, deps: PipelineDeps) -> list[FetchResult]:
         # items pueden ser CrawlPage (con árbol) o FetchResult (tests / simple).
         if hasattr(items[0], "result"):
             from .crawl.crawler import build_tree
-            sobre.meta["tree"] = build_tree(items)
+            _poner_de_la_pagina(sobre, deps, "tree", build_tree(items))
             return [it.result for it in items]
         return items
     return [deps.fetch(url, tier_hint, **overrides)]
@@ -493,7 +557,13 @@ def _json_branch(sobre: Sobre, combined_md: str, deps: PipelineDeps) -> None:
         sobre.anonimizado = True
         sobre.meta["entidades_anonimizadas"] = n
 
-    extracted = extract_structured(text_for_llm, schema, complete=deps.llm_complete)
+    informe: dict = {}
+    extracted = extract_structured(text_for_llm, schema, complete=deps.llm_complete,
+                                   max_partes=deps.llm_max_partes, informe=informe)
+    if informe.get("partes", 1) > 1:
+        sobre.meta["ia_partes"] = informe["partes"]
+    if informe.get("sin_leer"):
+        _avisar(sobre, "ia_recorte", sin_leer=informe["sin_leer"], total=len(text_for_llm))
 
     # Reversible: rehidratar la salida del LLM con la tabla de mapeo (local).
     if mode is PrivacyMode.REVERSIBLE and mapping_ref and deps.reversible is not None:
@@ -690,8 +760,9 @@ def _social_branch(sobre: Sobre, deps: PipelineDeps) -> Sobre:
     if not posts or sobre.meta.get("social_debug"):
         from .net import social_ai as _sa
         try:
-            sobre.meta["social_muestra"] = _sa.muestra(endpoints, max_chars=6000)
-            sobre.meta["social_urls"] = [e.get("url", "")[:200] for e in (endpoints or [])[:15]]
+            _poner_de_la_pagina(sobre, deps, "social_muestra", _sa.muestra(endpoints, max_chars=6000))
+            _poner_de_la_pagina(sobre, deps, "social_urls",
+                                [e.get("url", "")[:200] for e in (endpoints or [])[:15]])
         except Exception:  # noqa: BLE001 — la depuracion nunca puede tumbar el job
             pass
 
@@ -785,7 +856,9 @@ def _tarantula_branch(sobre: Sobre, deps: PipelineDeps) -> Sobre:
 
     url = str(sobre.source_url)
     overrides = _job_overrides(sobre)
-    cap_kw = {k: overrides[k] for k in ("proxy", "cookies") if k in overrides}
+    # La sesión y las acciones van en cada nodo, como en el rastreo común.
+    cap_kw = {k: overrides[k] for k in ("proxy", "cookies", "actions", "session_name",
+                                        "session_owner") if k in overrides}
     max_pages = min(int(sobre.meta.get("max_pages", 10) or 10), _TARANTULA_HARD_CAP)
     max_depth = int(sobre.meta.get("crawl_depth", 1) or 1)
 
@@ -794,18 +867,24 @@ def _tarantula_branch(sobre: Sobre, deps: PipelineDeps) -> Sobre:
     nodes: dict[str, dict] = {}
     order: list[str] = []
     queue = deque([(url, 0, None)])
-    total_endpoints = 0
+    total_endpoints = total_bytes = 0
 
     from urllib.parse import urlsplit
     while queue and len(order) < max_pages:
+        if deps.max_total_bytes and total_bytes >= deps.max_total_bytes:
+            break
         u, depth, parent = queue.popleft()
-        _report(deps, sobre, f"🕷️ nodo {len(order) + 1}/{max_pages}: {urlsplit(u).path or '/'}")
+        # El camino de la página puede nombrar a alguien: sólo se muestra en modo directo.
+        donde = (f": {urlsplit(u).path or '/'}"
+                 if sobre.privacy_mode is PrivacyMode.DIRECTO else "")
+        _report(deps, sobre, f"Nodo {len(order) + 1}/{max_pages}{donde}")
         try:
             html, endpoints = deps.capture_page(u, **cap_kw)
         except Exception as e:  # noqa: BLE001 — un nodo que falla no corta la araña
             log.info("tarantula: nodo falló", extra={"url": u, "error": type(e).__name__})
             continue
         total_endpoints += len(endpoints)
+        total_bytes += len(html or "") + sum(int(e.get("bytes") or 0) for e in endpoints)
         # El contenido REAL de la subpágina: el HTML renderizado → markdown limpio.
         # Sin esto el nodo solo tendría el JSON/XHR capturado (que en sitios gateados
         # o con API cifrada es ruido). Así cada link trae su texto, pase lo que pase.
@@ -847,7 +926,7 @@ def _tarantula_branch(sobre: Sobre, deps: PipelineDeps) -> Sobre:
         (p["children"] if p and p is not node else roots).append(node)
     tree = roots[0] if len(roots) == 1 else {"url": url, "depth": -1, "endpoints": [], "children": roots}
 
-    # Árbol de DISPLAY para meta/UI: solo url/depth/conteos, SIN cuerpos (no filtra PII).
+    # Árbol de DISPLAY para meta/UI: solo url/depth/conteos, SIN cuerpos.
     def _strip(n):
         return {"url": n["url"], "depth": n["depth"],
                 "endpoints_count": len(n.get("endpoints", [])),
@@ -859,7 +938,10 @@ def _tarantula_branch(sobre: Sobre, deps: PipelineDeps) -> Sobre:
     sobre.fetched_at = datetime.now(UTC)
     total_md = sum(len(n.get("markdown", "") or "") for n in nodes.values())
     sobre.meta.update({"nodos": len(order), "api_endpoints": total_endpoints,
-                       "markdown_total_chars": total_md, "tree": _strip(tree)})
+                       "markdown_total_chars": total_md})
+    _poner_de_la_pagina(sobre, deps, "tree", _strip(tree))
+    if queue and deps.max_total_bytes and total_bytes >= deps.max_total_bytes:
+        _avisar(sobre, "tope_bytes", mb=deps.max_total_bytes // (1024 * 1024))
     # Registros de TODA la araña: junta los de cada nodo (ya aplanados arriba).
     all_recs = [r for u in order for r in nodes[u].get("records", [])]
 
@@ -881,7 +963,7 @@ def _tarantula_branch(sobre: Sobre, deps: PipelineDeps) -> Sobre:
         sobre.content_md = anon
         sobre.anonimizado = True
         sobre.meta["entidades_anonimizadas"] = n
-        # records también enmascarados (fail-closed); el árbol de display ya va sin cuerpos.
+        # records también enmascarados (fail-closed).
         safe_recs, _ = _safe_meta_pii(deps, all_recs, None)
         if safe_recs:
             sobre.meta["records"] = safe_recs
@@ -900,9 +982,9 @@ def process_job(sobre: Sobre, deps: PipelineDeps) -> Sobre:
     sobre.status = JobStatus.EN_PROCESO
     url = str(sobre.source_url)
     log.info("job en proceso", extra={"job_id": sobre.job_id, "url": url})
-    _report(deps, sobre, "Procesando el pedido…")
 
     try:
+        _report(deps, sobre, "Procesando el pedido…")
         # Tarántula: araña profunda que captura el JSON/XHR de CADA nodo → árbol de datos.
         if sobre.meta.get("tarantula") and deps.capture_page is not None:
             return _tarantula_branch(sobre, deps)
@@ -923,6 +1005,12 @@ def process_job(sobre: Sobre, deps: PipelineDeps) -> Sobre:
         sobre.fetched_at = datetime.now(UTC)
         _kb = sum(len(p.content) for p in pages) / 1024
         _report(deps, sobre, f"Traído: tier {int(sobre.tier_usado)} · {len(pages)} pág · {_kb:.0f} KB")
+        if len(pages) > 1 and deps.max_total_bytes and _kb * 1024 >= deps.max_total_bytes:
+            _avisar(sobre, "tope_bytes", mb=deps.max_total_bytes // (1024 * 1024))
+        if any(p.meta.get("necesita_js") for p in pages):
+            _avisar(sobre, "necesita_js")
+        if len(pages) == 1 and not sobre.meta.get("archivada") and muro_de_pago(first.text):
+            _avisar(sobre, "suscriptores")
 
         _report(deps, sobre, "Convirtiendo a markdown…")
         sections = [(p.url, _to_markdown(p, deps)) for p in pages]
@@ -963,7 +1051,6 @@ def process_job(sobre: Sobre, deps: PipelineDeps) -> Sobre:
         sobre.status = JobStatus.OK
         sobre.meta.update(
             {
-                "final_url": first.url,
                 "http_status": first.status_code,
                 "content_type": first.content_type,
                 "bytes": sum(len(p.content) for p in pages),
@@ -973,6 +1060,11 @@ def process_job(sobre: Sobre, deps: PipelineDeps) -> Sobre:
                 "proxied": bool(first.proxy_used),
             }
         )
+        # La dirección que pidió la persona ya es suya; adonde la llevó el sitio, no.
+        if first.url == url:
+            sobre.meta["final_url"] = url
+        else:
+            _poner_de_la_pagina(sobre, deps, "final_url", first.url)
         if deps.persist is not None:
             deps.persist(sobre)
         if deps.index_content is not None:
@@ -983,6 +1075,17 @@ def process_job(sobre: Sobre, deps: PipelineDeps) -> Sobre:
         log.info("job ok", extra={"job_id": sobre.job_id, "paginas": len(pages),
                                   "tier": int(sobre.tier_usado)})
 
+    except Cancelado:
+        # Lo que se había traído hasta acá no se entrega a medias.
+        sobre.content_md = sobre.content_json = None
+        for _k in _DE_LA_PAGINA:
+            sobre.meta.pop(_k, None)
+        sobre.status = JobStatus.ERROR
+        sobre.error = "Cancelado."
+        sobre.meta["cancelado"] = True
+        if deps.metrics is not None:
+            deps.metrics.inc_job("cancelado")
+        log.info("job cancelado", extra={"job_id": sobre.job_id})
     except (FetchError, ExtractError, LLMError) as e:
         sobre.status = JobStatus.ERROR
         sobre.error = str(e)
@@ -995,7 +1098,7 @@ def process_job(sobre: Sobre, deps: PipelineDeps) -> Sobre:
         sobre.content_json = None
         sobre.anonimizado = False
         # También los campos derivados de meta que podrían llevar PII cruda.
-        for _k in ("records", "api_urls", "files", "huella"):
+        for _k in _DE_LA_PAGINA:
             sobre.meta.pop(_k, None)
         sobre.status = JobStatus.ERROR
         sobre.error = f"Anonimización falló, no se devuelve contenido: {e}"

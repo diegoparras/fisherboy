@@ -78,7 +78,11 @@ image is simplest.
    GOD_PASSWORD=<...>
    REDIS_URL=redis://fisherboy-redis:6379/0
    COOKIE_SECURE=1
+   TRUSTED_PROXIES=private
    ```
+   `TRUSTED_PROXIES=private` makes the per‑person limits (logins, jobs per minute) see each
+   visitor's address instead of EasyPanel's own. Set it only if the container's port is not
+   published directly: whoever reaches the app without the proxy could make up an address.
 6. Add a **Redis** service in the same project (EasyPanel has a Redis template) and point
    `REDIS_URL` at it.
 7. Add a **second service from the same image** for the worker, with command
@@ -168,6 +172,28 @@ Things worth knowing:
   restart. On EasyPanel, where you create the Redis service by hand, that is now optional —
   and a Redis that comes back from an old snapshot doesn't undo a newer login: the copy with
   the latest date wins.
+
+### Saved proxies and cookies
+
+Both live in the same `fisherboy.db`, encrypted with the same key, and need the same two things:
+the `/data` volume on the API and a fixed `SECRET_KEY`.
+
+- **Proxies** («guardar» under the proxy field): up to 50 per person, each under a name. A job
+  refers to one as `guardado:<name>`, on screen and in the API; its user and password are never
+  sent back to the browser. Without a volume or `SECRET_KEY` they are kept in the browser, as
+  before. Ones saved in the browser by an older version keep working; «Pasar al servidor» moves
+  them.
+- **Cookies** («guardar» next to the cookies field): what you pasted becomes a saved session with
+  the name you choose, for the site in the address field. Only that site's cookies that have not
+  expired are kept. From then on it behaves like any other saved session.
+
+### Archived copies
+
+«Buscar una copia archivada» asks the Internet Archive (`archive.org`) whether it has a public copy
+of the page. «Leer acá» makes a normal job that reads that copy (`web.archive.org`) instead of the
+original: same privacy modes, same history, no ads or scripts. So the server needs to reach both
+hosts, and the Internet Archive gets to know which address is looked up. archive.today is only
+linked, because it usually asks for a CAPTCHA.
 
 ### Who owns jobs and saved sessions
 
@@ -541,12 +567,14 @@ Optional add‑ons: `docker-compose.observability.yml` (Prometheus + Loki + Graf
 | `REDIS_URL` | `redis://fisherboy-redis:6379/0` | Queue + envelope store. |
 | `ANONIMAL_URL` | — | Anonimal (inside Escriba) for full NER. **Empty → built‑in regex anonymizer.** |
 | `MAX_JOBS_PER_MIN` | `60` | Rate‑limit of job submissions per IP. |
+| `TRUSTED_PROXIES` | — | Reverse proxies whose `X-Forwarded-For` is believed, so per‑IP limits count each visitor: `private` (internal networks) or a comma list of IPs/CIDRs. Empty = none. API only. Only when the app can't be reached around the proxy. |
 | `CRAWL_MAX_PAGES` | `100` | Hard cap of pages per job. |
 | `MAX_FETCH_TIER` | `3` | Escalation ceiling (0 static · 1 TLS · 2 stealth · 3 browser). |
 | `PROXIES` | — | Comma/line‑separated proxy pool. |
 | `YT_POT_URL` | `http://fisherboy-bgutil:4416` | PO Token provider (bgutil). **YouTube hands out no formats without it** — mp3 is the first to go. On EasyPanel point it at your own service name. Empty = off. |
 | `YT_COOKIES` / `YT_PROXY` | — | Session cookies file + proxy for yt‑dlp. The answer to `Sign in to confirm you're not a bot` (burned datacenter IP) — a different wall than the PO token. |
 | `LLM_API_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | — | The AI model, for `output_format=json` (LLM extraction) and the AI agent. Set on API **and** worker. The UI setting overrides them — see [AI model](#ai-model-env-vars-or-the-ui). |
+| `LLM_MAX_PARTES` | `8` | JSON output of a long page: at most how many calls the model reads it in. Past that, the result says how much was left unread. Worker. |
 | `LLM_PROVIDER` | — | Empty = OpenAI format at `LLM_API_BASE_URL`. `anthropic` = the Anthropic API (no URL needed). |
 | `DATA_DIR` | `/data` | Where the API stores what has to survive a restart: what is set from the UI, the saved browser sessions (encrypted) and the history. Mount a volume there, API only. |
 | `HISTORIAL_DIAS` / `HISTORIAL_MAX` / `HISTORIAL_MAX_MB` | `30` / `2000` / `20` | The history of what was scraped: days kept (`0` = off), results per owner, size of one result. API only — see [History](#history-what-fisherboy-keeps-of-what-you-scraped). |
@@ -569,11 +597,12 @@ Full list with comments: [`.env.example`](../.env.example).
 Before exposing Fisherboy to anyone but you:
 
 - [ ] Set `SECRET_KEY` (same on all replicas **and the worker**) and `GOD/ANGEL/HUMAN_PASSWORD`.
-- [ ] A volume at `/data` on the API service: it keeps the saved browser sessions, the AI
-      model set from the UI and the history of what was scraped.
+- [ ] A volume at `/data` on the API service: it keeps the saved browser sessions, proxies and
+      cookies, the AI model set from the UI and the history of what was scraped.
 - [ ] Decide whether you want the history: it keeps scraped content on disk, unencrypted
       (`HISTORIAL_DIAS=0` turns it off).
 - [ ] **Do not** set `FISHERBOY_OPEN_GOD` or `HUMAN_OPEN`.
+- [ ] `TRUSTED_PROXIES=private` (or your proxy's address) if it sits behind a reverse proxy.
 - [ ] `COOKIE_SECURE=1` behind HTTPS (EasyPanel/your reverse proxy terminates TLS).
 - [ ] `ALLOW_PRIVATE_TARGETS=0`.
 - [ ] An **egress firewall** blocking internal ranges (RFC1918 + `169.254.0.0/16`) — the only

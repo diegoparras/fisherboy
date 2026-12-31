@@ -6,9 +6,21 @@ El cliente Redis se inyecta, así los tests corren con fakeredis sin un Redis re
 """
 from __future__ import annotations
 
-from .models import Sobre
+from .models import JobStatus, Sobre
 
 _QUEUE_KEY = "fisherboy:queue"
+# Lo que un worker sacó de la cola y todavía no terminó. Sacar de la cola y anotar acá es una
+# sola operación de Redis: un trabajo está siempre en una de las dos listas, y si el worker se
+# muere con uno en la mano (un deploy, falta de memoria), queda a la vista para retomarlo.
+_EN_CURSO_KEY = "fisherboy:en_curso"
+# El latido: mientras un worker procesa un trabajo, renueva esta clave. Si vence, se murió.
+_LATIDO_PREFIX = "fisherboy:latido:"
+LATIDO_TTL_S = 90
+_CANCELAR_PREFIX = "fisherboy:cancelar:"
+_RECUPERANDO_KEY = "fisherboy:recuperando"
+# Cuántas veces se intenta un trabajo. Si tira abajo al worker dos veces, el problema es él.
+INTENTOS_MAX = 2
+CANCELADO = "Cancelado."
 _SOBRE_PREFIX = "fisherboy:sobre:"
 # TTL del sobre en Redis. Cubre cola + proceso + ventana de consulta del resultado.
 _SOBRE_TTL_S = 24 * 60 * 60
@@ -20,6 +32,10 @@ _ARTEFACTO_PREFIX = "fisherboy:artifact:"
 # El HTML que mandó la extensión de Chrome: no viaja en el sobre (pesa y es crudo). El worker
 # lo saca una sola vez; si nadie lo saca, vence con el sobre.
 _PROVISTO_PREFIX = "fisherboy:provisto:"
+
+
+def _txt(v) -> str:
+    return v.decode("utf-8") if isinstance(v, bytes) else str(v)
 
 
 class JobQueue:
@@ -48,14 +64,15 @@ class JobQueue:
         self._r.lpush(_QUEUE_KEY, sobre.job_id)
 
     def pop(self, timeout_s: int = 5) -> str | None:
-        """Bloquea hasta sacar un job_id o agotar el timeout. None si no hubo.
+        """Bloquea hasta sacar un job_id o agotar el timeout. None si no hubo. El id queda en
+        la lista de los que están en curso hasta que se llame a `listo`.
 
-        Cuando la cola está vacía, la lectura bloqueante (BRPOP) puede cortar el socket
+        Cuando la cola está vacía, la lectura bloqueante puede cortar el socket
         por timeout (Redis/red que cierra la conexión idle, típico en PaaS). Eso NO es
         un error: se trata como 'cola vacía' y el worker reintenta. Las fallas reales de
         conexión sí se propagan (el worker las loguea y reintenta)."""
         try:
-            item = self._r.brpop(_QUEUE_KEY, timeout=timeout_s)
+            item = self._r.brpoplpush(_QUEUE_KEY, _EN_CURSO_KEY, timeout=timeout_s)
         except Exception as exc:  # noqa: BLE001
             from redis.exceptions import TimeoutError as RedisTimeout
             if isinstance(exc, RedisTimeout):
@@ -63,11 +80,99 @@ class JobQueue:
             raise
         if item is None:
             return None
-        _key, job_id = item
-        return job_id.decode("utf-8") if isinstance(job_id, bytes) else job_id
+        return _txt(item)
 
     def depth(self) -> int:
         return int(self._r.llen(_QUEUE_KEY))
+
+    # --- lo que está corriendo --------------------------------------------------------
+    def latir(self, job_id: str) -> None:
+        """El worker sigue vivo con este trabajo en la mano."""
+        self._r.set(f"{_LATIDO_PREFIX}{job_id}", 1, ex=LATIDO_TTL_S)
+
+    def listo(self, job_id: str) -> None:
+        """Este trabajo terminó (su sobre ya está guardado): sale de los que están en curso."""
+        p = self._r.pipeline()
+        p.lrem(_EN_CURSO_KEY, 0, job_id)
+        p.delete(f"{_LATIDO_PREFIX}{job_id}", f"{_CANCELAR_PREFIX}{job_id}")
+        p.execute()
+
+    def en_curso(self) -> list[str]:
+        return [_txt(x) for x in self._r.lrange(_EN_CURSO_KEY, 0, -1)]
+
+    def late(self, job_id: str) -> bool:
+        return bool(self._r.exists(f"{_LATIDO_PREFIX}{job_id}"))
+
+    def retomar(self, job_id: str) -> str | None:
+        """Un trabajo que quedó en curso sin nadie que lo procese. Vuelve al frente de la cola,
+        o se cierra con el motivo si repetirlo no corresponde. → "cola", "error" o None (ya
+        había terminado, venció, o lo está atendiendo otro worker)."""
+        # Un worker por vez: que dos réplicas no lo encolen las dos.
+        if not self._r.set(f"{_RECUPERANDO_KEY}:{job_id}", 1, nx=True, ex=30):
+            return None
+        sobre = self.get(job_id)
+        if sobre is None or sobre.status in (JobStatus.OK, JobStatus.ERROR):
+            self.listo(job_id)
+            return None
+        intentos = int(sobre.meta.get("intentos") or 1)
+        motivo = None
+        if self.cancelado(job_id):
+            motivo = CANCELADO
+        elif intentos >= INTENTOS_MAX:
+            motivo = (f"El servidor se cortó {intentos} veces mientras procesaba este trabajo, "
+                      "así que no se vuelve a intentar. Si es una página muy pesada, probá con "
+                      "menos páginas o con un tier más bajo.")
+        elif sobre.meta.get("actions") or sobre.meta.get("login"):
+            motivo = ("El servidor se cortó mientras procesaba este trabajo. Como tiene acciones "
+                      "(clics, formularios), no se repite solo: fijate qué llegó a hacer y "
+                      "volvé a lanzarlo.")
+        elif sobre.meta.get("html_provisto"):
+            motivo = ("El servidor se cortó mientras procesaba esta página. Mandala de nuevo "
+                      "desde la extensión.")
+        if motivo is not None:
+            self.cerrar(sobre, motivo)
+            return "error"
+        sobre.status = JobStatus.PENDIENTE
+        sobre.meta.pop("avisos", None)
+        sobre.meta.update({"intentos": intentos + 1,
+                           "progress": ["El servidor se cortó: el trabajo vuelve a empezar."]})
+        self.save(sobre)
+        p = self._r.pipeline()                      # las dos cosas o ninguna
+        p.lrem(_EN_CURSO_KEY, 0, job_id)
+        p.rpush(_QUEUE_KEY, job_id)                 # al frente: ya había esperado su turno
+        p.execute()
+        return "cola"
+
+    def cerrar(self, sobre: Sobre, motivo: str) -> None:
+        """Termina un trabajo sin resultado: queda con error y camino al historial."""
+        sobre.status = JobStatus.ERROR
+        sobre.error = motivo
+        if motivo == CANCELADO:
+            sobre.meta["cancelado"] = True
+        self.save(sobre)
+        if sobre.meta.get("dueno"):
+            self.avisar_terminado(sobre.job_id)
+        self.listo(sobre.job_id)
+
+    # --- cancelar ---------------------------------------------------------------------
+    def cancelar(self, sobre: Sobre) -> str:
+        """→ "cancelado" (no llegó a empezar, o nadie lo estaba procesando), "cancelando" (el
+        worker lo corta en el próximo paso) o "terminado" (ya no hay nada que cancelar)."""
+        if sobre.status in (JobStatus.OK, JobStatus.ERROR):
+            return "terminado"
+        job_id = sobre.job_id
+        # Primero la marca: si justo ahora un worker lo está sacando de la cola, la va a ver.
+        self._r.set(f"{_CANCELAR_PREFIX}{job_id}", 1, ex=self._ttl)
+        if self._r.lrem(_QUEUE_KEY, 0, job_id):
+            self.cerrar(sobre, CANCELADO)
+            return "cancelado"
+        if job_id in self.en_curso() and not self.late(job_id):
+            self.cerrar(sobre, CANCELADO)           # el worker que lo tenía se cayó
+            return "cancelado"
+        return "cancelando"
+
+    def cancelado(self, job_id: str) -> bool:
+        return bool(self._r.exists(f"{_CANCELAR_PREFIX}{job_id}"))
 
     # --- lo terminado, camino al historial ------------------------------------------
     def avisar_terminado(self, job_id: str) -> None:

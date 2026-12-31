@@ -16,6 +16,7 @@ from .almacen import Almacen
 from .api import (
     agente,
     cloudflare,
+    copias,
     descargas,
     extension,
     guardadas,
@@ -23,6 +24,7 @@ from .api import (
     login_pantalla,
     lotes,
     programados,
+    proxies,
     recetas,
     redes,
     sesion,
@@ -38,6 +40,7 @@ from .logging import get_logger, setup_logging
 from .lotes import Lotes
 from .privacy_policy import PrivacyPolicy, get_policy
 from .programados import Programados
+from .proxies_guardados import ProxiesGuardados
 from .queue import JobQueue, get_queue
 from .recetas import Recetas
 from .recolector import Recolector
@@ -280,6 +283,7 @@ def create_app(
                    almacen=_almacen, historial=_historial, recolector=_recolector,
                    lotes=_lotes, programados=_programados, disparador=_disparador,
                    recetas=Recetas(_almacen, maximo=settings.recetas_max),
+                   proxies=ProxiesGuardados(_almacen, settings.secret_key),
                    vinculos=Vinculos(_almacen, settings.secret_key,
                                      dias=settings.extension_token_dias))
     app.state.ctx = ctx
@@ -300,6 +304,8 @@ def create_app(
     login_pantalla.registrar(app, ctx)
     agente.registrar(app, ctx)
     recetas.registrar(app, ctx)
+    proxies.registrar(app, ctx)
+    copias.registrar(app, ctx)
     guardadas.registrar(app, ctx)
     login_pantalla.registrar_vnc(app, ctx)
     descargas.registrar_medios(app, ctx)

@@ -11,6 +11,8 @@ from enum import Enum
 from functools import lru_cache
 from pathlib import Path
 
+from .security.ip import redes_de_confianza
+
 # privacy_matrix.yaml vive en la raíz del repo, al lado del paquete `app/`. Esta
 # ruta resuelve igual en local (repo) y en Docker (WORKDIR /app, paquete /app/app).
 _DEFAULT_MATRIX = str(Path(__file__).resolve().parent.parent / "privacy_matrix.yaml")
@@ -104,7 +106,7 @@ class Settings:
 
         # Browser tiers (2/3): stealth. headless=False es menos detectable pero necesita
         # display (en server usar xvfb o dejar True). settle = espera tras cargar; scroll
-        # dispara contenido lazy. UA realista.
+        # dispara contenido lazy.
         self.browser_headless = (
             (e.get("BROWSER_HEADLESS", "1") or "1").strip().lower() in ("1", "true", "yes", "on")
         )
@@ -112,11 +114,9 @@ class Settings:
         self.browser_scroll = (
             (e.get("BROWSER_SCROLL", "1") or "1").strip().lower() in ("1", "true", "yes", "on")
         )
-        self.browser_user_agent = e.get(
-            "BROWSER_USER_AGENT",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-        )
+        # Vacío: cada tier se presenta con el suyo, que coincide con su TLS y su versión real
+        # (ver app/net/identidad.py). Fijarlo sólo sirve si un sitio pide uno en particular.
+        self.browser_user_agent = (e.get("BROWSER_USER_AGENT", "") or "").strip()
         self.browser_locale = e.get("BROWSER_LOCALE", "es-AR")
         # Sesión de agente (docs/AGENT.md): los únicos dominios a los que puede navegar. El
         # request puede ACOTAR esta lista, nunca ampliarla. Vacía = la sesión de agente se apaga.
@@ -241,10 +241,16 @@ class Settings:
         self.max_jobs_per_min = int(e.get("MAX_JOBS_PER_MIN", "60"))
         # Rate-limit de intentos de login por IP (anti fuerza-bruta de claves de rol). 0 = sin límite.
         self.max_logins_per_min = int(e.get("MAX_LOGINS_PER_MIN", "10"))
+        # Los proxies a los que se les cree `X-Forwarded-For` (para contar por persona y no por
+        # proxy). Vacío = a ninguno. Ver security/ip.py.
+        self.trusted_proxies = redes_de_confianza(e.get("TRUSTED_PROXIES", ""))
         # Tope DURO de páginas por job (crawl/paginado). Acota RAM/tiempo del worker.
         self.crawl_max_pages = int(e.get("CRAWL_MAX_PAGES", "100"))
         # Tope de bytes ACUMULADOS por job (además del cap por página). 0 = sin tope.
         self.job_max_total_bytes = int(e.get("JOB_MAX_TOTAL_BYTES", str(80 * 1024 * 1024)))
+        # Salida JSON de una página larga: en cuántas partes (de 60.000 caracteres) la lee la IA
+        # como mucho. Cada parte es una llamada al modelo.
+        self.llm_max_partes = max(1, int(e.get("LLM_MAX_PARTES", "8")))
 
         self.log_level = (e.get("LOG_LEVEL", "INFO") or "INFO").upper()
 

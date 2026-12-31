@@ -8,6 +8,11 @@ const metaEl = document.getElementById("meta");
 const bodyEl = document.getElementById("result-body");
 const btn = document.getElementById("submit-btn");
 const roleBadge = document.getElementById("roleBadge");
+// Mientras corre un trabajo no se manda otro: valen los dos botones, el de la barra y el de abajo.
+function trabajando(si) {
+  btn.disabled = document.getElementById("url-buscar").disabled = si;
+  document.getElementById("btn-label").textContent = si ? T("form.submitting") : etiquetaEnviar();
+}
 let polling = null;
 let CAPS = null;
 let DLMODE = "both";   // FILE_DOWNLOAD_MODE: both|direct|proxy|off (lo dice /api/me)
@@ -143,6 +148,9 @@ function reapplyI18n() {
   if (window.agenteTraducir) window.agenteTraducir();
   if (window.recetasTraducir) window.recetasTraducir();
   if (window.sesionesTraducir) window.sesionesTraducir();
+  if (window.copiasTraducir) window.copiasTraducir();
+  if (window.proxiesTraducir) window.proxiesTraducir();
+  if (window.cookiesTraducir) window.cookiesTraducir();
   if (window.extensionTraducir) window.extensionTraducir();
   repintarTablas();
   pintarAvanzadas();     // el aviso de cuántas opciones avanzadas hay cargadas
