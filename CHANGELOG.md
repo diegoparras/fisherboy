@@ -3,6 +3,24 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 Versionado semántico. Cada versión publicada tiene su sección: sin ella, el CI no publica.
 
+## [2.2.0] - 2026-12-31
+
+### Agregado
+- **Salida por Proton VPN, con un solo servicio.** Cargás tu clave de Proton una vez y en cada
+  trabajo elegís el país y el servidor; «Cambiar IP» pasa a otro del mismo país y muestra cuál
+  quedó. Sirve en trabajos, lotes, programados, descargas, API y MCP (`proton:AR`,
+  `proton:AR-53`). No pide permisos especiales. Es la misma imagen con `python -m app.vpn`; cómo
+  ponerlo, en `docs/DEPLOY.md`.
+- **El texto antes de que lo tapen.** Hay sitios que mandan la nota entera y un instante después
+  la cubren o la recortan. Fisherboy mira la página mientras carga y se queda con la versión más
+  completa; también usa el texto que muchos diarios publican para los buscadores. El resultado
+  avisa cuando pasó.
+- `GET /api/vpn`: los países y servidores para elegir.
+
+### Arreglado
+- Un formulario largo enviado a un sitio `http://` desde el navegador quedaba colgado.
+- La ayuda decía que Proton da acceso por SOCKS5: no lo da.
+
 ## [2.1.0] - 2026-12-31
 
 ### Agregado

@@ -25,6 +25,7 @@ from .base import (
     TierError,
     motivo,
 )
+from .instantes import Instantes
 
 
 def _has(mod: str) -> bool:
@@ -40,12 +41,16 @@ class StealthFetcher:
     def available(self) -> bool:
         return _has("camoufox") or _has("patchright")
 
-    def _settle_scroll(self, page, ctx: FetchContext) -> None:
-        page.wait_for_timeout(int(ctx.settle_s * 1000))   # deja asentar el JS
+    def _abrir(self, page, url: str, ctx: FetchContext) -> tuple:
+        """Abre la página y la deja asentar, mirándola mientras tanto. → (respuesta, instantes)"""
+        instantes = Instantes(page, activo=not ctx.actions, max_bytes=ctx.max_bytes)
+        resp = instantes.abrir(url, timeout_s=ctx.timeout_s, hasta="domcontentloaded")
+        instantes.esperar(ctx.settle_s * 1000)            # deja asentar el JS
         if ctx.scroll:
             for _ in range(4):
                 page.mouse.wheel(0, 600)
-                page.wait_for_timeout(500)
+                instantes.esperar(500)
+        return resp, instantes
 
     def _act(self, page, ctx: FetchContext):
         """Corre las acciones del job (ADR-011), si las hay. Devuelve el resultado o None."""
@@ -68,10 +73,10 @@ class StealthFetcher:
                     page.context.add_cookies(state["cookies"])
                 except Exception:  # noqa: BLE001 — cookies vencidas/ajenas: seguimos sin sesión
                     pass
-            resp = page.goto(url, timeout=ctx.timeout_s * 1000, wait_until="domcontentloaded")
-            self._settle_scroll(page, ctx)
+            resp, instantes = self._abrir(page, url, ctx)
             outcome = self._act(page, ctx)
             html = page.content()
+            ctx.extra["antes"] = instantes.mas_completa(html, resp)
             status = resp.status if resp else 200
             headers = dict(resp.headers) if resp else {}
             final = page.url
@@ -98,10 +103,10 @@ class StealthFetcher:
                     {"name": k, "value": str(v), "url": url} for k, v in ctx.cookies.items()
                 ])
             page = context.new_page()
-            resp = page.goto(url, timeout=ctx.timeout_s * 1000, wait_until="domcontentloaded")
-            self._settle_scroll(page, ctx)
+            resp, instantes = self._abrir(page, url, ctx)
             outcome = self._act(page, ctx)
             html = page.content()
+            ctx.extra["antes"] = instantes.mas_completa(html, resp)
             status = resp.status if resp else 200
             headers = dict(resp.headers) if resp else {}
             final = page.url
@@ -160,6 +165,8 @@ class StealthFetcher:
             proxy_used=ctx.proxy,
             headers=headers,
         )
+        if ctx.extra.get("antes"):      # la página se recortó sola: así estaba antes
+            result.meta["antes"] = ctx.extra["antes"]
         if outcome is not None:
             result.meta["actions"] = outcome.log            # sin secretos (los redacta el motor)
             result.meta["artifacts"] = outcome.artifacts    # screenshots/PDF en bytes

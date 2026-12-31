@@ -187,6 +187,51 @@ the `/data` volume on the API and a fixed `SECRET_KEY`.
   the name you choose, for the site in the address field. Only that site's cookies that have not
   expired are kept. From then on it behaves like any other saved session.
 
+### Proton VPN: choose the country and the server per job
+
+One extra service, whatever the number of countries. It holds your Proton key, opens a WireGuard
+tunnel to the server a job asks for, and closes it after 10 minutes without use. It runs in user
+space ([wireproxy](https://github.com/windtf/wireproxy)): no `NET_ADMIN`, no `/dev/net/tun`.
+
+1. **Get the key** (once). At <https://account.protonvpn.com> → *Downloads* → *WireGuard
+   configuration*, create one for any country (platform: *Router* or *GNU/Linux*) and keep its
+   `PrivateKey` line. The country you pick there does not matter: Fisherboy brings the list of servers.
+2. **Create the service** `fisherboy-vpn` in the same project, same image, command
+   `python -m app.vpn`, no domain and no published port:
+   ```
+   PROTON_CLAVE=<the PrivateKey, or the whole file>
+   VPN_TOKEN=<openssl rand -hex 24>
+   ```
+3. **On the API** add, and redeploy:
+   ```
+   VPN_URL=http://fisherboy-vpn:8888
+   VPN_TOKEN=<the same one>
+   ```
+   The worker needs nothing new.
+
+«Opciones avanzadas» now shows a country and a server above the proxy field. «Cambiar IP» moves to
+another server of the same country and tests it. Through the API, MCP, batches and scheduled jobs it
+is a proxy value: `proton:AR` (a country, by code or English name) or `proton:AR-53` (Proton's `AR#53`).
+
+- A country keeps the same server, so a job does not change IP halfway. If that server stops
+  answering, another one of the country takes over. A server you chose by name is never replaced.
+- DNS also goes through the tunnel. Addresses of your internal network are refused.
+- These are datacenter IPs, shared by many people: good for another country's version of a site or
+  when your server's IP is blocked; sites that reject VPNs will still reject them.
+- Each open tunnel may count as a connected device in your Proton plan. `VPN_MAX_TUNELES` (6) is the
+  limit of tunnels open at once.
+- The list of servers comes with each version. To refresh it:
+  `python scripts/actualizar-servidores-proton.py protonvpn.json`.
+
+### Pages that cover their own text
+
+Some sites send the whole article and cover it or cut it short a moment later, with JavaScript.
+Fisherboy keeps what arrived: the plain tiers (0 and 1) never run that script, and the browser tiers
+watch the page while it loads, about eight times per second, and keep the moment with the most text.
+It also reads the article body many newspapers publish for search engines (`articleBody`). When any
+of that beats the final page, the result says so. If the server only sends a preview, there is
+nothing to recover. Jobs with `actions` always get the page as the actions left it.
+
 ### Archived copies
 
 «Buscar una copia archivada» asks the Internet Archive (`archive.org`) whether it has a public copy
@@ -571,6 +616,8 @@ Optional add‑ons: `docker-compose.observability.yml` (Prometheus + Loki + Graf
 | `CRAWL_MAX_PAGES` | `100` | Hard cap of pages per job. |
 | `MAX_FETCH_TIER` | `3` | Escalation ceiling (0 static · 1 TLS · 2 stealth · 3 browser). |
 | `PROXIES` | — | Comma/line‑separated proxy pool. |
+| `VPN_URL` / `VPN_TOKEN` | — | The Proton VPN service and the token it shares with the API (16+ characters). API only; the service takes `VPN_TOKEN` too. |
+| `PROTON_CLAVE` / `VPN_MAX_TUNELES` / `VPN_PUERTO` | — / `6` / `8888` | On the VPN service only: your WireGuard `PrivateKey`, tunnels open at once, and its port. |
 | `YT_POT_URL` | `http://fisherboy-bgutil:4416` | PO Token provider (bgutil). **YouTube hands out no formats without it** — mp3 is the first to go. On EasyPanel point it at your own service name. Empty = off. |
 | `YT_COOKIES` / `YT_PROXY` | — | Session cookies file + proxy for yt‑dlp. The answer to `Sign in to confirm you're not a bot` (burned datacenter IP) — a different wall than the PO token. |
 | `LLM_API_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | — | The AI model, for `output_format=json` (LLM extraction) and the AI agent. Set on API **and** worker. The UI setting overrides them — see [AI model](#ai-model-env-vars-or-the-ui). |

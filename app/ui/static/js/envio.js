@@ -160,6 +160,7 @@ function cargarPedido(p) {
   form.url.dispatchEvent(new Event("input"));
   if (p.archivada) buscarCopias(p.url);       // era la lectura de una copia: se ofrece de nuevo
   vaciarSecretos();
+  if (/^proton:/.test(p.proxy || "")) { form.proxy.value = p.proxy; updateProxyChip(); }   // no es un secreto
   elegir(form.privacy_mode, p.privacy_mode, form.privacy_mode.value);
   elegir(form.output_format, p.output_format, "markdown");
   elegir(form.tier, p.tier_hint != null ? p.tier_hint : "", "");

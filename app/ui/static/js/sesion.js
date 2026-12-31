@@ -52,6 +52,7 @@ function applyCaps(role, caps, authEnabled) {
     programar: PROGRAMAR, programarFalta: PROGRAMAR_FALTA, agente: AGENTE, agenteAbierto: AGENTE_ABIERTO });
   if (window.progNovedades) window.progNovedades();     // el número del menú: cambios sin ver
   if (window.proxiesCargar) window.proxiesCargar();
+  if (window.vpnCargar) window.vpnCargar();
   if (window.cookiesCargar) window.cookiesCargar();
 }
 
@@ -145,6 +146,7 @@ logoutBtn.addEventListener("click", async () => {
   if (window.recetasOlvidar) window.recetasOlvidar();
   if (window.sesionesOlvidar) window.sesionesOlvidar();
   if (window.proxiesOlvidar) window.proxiesOlvidar();
+  if (window.vpnOlvidar) window.vpnOlvidar();
   if (window.cookiesOlvidar) window.cookiesOlvidar();
   if (window.copiasOlvidar) window.copiasOlvidar();
   if (window.extensionOlvidar) window.extensionOlvidar();

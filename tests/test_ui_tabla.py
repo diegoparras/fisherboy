@@ -275,6 +275,9 @@ def test_novedades_es_una_tabla_con_filtro_orden_y_paginador(abrir_ui):
     versiones = "[...document.querySelectorAll('#nov-tabla tbody tr')].map(tr => tr.cells[0].textContent.trim())"
     primera = p.evaluate(versiones)[0]
     p.click("#nov-tabla .tabla-orden[data-col='0']")        # ascendente: la más vieja primero
+    if p.locator("#nov-tabla .pag-nav button[data-pag]:not([disabled])").count():   # no entran en una página
+        p.evaluate("""() => { const b = [...document.querySelectorAll('#nov-tabla .pag-nav button[data-pag]')];
+                              b.reduce((x, y) => (+y.dataset.pag > +x.dataset.pag ? y : x)).click(); }""")
     assert p.evaluate(versiones)[-1] == primera
     p.fill("#nov-tabla .tabla-filtro", primera.lstrip("v"))
     assert p.evaluate(versiones) == [primera]

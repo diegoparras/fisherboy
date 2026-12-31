@@ -40,7 +40,7 @@ function proxyCanonical() {
     });
   }
   const escrito = document.getElementById("proxy").value.trim();
-  if (/^guardado:/i.test(escrito)) return escrito;      // el servidor sabe cuál es
+  if (/^(guardado|proton):/i.test(escrito)) return escrito;      // el servidor sabe cuál es
   return buildProxyUrl(parseProxy(escrito));
 }
 const PX_CHK = `<svg class="ico" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>`;
@@ -53,12 +53,19 @@ function proxyParsedChip() {
     const g = proxyGuardado(raw.slice(9).trim());
     return `<span class="px-chip ${g ? "ok" : "bad"}">${g ? PX_CHK : PX_BAD}${escapeHtml(g ? T("proxy.usando", { nombre: g.nombre, servidor: g.servidor || "" }) : T("proxy.noEsta"))}</span>`;
   }
+  if (/^proton:/i.test(raw)) {
+    const donde = vpnNombre(raw.slice(7).trim());
+    return `<span class="px-chip ${donde ? "ok" : "bad"}">${donde ? PX_CHK : PX_BAD}${escapeHtml(donde ? T("vpn.usando", { donde }) : T("vpn.noEsta"))}</span>`;
+  }
   const p = parseProxy(raw);
   if (p && p.host && p.port) return `<span class="px-chip ok">${PX_CHK}entendido: <b>${escapeHtml(p.host)}:${escapeHtml(p.port)}</b>${p.user ? " · con usuario" : ""}</span>`;
   if (p && p.host && !p.port) return `<span class="px-chip bad">${PX_BAD}falta el puerto</span>`;
   return `<span class="px-chip bad">${PX_BAD}no entendí el formato</span>`;
 }
-function updateProxyChip() { document.getElementById("proxy-chips").innerHTML = proxyParsedChip(); }
+function updateProxyChip() {
+  document.getElementById("proxy-chips").innerHTML = proxyParsedChip();
+  if (window.vpnPintar) window.vpnPintar();
+}
 document.getElementById("proxy").addEventListener("input", updateProxyChip);
 document.getElementById("proxy-fields-toggle").addEventListener("click", () => document.getElementById("proxy-fields").classList.toggle("hidden"));
 document.querySelectorAll(".px-type-btn").forEach(b => b.addEventListener("click", () => { document.querySelectorAll(".px-type-btn").forEach(x => x.classList.remove("on")); b.classList.add("on"); }));
@@ -85,6 +92,85 @@ document.getElementById("proxy-test").addEventListener("click", async () => {
     const t = document.getElementById("px-testing"); if (t) t.outerHTML = `<span class="px-chip bad">${PX_BAD}${escapeHtml(e.message)}</span>`;
   } finally { btn.disabled = false; }
 });
+/* ---------- Proton VPN: país y servidor ---------- */
+// Lo elegido se escribe en el mismo campo (`proton:AR`, `proton:AR-53`): así viaja como cualquier
+// proxy, en trabajos, lotes, programados y descargas. Las listas siguen a lo que diga el campo.
+(function initVpn() {
+  const fila = document.getElementById("vpn-fila"), campo = document.getElementById("proxy");
+  const selPais = document.getElementById("vpn-pais"), selServidor = document.getElementById("vpn-servidor");
+  const otra = document.getElementById("vpn-otra");
+  let paises = [], vuelta = 0, pintado = "";
+
+  const nombreDe = (p) => {
+    try { return new Intl.DisplayNames([window.I18N.lang], { type: "region" }).of(p.codigo) || p.nombre; }
+    catch (e) { return p.nombre; }
+  };
+  const visible = (id) => id.replace(/-(\d+)$/, "#$1");      // como lo escribe Proton: AR#53
+  // Qué hay elegido en el campo: { pais, servidor } (servidor "" = automático), o null.
+  const elegido = (texto) => {
+    const id = texto.trim().toUpperCase().replace("#", "-");
+    const pais = paises.find((p) => p.codigo === id || p.servidores.some((s) => s.id === id));
+    return pais ? { pais, servidor: pais.codigo === id ? "" : id } : null;
+  };
+  const actual = () => (/^proton:/i.test(campo.value.trim()) ? elegido(campo.value.trim().slice(7)) : null);
+  const poner = (valor) => {
+    document.getElementById("proxy-fields").classList.add("hidden");      // si no, ganan los campos separados
+    campo.value = valor;
+    campo.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const opcion = (valor, texto) => { const o = document.createElement("option"); o.value = valor; o.textContent = texto; return o; };
+
+  window.vpnNombre = (texto) => {
+    const e = elegido(texto);
+    return e && `${nombreDe(e.pais)} · ${e.servidor ? visible(e.servidor) : T("vpn.auto")}`;
+  };
+  window.vpnPintar = () => {
+    fila.classList.toggle("hidden", !paises.length);
+    if (!paises.length) return;
+    const clave = window.I18N.lang + paises.length;
+    if (pintado !== clave) {                 // los nombres dependen del idioma
+      pintado = clave;
+      const orden = paises.map((p) => [p.codigo, nombreDe(p)]).sort((a, b) => a[1].localeCompare(b[1], window.I18N.lang));
+      selPais.replaceChildren(opcion("", T("vpn.sin")), ...orden.map(([c, n]) => opcion(c, n)));
+    }
+    const e = actual();
+    selPais.value = e ? e.pais.codigo : "";
+    selServidor.replaceChildren(opcion("", T("vpn.auto")), ...(e ? e.pais.servidores.map((s) =>
+      opcion(s.id, visible(s.id) + (s.ciudad ? ` · ${s.ciudad}` : ""))) : []));
+    selServidor.value = e ? e.servidor : "";
+    selServidor.disabled = !e;
+    otra.disabled = !e || e.pais.servidores.length < 2;
+  };
+  selPais.addEventListener("change", () => poner(selPais.value ? "proton:" + selPais.value : ""));
+  selServidor.addEventListener("change", () => poner("proton:" + (selServidor.value || selPais.value)));
+  // Otra IP del mismo país: otro servidor. Se prueba enseguida, para ver cuál quedó.
+  otra.addEventListener("click", () => {
+    const e = actual();
+    if (!e) return;
+    const resto = e.pais.servidores.filter((s) => s.id !== e.servidor);
+    poner("proton:" + resto[Math.floor(Math.random() * resto.length)].id);
+    document.getElementById("proxy-test").click();
+  });
+  window.vpnCargar = async () => {
+    const mia = ++vuelta;
+    let lista = [];
+    if (CAPS && CAPS.proxy) {
+      try {
+        const r = await fetch("/api/vpn");
+        if (r.ok) lista = (await r.json()).paises || [];
+      } catch (e) { /* sin la lista no se ofrece */ }
+    }
+    if (mia !== vuelta) return;
+    paises = lista; pintado = "";
+    updateProxyChip();
+  };
+  window.vpnOlvidar = () => {
+    vuelta++;
+    paises = [];
+    if (/^proton:/i.test(campo.value.trim())) campo.value = "";
+    updateProxyChip();
+  };
+})();
 /* ---------- guardados: en el servidor, cifrados; sin dónde guardar, en este navegador ---------- */
 // Uno del servidor se usa por su nombre (`guardado:casa`): su usuario y su clave no vuelven acá.
 (function initProxiesGuardados() {
@@ -172,6 +258,7 @@ document.getElementById("proxy-test").addEventListener("click", async () => {
     const url = proxyCanonical();
     if (!url) { decir(T("proxy.falta")); return; }
     if (/^guardado:/i.test(url)) { decir(T("proxy.yaEsta"), true); return; }
+    if (/^proton:/i.test(url)) { decir(T("vpn.noGuardar"), true); return; }
     const nombre = (window.prompt(T("proxy.nombre"), "Residencial AR") || "").trim();
     if (!nombre) return;
     if (!enServidor) {

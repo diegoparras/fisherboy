@@ -17,7 +17,8 @@ from .models import JobRequest, JobStatus, Sobre
 from .privacy_policy import PolicyDenied, get_policy
 from .queue import get_queue
 from .security import auth
-from .security.ssrf import SSRFError, validate_callback_url, validate_proxy_url
+from .security.ssrf import SSRFError, validate_callback_url
+from .vpn import cliente as vpn
 
 log = get_logger("fisherboy.mcp")
 
@@ -142,10 +143,11 @@ def build_server(*, queue=None, policy=None):
                 )
             except SSRFError as e:
                 raise ValueError(f"callback_url inválido: {e}")
+        salida = None
         if req.proxy:
             try:
-                validate_proxy_url(req.proxy, allow_private=settings.allow_private_targets)
-            except SSRFError as e:
+                salida = vpn.proxy_revisado(settings, req.proxy)
+            except ValueError as e:         # SSRFError también lo es
                 raise ValueError(f"proxy inválido: {e}")
 
         job_id = uuid.uuid4().hex
@@ -177,8 +179,10 @@ def build_server(*, queue=None, policy=None):
             sobre.meta["tarantula"] = True
         if req.extract_schema is not None:
             sobre.meta["extract_schema"] = req.extract_schema
-        if req.proxy:
-            sobre.meta["proxy"] = req.proxy
+        if salida:
+            sobre.meta["proxy"] = salida
+            if vpn.es_vpn(req.proxy):
+                sobre.meta["proton"] = vpn.elegida(req.proxy)
         if req.captcha_api_url and req.captcha_api_key:
             sobre.meta["captcha_api_url"] = req.captcha_api_url
             sobre.meta["captcha_api_key"] = req.captcha_api_key

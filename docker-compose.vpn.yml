@@ -4,14 +4,15 @@
 #
 # ¿Cuándo usar esto y cuándo NO?
 #
-#   Proxy por job (campo «Proxy de salida» en la UI)      → lo normal. Cambia la IP de UN job,
-#     admite http/https/socks5, y podés tener varios proxies distintos a la vez. Si tu VPN da
-#     credenciales SOCKS5 (Proton las da en los planes pagos), pegalas ahí y NO necesitás este
-#     archivo: socks5://usuario:clave@servidor:1080
+#   Salida por Proton VPN (servicio `fisherboy-vpn`)      → lo normal con Proton. Un solo
+#     servicio, sin permisos especiales, y elegís país y servidor en cada trabajo. Ver «Proton
+#     VPN» en docs/DEPLOY.md. (Proton no da SOCKS5 para usar desde afuera.)
+#
+#   Proxy por job (campo «Proxy de salida» en la UI)      → si tu VPN da credenciales SOCKS5 o
+#     tenés un proxy propio: socks5://usuario:clave@servidor:1080
 #
 #   Este compose (VPN a nivel red)                        → cuando querés que absolutamente
-#     TODO salga por la VPN (incluidos los pedidos que no pasan por el proxy), o cuando tu VPN
-#     solo te da WireGuard/OpenVPN y no SOCKS5.
+#     TODO salga por la VPN, incluidos los pedidos que no pasan por el proxy.
 #
 # Cómo funciona: `gluetun` es un contenedor cliente de VPN. La API y el worker NO tienen red
 # propia — comparten la de gluetun (`network_mode: service:gluetun`), así que su único camino a
@@ -26,8 +27,7 @@
 #   VPN_COUNTRIES=Argentina    # o el país que quieras como salida
 #
 # OJO: gluetun necesita NET_ADMIN y el dispositivo /dev/net/tun. Algunos hosts gestionados
-# (EasyPanel incluido, según el plan) no lo permiten; si tu proveedor no te deja, quedate con
-# el proxy SOCKS5 por job, que no pide privilegios.
+# no lo permiten; si tu proveedor no te deja, usá el servicio `fisherboy-vpn`, que no los pide.
 
 services:
   gluetun:

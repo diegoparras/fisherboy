@@ -1,4 +1,4 @@
-# Fisherboy — imagen única (API + worker comparten esta imagen).
+# Fisherboy — imagen única (API, worker y salida por VPN comparten esta imagen).
 # Liviana por defecto: tier 0 (httpx) + proxies + conversión Crawl4AI/Trafilatura.
 # Los tiers de browser (2/3) se encienden instalando su lib (ver README).
 FROM python:3.14-slim
@@ -65,6 +65,11 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 RUN patchright install --with-deps chromium \
     && playwright install chromium \
     && chmod -R a+rx /ms-playwright
+
+# wireproxy: habla WireGuard sin permisos especiales. Sólo lo usa el servicio de salida por Proton
+# VPN (`python -m app.vpn`, ver docs/DEPLOY.md). Fijado por DIGEST: ve la clave de tu VPN.
+COPY --from=ghcr.io/windtf/wireproxy@sha256:24db66eec033a080d62ff2e39f8df36c215696053114d97e683873cbc18b7537 \
+     /usr/bin/wireproxy /usr/local/bin/wireproxy
 
 COPY app ./app
 COPY privacy_matrix.yaml ./privacy_matrix.yaml

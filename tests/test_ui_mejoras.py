@@ -197,6 +197,76 @@ def _abrir_avanzadas(p):
     p.wait_for_selector("#proxy", state="visible")
 
 
+VPN = {"disponible": True, "paises": [
+    {"codigo": "AR", "nombre": "Argentina", "servidores": [
+        {"id": "AR-1", "ciudad": "Buenos Aires"}, {"id": "AR-53", "ciudad": "Buenos Aires"}]},
+    {"codigo": "DE", "nombre": "Germany", "servidores": [{"id": "DE-7", "ciudad": "Frankfurt"}]}]}
+
+
+def _con_vpn(p):
+    p.pruebas = []
+
+    def probar(r):
+        p.pruebas.append(json.loads(r.request.post_data)["proxy"])
+        r.fulfill(json={"ok": True, "ip": "203.0.113.7", "country_code": "AR", "ms": 900})
+    p.route("**/api/vpn", lambda r: r.fulfill(json=VPN))
+    p.route("**/api/proxy/test", probar)
+
+
+@pytest.mark.parametrize("ancho", [1280, 390])
+def test_elegir_pais_y_servidor_de_proton(abrir_ui, ancho):
+    p = abrir_ui(antes=_con_vpn, ancho=ancho)
+    p.fill("#url", NOTA)
+    _abrir_avanzadas(p)
+    assert p.locator("#vpn-pais option").all_text_contents() == ["Sin Proton VPN", "Alemania", "Argentina"]
+    assert p.locator("#vpn-servidor").is_disabled() and p.locator("#vpn-otra").is_disabled()
+    p.select_option("#vpn-pais", "AR")
+    assert p.input_value("#proxy") == "proton:AR"
+    assert "Argentina · servidor automático" in p.text_content("#proxy-chips")
+    p.select_option("#vpn-servidor", "AR-53")
+    assert p.input_value("#proxy") == "proton:AR-53" and "AR#53" in p.text_content("#proxy-chips")
+    p.click("#vpn-otra")                                    # el único otro que hay
+    p.wait_for_selector("#proxy-chips >> text=203.0.113.7")
+    assert p.input_value("#vpn-servidor") == "AR-1" and p.pruebas == ["proton:AR-1"]
+    fila, panel = p.locator("#vpn-fila").bounding_box(), p.locator("#adv-panel").bounding_box()
+    assert fila["x"] >= panel["x"] and fila["x"] + fila["width"] <= panel["x"] + panel["width"]
+    p.evaluate("document.getElementById('job-form').requestSubmit()")
+    p.wait_for_selector("#result-body .err-box", state="attached")
+    assert p.trabajos[0]["proxy"] == "proton:AR-1"
+    p.select_option("#vpn-pais", "")
+    assert p.input_value("#proxy") == "" and p.locator("#vpn-otra").is_disabled()
+    assert p.errores == []
+
+
+def test_la_lista_sigue_a_lo_que_se_escribe_y_al_idioma(abrir_ui):
+    p = abrir_ui(antes=_con_vpn)
+    _abrir_avanzadas(p)
+    p.fill("#proxy", "proton:de")
+    assert p.input_value("#vpn-pais") == "DE" and p.locator("#vpn-otra").is_disabled()
+    p.fill("#proxy", "proton:ZZ")
+    assert p.input_value("#vpn-pais") == "" and p.locator("#proxy-chips .px-chip.bad").count() == 1
+    p.fill("#proxy", "http://gw.example:8000")
+    assert p.input_value("#vpn-pais") == ""
+    p.evaluate("() => { I18N.setLang('en'); reapplyI18n(); }")
+    assert "Germany" in p.locator("#vpn-pais option").all_text_contents()
+    assert p.errores == []
+
+
+def test_sin_la_salida_por_proton_no_se_ofrece(abrir_ui):
+    p = abrir_ui()
+    _abrir_avanzadas(p)
+    assert not p.locator("#vpn-fila").is_visible() and p.errores == []
+
+
+def test_volver_a_lanzar_repone_proton(abrir_ui):
+    p = abrir_ui(antes=_con_vpn)
+    _abrir_avanzadas(p)
+    p.evaluate("cargarPedido({ url: 'https://a.example/', proxy: 'proton:AR-53' })")
+    assert p.input_value("#proxy") == "proton:AR-53" and p.input_value("#vpn-servidor") == "AR-53"
+    p.evaluate("cargarPedido({ url: 'https://a.example/' })")
+    assert p.input_value("#proxy") == "" and p.input_value("#vpn-pais") == ""
+
+
 def test_guardar_un_proxy_lo_deja_en_el_servidor_y_el_trabajo_usa_su_nombre(abrir_ui):
     api = _Proxies()
     p = abrir_ui(antes=api)

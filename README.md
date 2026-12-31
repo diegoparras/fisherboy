@@ -34,6 +34,8 @@ Self‑hostable, with its own web UI or as a headless REST + MCP service. Part o
 - **Chrome extension** — scrape the page your own browser already has open (logged in, after your clicks), or only what you selected, and lend a site's cookies to a saved session. Every action is a click; linked per browser with its own revocable token, it talks only to your Fisherboy. See [docs/EXTENSION.md](docs/EXTENSION.md).
 - 🕷️ **Spider & deep crawl** — follow internal links into a tree (with section scoping), sweep pagination (ASP.NET postback · "next" · `?page=`), and the **tarantula** mode that captures each node's content + API into a data tree.
 - 🔌 **Proxies, made easy** — paste a proxy in **any format** (`host:port` · `host:port:user:pass` · `user:pass@host:port` · URL) and Fisherboy normalizes it. A **Test** button routes a request through it and shows your **exit IP + country + latency**, with an actionable hint if it can't connect. Pool with rotation/cooldown, per‑job override, and your own proxies saved by name, encrypted on the server.
+- 🌍 **Proton VPN built in** — one extra service with your Proton key, and each job picks its country and server («Cambiar IP» for another one). No special permissions. [How to set it up](docs/DEPLOY.md#proton-vpn-choose-the-country-and-the-server-per-job).
+- ⚡ **The text before it gets covered** — sites that send the whole article and then hide it: Fisherboy keeps the fullest version it received.
 - 🍪 **Session cookies, no extension** — paste cookies (Netscape `cookies.txt` / JSON / `name=value`) or read them straight from your local browser (Chrome/Firefox/Edge/Brave) for pages behind a login or a region. Save them by name, encrypted, and reuse them.
 - 📚 **Archived copies** — when the page is gone, changed or cut short, look up its latest public copy at the Internet Archive and read it in Fisherboy, without ads.
 - 🛡️ **PII anonymization before delivery** — three privacy modes bounded by role: **opaque** (`«PERSON_1»`), **reversible** (mask → let the LLM reason → re‑hydrate locally) and **direct** (raw, for non‑sensitive data). Fail‑closed: if anonymization fails, nothing raw ever leaves. With [Escriba](https://github.com/diegoparras/escriba)'s Anonimal you get full NER; standalone falls back to a built‑in regex pass (email/ID/IP/card/phone).
@@ -100,6 +102,7 @@ GET  /api/jobs/{job_id}   # status and result (the "envelope")
 POST /api/jobs/{job_id}/cancelar   # stops a queued or running job
 GET  /api/copias?url=     # latest public copy (Internet Archive) and where else to look
 GET · POST /api/proxies · DELETE /api/proxies/{id}   # saved proxies; use one as "guardado:<name>"
+GET  /api/vpn             # Proton VPN countries and servers; use one as "proton:AR" or "proton:AR-53"
 POST /api/sesiones        # saves pasted cookies as a named session
 POST /api/proxy/test      # routes a request through a proxy; returns exit IP + country + latency
 POST /api/revert          # re‑hydrates pseudonymized content (reversible mode)

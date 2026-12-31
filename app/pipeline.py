@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from .cancelacion import Cancelado, revisar
+from .extractors.completo import texto_completo
 from .extractors.documents import filename_from_url, is_document
 from .extractors.llm_extract import LLMError, extract_structured
 from .extractors.text_main import ExtractError
@@ -354,13 +355,14 @@ def _looks_like_html(content_type: str, text: str) -> bool:
     return head.startswith("<!doctype html") or "<html" in head
 
 
-def _to_markdown(result: FetchResult, deps: PipelineDeps) -> str:
+def _to_markdown(result: FetchResult, deps: PipelineDeps) -> tuple[str, bool]:
+    """(markdown, si el texto salió de una versión más completa que la que dejó el sitio)."""
     # Documentos (PDF/doc/xls…) → sub-pipeline de Escriba (Capa 5, ADR-001).
     if deps.convert_document is not None and is_document(result.content_type, result.url):
-        return deps.convert_document(result.content, filename_from_url(result.url))
+        return deps.convert_document(result.content, filename_from_url(result.url)), False
     if _looks_like_html(result.content_type, result.text):
-        return deps.extract(result.text, result.url)
-    return result.text.strip()
+        return texto_completo(result.text, result.url, deps.extract, result.meta.get("antes"))
+    return result.text.strip(), False
 
 
 def _job_overrides(sobre: Sobre) -> dict:
@@ -1009,11 +1011,17 @@ def process_job(sobre: Sobre, deps: PipelineDeps) -> Sobre:
             _avisar(sobre, "tope_bytes", mb=deps.max_total_bytes // (1024 * 1024))
         if any(p.meta.get("necesita_js") for p in pages):
             _avisar(sobre, "necesita_js")
-        if len(pages) == 1 and not sobre.meta.get("archivada") and muro_de_pago(first.text):
-            _avisar(sobre, "suscriptores")
 
         _report(deps, sobre, "Convirtiendo a markdown…")
-        sections = [(p.url, _to_markdown(p, deps)) for p in pages]
+        sections, completas = [], 0
+        for p in pages:
+            md, mejoro = _to_markdown(p, deps)
+            sections.append((p.url, md))
+            completas += mejoro
+        if completas:
+            _avisar(sobre, "version_completa")
+        elif len(pages) == 1 and not sobre.meta.get("archivada") and muro_de_pago(first.text):
+            _avisar(sobre, "suscriptores")
         combined = bundle_pages(sections) if len(sections) > 1 else sections[0][1]
         if not combined or not combined.strip():
             raise ExtractError("No se encontró contenido utilizable.")

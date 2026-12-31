@@ -9,6 +9,7 @@ Lo que se cuida acá:
 from __future__ import annotations
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from conftest import make_settings
@@ -123,7 +124,9 @@ def _llamar_tool(fake_queue, nombre, argumentos):
             res = await cli.call_tool(nombre, argumentos)
             return res.data if hasattr(res, "data") else res
 
-    return asyncio.run(_correr())
+    # En un hilo propio: si antes corrió una prueba con navegador, este ya tiene su bucle.
+    with ThreadPoolExecutor(1) as ex:
+        return ex.submit(asyncio.run, _correr()).result(timeout=60)
 
 
 @pytest.mark.parametrize("techo", ["humano", "angel", "dios"])

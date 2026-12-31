@@ -75,7 +75,7 @@ class JobRequest(BaseModel):
     tier_hint: FetchTier | None = None
     callback_url: HttpUrl | None = None
     # Overrides por job (panel Avanzado de la UI): para cuando nada más sirve.
-    proxy: str | None = None              # proxy puntual para este job (override del pool)
+    proxy: str | None = None              # el de este job: URL, guardado:<nombre> o proton:<país>
     captcha_api_url: str | None = None    # servicio resolvedor de CAPTCHA (estilo 2captcha)
     captcha_api_key: str | None = None
     cookies: str | None = None            # cookies de sesión "k=v; k2=v2" (gate por login/ubicación)

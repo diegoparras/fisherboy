@@ -47,6 +47,21 @@ services:
     networks: [fisherboy, pot]
     restart: unless-stopped
 
+  # Salida por Proton VPN (opcional): `docker compose --profile vpn ... up -d`. En .env van VPN_URL,
+  # VPN_TOKEN y PROTON_CLAVE. No pide permisos especiales ni publica puertos. En la red `pot`
+  # también, porque el provider de abajo genera el token saliendo por el mismo proxy.
+  fisherboy-vpn:
+    image: ghcr.io/diegoparras/fisherboy:latest
+    command: python -m app.vpn
+    profiles: [vpn]
+    environment:
+      PROTON_CLAVE: ${PROTON_CLAVE:-}
+      VPN_TOKEN: ${VPN_TOKEN:-}
+    networks: [fisherboy, pot]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+
   # Redis CON persistencia a disco: si se reinicia no hay que reencolar los trabajos en curso.
   # Las SESIONES DE BROWSER ya no dependen de esto: el original lo guarda la API, cifrado, en
   # su volumen de datos, y lo repone acá cuando hace falta. Ojo igual: con esta persistencia

@@ -24,6 +24,7 @@ from pydantic import BaseModel
 from ..security import auth, ratelimit
 from ..security.ip import ip_del_cliente
 from ..security.ssrf import SSRFError
+from ..vpn.cliente import es_vpn
 from .contexto import Contexto
 
 
@@ -76,7 +77,9 @@ def registrar_archivos(app: FastAPI, ctx: Contexto) -> None:
         # Echo de IP a través del proxy (destino fijo y seguro). ip-api da IP + país.
         t0 = _time.monotonic()
         try:
-            with httpx.Client(proxy=proxy, timeout=12.0, follow_redirects=False) as c:
+            # Abrir un túnel de la VPN puede probar más de un servidor.
+            espera = 30.0 if es_vpn(req.proxy) else 12.0
+            with httpx.Client(proxy=proxy, timeout=espera, follow_redirects=False) as c:
                 r = c.get("http://ip-api.com/json/?fields=status,country,countryCode,query")
                 ms = int((_time.monotonic() - t0) * 1000)
                 data = {}
@@ -95,7 +98,9 @@ def registrar_archivos(app: FastAPI, ctx: Contexto) -> None:
                     return {"ok": False, "error": "el proxy respondió pero no se pudo leer la IP de salida"}
                 return {"ok": True, "ip": ip, "country": data.get("country", ""),
                         "country_code": data.get("countryCode", ""), "ms": ms}
-        except httpx.ProxyError:
+        except httpx.ProxyError as e:
+            if "407" not in str(e) and es_vpn(req.proxy):       # el servicio dice qué pasó
+                return {"ok": False, "error": f"Proton no pudo salir: {str(e)[:120]}"}
             return {"ok": False, "kind": "auth",
                     "error": "el proxy rechazó la autenticación — revisá usuario y clave."}
         except (httpx.ConnectError, httpx.ConnectTimeout):

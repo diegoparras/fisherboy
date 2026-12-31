@@ -235,6 +235,12 @@
           </div>
           <div class="field" id="proxy-field">
             <label for="proxy"><span data-i18n="adv.proxy">Proxy de salida</span> <span style="font-weight:400;color:var(--muted)" data-i18n="adv.proxyOpt">· opcional, para sitios duros</span></label>
+            <!-- Sólo si el servidor tiene la salida por Proton VPN (GET /api/vpn). -->
+            <div class="vpn-fila hidden" id="vpn-fila">
+              <select id="vpn-pais" data-i18n-aria="vpn.pais" aria-label="País de Proton VPN"></select>
+              <select id="vpn-servidor" data-i18n-aria="vpn.servidor" aria-label="Servidor de Proton VPN"></select>
+              <button type="button" class="dlbtn" id="vpn-otra"><svg class="ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.3L3 16M3 12a9 9 0 0 1 15.5-6.3L21 8M21 3v5h-5M3 21v-5h5"/></svg><span data-i18n="vpn.otra">Cambiar IP</span></button>
+            </div>
             <div class="proxy-row">
               <div class="cmd proxy-cmd">
                 <svg class="ico" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>

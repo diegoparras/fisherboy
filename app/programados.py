@@ -4,7 +4,7 @@ Un programado es un pedido **sin secretos** más: cómo se llama, cada cuánto c
 y adónde, qué líneas ignorar al comparar y si está activo. Vive en el almacén
 (`app/almacen.py`), así que lo toca sólo la API.
 
-- Lo que no se puede guardar (proxy, cookies, login, resolvedor de CAPTCHA, acciones con
+- Lo que no se puede guardar (proxy propio, cookies, login, resolvedor de CAPTCHA, acciones con
   textos secretos) se rechaza diciendo cuál y qué usar en su lugar.
 - El dueño va resumido, como en el resto del almacén. Lo de otro no existe. Pero un
   programado corre solo, sin nadie que diga «soy yo»: para que el trabajo salga a nombre de
@@ -54,7 +54,7 @@ _ERRORES = (AlmacenNoDisponible, sqlite3.Error)
 _MINUTOS = {"diario": 24 * 60, "semanal": 7 * 24 * 60}
 # Lo que un programado no guarda, y qué usar en su lugar.
 _EN_SU_LUGAR = {
-    "proxy": "usá el proxy del servidor",
+    "proxy": "usá el proxy del servidor o la salida por Proton",
     "cookies": "usá una sesión guardada",
     "cookies_browser": "usá una sesión guardada",
     "login": "usá una sesión guardada",
