@@ -100,6 +100,11 @@ def _sin_contenido(html: str) -> bool:
     return largo_visible(html, _TEXTO_PROPIO) < _TEXTO_PROPIO and not _CAMPO.search(html or "")
 
 
+def sin_texto(html: str) -> bool:
+    """¿No hay nada para leer? Ni una palabra a la vista, ni un campo para escribir."""
+    return largo_visible(html, 1) == 0 and not _CAMPO.search(html or "")
+
+
 def _proveedor(patrones: list[tuple[str, re.Pattern]], hay: str) -> str | None:
     for vendor, pat in patrones:
         if pat.search(hay):

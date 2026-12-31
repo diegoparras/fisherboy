@@ -207,6 +207,33 @@ def test_router_tier_hint_forces_start():
     assert f0.calls == 0
 
 
+class Remoto(FakeFetcher):
+    """El navegador en la nube: no lleva nada del trabajo."""
+    remoto = True
+
+
+@pytest.mark.parametrize("propio", [
+    {"proxy_override": "http://AR:x@vpn:8888"}, {"cookies_override": {"s": "1"}},
+    {"actions": [{"do": "click", "sel": "a"}]}, {"session_name": "mia", "session_owner": "yo"}])
+def test_router_lo_que_eligio_el_trabajo_no_va_al_navegador_en_la_nube(propio):
+    """No usa ni proxy, ni cookies, ni acciones: usarlo igual era ignorarlos sin avisar."""
+    nube, local = Remoto(3, "cloudflare", _result(3)), FakeFetcher(3, "browser", _result(3))
+    router = TierRouter([nube, local])
+    assert router.fetch("https://x.com/a", tier_hint=3).meta["tier_name"] == "cloudflare"
+    assert router.fetch("https://x.com/a", tier_hint=3, **propio).meta["tier_name"] == "browser"
+    assert nube.calls == 1
+
+
+def test_router_sin_navegador_propio_usa_lo_que_haya_o_lo_dice():
+    nube = Remoto(3, "cloudflare", _result(3))
+    router = TierRouter([FakeFetcher(0, "static", _result(0)), nube])
+    res = router.fetch("https://x.com/a", tier_hint=3, proxy_override="http://p:1")
+    assert res.meta["tier_name"] == "static"
+    with pytest.raises(FetchError, match="navegador en la nube"):
+        TierRouter([nube]).fetch("https://x.com/a", tier_hint=3, cookies_override={"s": "1"})
+    assert nube.calls == 0
+
+
 def test_router_plain_error_does_not_escalate():
     # Un 404 real no se arregla subiendo de tier: se levanta sin tocar tier 1.
     f0 = FakeFetcher(0, "static", FetchError("404"))

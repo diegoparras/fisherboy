@@ -3,6 +3,17 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 Versionado semántico. Cada versión publicada tiene su sección: sin ella, el CI no publica.
 
+## [2.2.2] - 2026-12-31
+
+### Arreglado
+- **El navegador en la nube ignoraba lo que elegías.** Con Cloudflare prendido, un trabajo que
+  llegaba al navegador (tier 3) salía por la red de Cloudflare aunque hubieras elegido un proxy o
+  un país de Proton, y sin tus cookies, acciones ni sesión. Ahora esos trabajos usan el navegador
+  propio del servidor.
+- El navegador en la nube daba por buena la pantalla de bloqueo de un sitio, o una página vacía.
+  Ahora se prueba con el navegador propio y, si tampoco puede, el error dice quién frenó la visita.
+- «Ningún motor de conversión encontró contenido» ahora explica qué pasó.
+
 ## [2.2.1] - 2026-12-31
 
 ### Arreglado

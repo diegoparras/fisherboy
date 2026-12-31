@@ -174,6 +174,19 @@ class TierRouter:
         chain = [f for f in self._eligible(start) if f.tier <= cap]
         if not chain:
             chain = self._eligible(start)[:1]
+        # El navegador en la nube sale por su red y no lleva nada del trabajo. Si se eligió un
+        # proxy, cookies, acciones o una sesión, usarlo sería ignorarlos en silencio.
+        if proxy_override or cookies_override or actions or session_name:
+            propios = [f for f in chain if not getattr(f, "remoto", False)]
+            if chain and not propios:
+                piso = 2 if actions or session_name else 0
+                propios = [f for f in self.fetchers if piso <= f.tier <= cap and f.available()
+                           and not getattr(f, "remoto", False)]
+                if not propios:
+                    raise FetchError(
+                        "El navegador en la nube no puede usar el proxy, las cookies ni las "
+                        "acciones del trabajo, y este servidor no tiene navegador propio.")
+            chain = propios
         if not chain:
             raise FetchError("No hay ningún tier de fetch disponible.")
 
@@ -219,7 +232,8 @@ class TierRouter:
                     log.info(
                         "fetch ok",
                         extra={"url": url, "tier": fetcher.tier, "tier_name": fetcher.name,
-                               "proxied": bool(proxy), "escalation": escalation},
+                               "proxied": bool(proxy) and not getattr(fetcher, "remoto", False),
+                               "escalation": escalation},
                     )
                     return result
 
