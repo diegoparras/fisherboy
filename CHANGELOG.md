@@ -3,6 +3,13 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 Versionado semántico. Cada versión publicada tiene su sección: sin ella, el CI no publica.
 
+## [2.2.1] - 2026-12-31
+
+### Arreglado
+- **Salida por Proton: menos cortes al usar dos países.** El túnel de un país que ya nadie usaba
+  quedaba abierto 10 minutos y le cortaba pedidos al otro. Ahora, si hay otro abierto, se cierra a
+  los 10 segundos.
+
 ## [2.2.0] - 2026-12-31
 
 ### Agregado
