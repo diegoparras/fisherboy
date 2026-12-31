@@ -49,6 +49,12 @@ Versionado semántico. Cada versión publicada tiene su sección: sin ella, el C
 - Las redirecciones se revisan una por una también en los niveles que imitan un navegador, para
   que una página de afuera no lleve a la red interna.
 
+## [2.0.1] - 2026-12-06
+
+### Arreglado
+- **El pie de la página dice la versión de verdad.** Decía «Fisherboy v1» y «modo standalone»
+  escritos a mano; ahora muestra la versión y el modo que informa el servidor.
+
 ## [2.0.0] - 2026-12-05
 
 ### La 2.0 entera
