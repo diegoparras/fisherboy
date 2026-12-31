@@ -35,6 +35,7 @@ from .fetchers.base import FetchError, FetchResult
 from .huella import huella_de
 from .logging import get_logger
 from .models import FetchTier, JobStatus, OutputFormat, PrivacyMode, Sobre
+from .net.copias import muro_de_pago
 from .output.formats import bundle_pages, title_from_markdown, to_llms_txt
 from .privacy.anonimal_client import AnonimalClient, AnonimalError, build_opaco
 from .security.ssrf import SSRFError
@@ -482,6 +483,21 @@ def _pagina_provista(sobre: Sobre, deps: PipelineDeps, url: str) -> FetchResult:
                        content_type="text/html; charset=utf-8", meta={"tier_name": "extension"})
 
 
+def _copia_archivada(sobre: Sobre, deps: PipelineDeps, url: str) -> FetchResult:
+    """La página como quedó en Internet Archive. Va por los tiers sin navegador: el archivo no
+    bloquea, y lo que devuelve es el HTML de aquel día."""
+    from .net import copias
+    kw = {"max_tier": 1}
+    if sobre.meta.get("proxy"):
+        kw["proxy"] = sobre.meta["proxy"]
+    _report(deps, sobre, "Buscando la última copia en Internet Archive…")
+    result, copia = copias.leer(url, lambda u: deps.fetch(u, None, **kw))
+    sobre.meta["copia"] = {"fuente": "Internet Archive", "cuando": copia.cuando}
+    if sobre.privacy_mode is PrivacyMode.DIRECTO:
+        sobre.meta["copia"]["url"] = copia.para_ver
+    return result
+
+
 def _gather(sobre: Sobre, deps: PipelineDeps) -> list[FetchResult]:
     """Trae la(s) página(s): crawl si se pidió y hay crawler, si no un solo fetch."""
     url = str(sobre.source_url)
@@ -494,6 +510,8 @@ def _gather(sobre: Sobre, deps: PipelineDeps) -> list[FetchResult]:
     # buscar. Sin rastreo ni paginado: es esa página y nada más.
     if sobre.meta.get("html_provisto"):
         return [_pagina_provista(sobre, deps, url)]
+    if sobre.meta.get("archivada"):
+        return [_copia_archivada(sobre, deps, url)]
 
     # Modo barrer paginado: recorre TODAS las páginas (postback ASP.NET / links / ?page=)
     # y junta los hipervínculos de cada una.
@@ -991,6 +1009,8 @@ def process_job(sobre: Sobre, deps: PipelineDeps) -> Sobre:
             _avisar(sobre, "tope_bytes", mb=deps.max_total_bytes // (1024 * 1024))
         if any(p.meta.get("necesita_js") for p in pages):
             _avisar(sobre, "necesita_js")
+        if len(pages) == 1 and not sobre.meta.get("archivada") and muro_de_pago(first.text):
+            _avisar(sobre, "suscriptores")
 
         _report(deps, sobre, "Convirtiendo a markdown…")
         sections = [(p.url, _to_markdown(p, deps)) for p in pages]

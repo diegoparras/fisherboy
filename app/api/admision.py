@@ -31,6 +31,18 @@ class Rechazo(Exception):
         self.detalle = detalle
 
 
+def copia_no_admite(req: JobRequest) -> str | None:
+    """Por qué este pedido no se puede hacer sobre una copia archivada, o None si se puede."""
+    if (req.crawl_depth or req.max_pages > 1 or req.paginate or req.social or req.tarantula
+            or req.capture_api):
+        return ("La copia archivada es de una sola página: no admite rastreo, paginado, redes "
+                "ni captura de API.")
+    if req.actions or req.login or req.session or req.cookies or req.cookies_browser:
+        return ("La copia archivada se lee de Internet Archive: no lleva cookies, sesión ni "
+                "acciones.")
+    return None
+
+
 def armar_sobre(settings, policy, req: JobRequest, *, role: str, dueno: str | None,
                 owner_jti: str | None, origen: str) -> Sobre:
     """El sobre listo para encolar, o `Rechazo`. `role` es el rol efectivo (ya resuelto)."""
@@ -48,6 +60,12 @@ def armar_sobre(settings, policy, req: JobRequest, *, role: str, dueno: str | No
         auth.enforce_job_caps(role, req, is_sidekick=settings.is_sidekick)
     except auth.CapDenied as e:
         raise Rechazo(403, str(e)) from e
+
+    # 2c. la copia de un archivo es una página suelta y pública: no lleva sesión ni acciones
+    if req.archivada:
+        motivo = copia_no_admite(req)
+        if motivo:
+            raise Rechazo(400, motivo)
 
     # 3. callback_url + proxy contra bloques SSRF
     if req.callback_url is not None:
@@ -87,6 +105,8 @@ def armar_sobre(settings, policy, req: JobRequest, *, role: str, dueno: str | No
     sobre.meta["max_pages"] = min(int(req.max_pages), settings.crawl_max_pages)  # tope duro
     if req.paginate:
         sobre.meta["paginate"] = True
+    if req.archivada:
+        sobre.meta["archivada"] = True
     if req.crawl_scope == "path":
         sobre.meta["crawl_scope"] = "path"
     if req.capture_api:

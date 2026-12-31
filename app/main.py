@@ -16,6 +16,7 @@ from .almacen import Almacen
 from .api import (
     agente,
     cloudflare,
+    copias,
     descargas,
     extension,
     guardadas,
@@ -304,6 +305,7 @@ def create_app(
     agente.registrar(app, ctx)
     recetas.registrar(app, ctx)
     proxies.registrar(app, ctx)
+    copias.registrar(app, ctx)
     guardadas.registrar(app, ctx)
     login_pantalla.registrar_vnc(app, ctx)
     descargas.registrar_medios(app, ctx)
