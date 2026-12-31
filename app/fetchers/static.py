@@ -189,7 +189,7 @@ def fetch_post(
                     except (LookupError, UnicodeDecodeError):
                         text = raw.decode("utf-8", errors="replace")
                     return FetchResult(
-                        url=str(resp.url), status_code=resp.status_code, content=raw, text=text,
+                        url=current, status_code=resp.status_code, content=raw, text=text,
                         content_type=resp.headers.get("content-type", ""), tier=0,
                         proxy_used=proxy, headers=dict(resp.headers),
                     )

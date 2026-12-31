@@ -2,6 +2,7 @@
 
 - `POST /api/jobs`                          encola un trabajo
 - `GET  /api/jobs/{job_id}`                 estado y resultado
+- `POST /api/jobs/{job_id}/cancelar`       lo frena (en la cola, o en el próximo paso)
 - `GET  /api/jobs/{job_id}/artifacts/{name}` screenshot o PDF que dejaron las acciones
 - `POST /api/revert`                        rehidrata contenido pseudonimizado (modo reversible)
 
@@ -22,6 +23,7 @@ from fastapi.responses import JSONResponse
 from ..logging import get_logger
 from ..models import JobRequest, JobStatus, RevertRequest, Rol, Sobre
 from ..security import auth, ratelimit
+from ..security.ip import ip_del_cliente
 from .admision import Rechazo, armar_sobre
 from .contexto import Contexto
 
@@ -77,9 +79,11 @@ def registrar(app: FastAPI, ctx: Contexto, reversible: Callable[[], object]) -> 
         role = _effective_role(request, req.rol, session_role)
         dueno = auth.dueno_de(request)      # de quién es: la persona o el rol, no el login
         # 1b. rate-limit de admisión por IP (anti-flood; falla abierto si no hay Redis)
-        client_ip = request.client.host if request.client else "?"
+        client_ip = ip_del_cliente(request)
         if not ratelimit.allow(_queue()._r, f"jobs:{client_ip}", limit=settings.max_jobs_per_min):
             raise HTTPException(status_code=429, detail="Demasiados jobs; probá en un minuto.")
+        # 1c. un proxy guardado se nombra (`guardado:casa`): acá se pone el de verdad
+        req.proxy = ctx.proxy_real(dueno, req.proxy) or None
         # 2 a 4. la puerta de admisión (la misma que usa cada dirección de un lote)
         try:
             sobre = armar_sobre(
@@ -123,6 +127,19 @@ def registrar(app: FastAPI, ctx: Contexto, reversible: Callable[[], object]) -> 
             ctx.login_store().conciliar(sobre.meta["dueno"], sobre.meta["session"])
         # Nunca devolver los secretos por-job (proxy/captcha/cookies). Ver public_dump.
         return JSONResponse(sobre.public_dump(mode="json"))
+
+    @app.post("/api/jobs/{job_id}/cancelar")
+    async def cancelar_job(job_id: str, request: Request):
+        """Frena un trabajo propio. `estado`: "cancelado" (no había empezado), "cancelando" (el
+        worker lo corta al terminar el paso en que está) o "terminado" (llegó tarde)."""
+        if auth.role_from_request(request) is None:
+            raise HTTPException(status_code=401, detail="Necesitás iniciar sesión.")
+        sobre = _queue().get(job_id)
+        if sobre is None or not _es_suyo(sobre, request):
+            raise HTTPException(status_code=404, detail="job no encontrado")
+        estado = _queue().cancelar(sobre)
+        log.info("job cancelado", extra={"job_id": job_id, "estado": estado})
+        return {"job_id": job_id, "estado": estado}
 
     @app.get("/api/jobs/{job_id}/artifacts/{name}")
     async def get_job_artifact(job_id: str, name: str, request: Request):

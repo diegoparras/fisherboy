@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from urllib.parse import urlsplit
 
+from ..cancelacion import revisar
 from ..logging import get_logger
 from ..net.captcha import CaptchaSolver, NoopSolver
 from ..net.proxies import ProxyPool
@@ -184,6 +185,7 @@ class TierRouter:
             if cascara is not None and fetcher.tier < 2:
                 continue                        # tampoco ejecuta JS: traería lo mismo
             for attempt in range(self.proxy_attempts):
+                revisar()       # ¿lo cancelaron? Cada intento puede tardar minutos
                 # Override por job (UI Avanzado): proxy fijo, sin rotar el pool.
                 proxy = proxy_override or self.proxies.acquire(domain=domain)
                 ctx = self._build_ctx(proxy)

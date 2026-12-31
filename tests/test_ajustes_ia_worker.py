@@ -122,9 +122,16 @@ class _ColaFalsa:
     def get(self, job_id):
         class Sobre:
             meta = {}
+            status = "pendiente"
         return Sobre()
 
     def save(self, sobre):
+        pass
+
+    def cancelado(self, job_id):
+        return False
+
+    def listo(self, job_id):
         pass
 
 

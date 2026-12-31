@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from ..security import auth, ratelimit
+from ..security.ip import ip_del_cliente
 from .contexto import Contexto
 
 
@@ -35,7 +36,7 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
         if instagram.url_kind(url) != expect_kind:
             raise HTTPException(status_code=400,
                                 detail=f"La URL no es un {'post' if expect_kind == 'post' else 'perfil'} de Instagram.")
-        client_ip = request.client.host if request.client else "?"
+        client_ip = ip_del_cliente(request)
         if not ratelimit.allow(_queue()._r, f"ig:{client_ip}", limit=settings.max_jobs_per_min):
             raise HTTPException(status_code=429, detail="Demasiados pedidos; probá en un minuto.")
 
@@ -81,7 +82,7 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
             body = {}
         url = (body.get("url") or "").strip()
         raw_cookies = body.get("cookies") or ""
-        req_proxy = ctx.proxy_valido(body.get("proxy"))   # proxy de la UI (este job) > YT_PROXY del server
+        req_proxy = ctx.proxy_valido(body.get("proxy"), request)   # proxy de la UI (este job) > YT_PROXY del server
         if not url:
             raise HTTPException(status_code=400, detail="Falta la URL.")
         from ..net import comments as cmod
@@ -92,7 +93,7 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
             raise HTTPException(status_code=400, detail="Plataforma sin soporte de comentarios.")
         if plat != "reddit" and not media.ytdlp_available():
             raise HTTPException(status_code=503, detail="yt-dlp no está instalado en el servidor.")
-        client_ip = request.client.host if request.client else "?"
+        client_ip = ip_del_cliente(request)
         if not ratelimit.allow(_queue()._r, f"cmt:{client_ip}", limit=settings.max_jobs_per_min):
             raise HTTPException(status_code=429, detail="Demasiados pedidos; probá en un minuto.")
 

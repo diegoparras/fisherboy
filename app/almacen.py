@@ -140,6 +140,18 @@ MIGRACIONES: list[str] = [
     );
     CREATE INDEX vinculos_dueno ON vinculos (dueno, creado_en);
     """,
+    # 6 — los proxies guardados. `cifrada` lleva la dirección, con su usuario y su clave: ver
+    #     app/proxies_guardados.py.
+    """
+    CREATE TABLE proxies (
+        id          TEXT PRIMARY KEY,
+        dueno       TEXT NOT NULL,
+        nombre      TEXT NOT NULL COLLATE NOCASE,
+        cifrada     TEXT NOT NULL,
+        guardado_en INTEGER NOT NULL,
+        UNIQUE (dueno, nombre)
+    );
+    """,
 ]
 
 

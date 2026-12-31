@@ -27,6 +27,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from .cancelacion import Cancelado, revisar
 from .extractors.documents import filename_from_url, is_document
 from .extractors.llm_extract import LLMError, extract_structured
 from .extractors.text_main import ExtractError
@@ -128,7 +129,9 @@ def _huella(sobre: Sobre, deps: PipelineDeps, *, texto: str | None = None,
 
 
 def _report(deps: PipelineDeps, sobre: Sobre, msg: str) -> None:
-    """Agrega un paso al progreso del job y lo persiste para que la UI lo vea en vivo."""
+    """Agrega un paso al progreso del job y lo persiste para que la UI lo vea en vivo. Si
+    alguien canceló el trabajo, acá se corta."""
+    revisar()
     steps = sobre.meta.setdefault("progress", [])
     steps.append(msg)
     if len(steps) > 60:
@@ -961,9 +964,9 @@ def process_job(sobre: Sobre, deps: PipelineDeps) -> Sobre:
     sobre.status = JobStatus.EN_PROCESO
     url = str(sobre.source_url)
     log.info("job en proceso", extra={"job_id": sobre.job_id, "url": url})
-    _report(deps, sobre, "Procesando el pedido…")
 
     try:
+        _report(deps, sobre, "Procesando el pedido…")
         # Tarántula: araña profunda que captura el JSON/XHR de CADA nodo → árbol de datos.
         if sobre.meta.get("tarantula") and deps.capture_page is not None:
             return _tarantula_branch(sobre, deps)
@@ -1052,6 +1055,17 @@ def process_job(sobre: Sobre, deps: PipelineDeps) -> Sobre:
         log.info("job ok", extra={"job_id": sobre.job_id, "paginas": len(pages),
                                   "tier": int(sobre.tier_usado)})
 
+    except Cancelado:
+        # Lo que se había traído hasta acá no se entrega a medias.
+        sobre.content_md = sobre.content_json = None
+        for _k in _DE_LA_PAGINA:
+            sobre.meta.pop(_k, None)
+        sobre.status = JobStatus.ERROR
+        sobre.error = "Cancelado."
+        sobre.meta["cancelado"] = True
+        if deps.metrics is not None:
+            deps.metrics.inc_job("cancelado")
+        log.info("job cancelado", extra={"job_id": sobre.job_id})
     except (FetchError, ExtractError, LLMError) as e:
         sobre.status = JobStatus.ERROR
         sobre.error = str(e)

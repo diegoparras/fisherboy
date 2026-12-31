@@ -11,6 +11,8 @@ from enum import Enum
 from functools import lru_cache
 from pathlib import Path
 
+from .security.ip import redes_de_confianza
+
 # privacy_matrix.yaml vive en la raíz del repo, al lado del paquete `app/`. Esta
 # ruta resuelve igual en local (repo) y en Docker (WORKDIR /app, paquete /app/app).
 _DEFAULT_MATRIX = str(Path(__file__).resolve().parent.parent / "privacy_matrix.yaml")
@@ -239,6 +241,9 @@ class Settings:
         self.max_jobs_per_min = int(e.get("MAX_JOBS_PER_MIN", "60"))
         # Rate-limit de intentos de login por IP (anti fuerza-bruta de claves de rol). 0 = sin límite.
         self.max_logins_per_min = int(e.get("MAX_LOGINS_PER_MIN", "10"))
+        # Los proxies a los que se les cree `X-Forwarded-For` (para contar por persona y no por
+        # proxy). Vacío = a ninguno. Ver security/ip.py.
+        self.trusted_proxies = redes_de_confianza(e.get("TRUSTED_PROXIES", ""))
         # Tope DURO de páginas por job (crawl/paginado). Acota RAM/tiempo del worker.
         self.crawl_max_pages = int(e.get("CRAWL_MAX_PAGES", "100"))
         # Tope de bytes ACUMULADOS por job (además del cap por página). 0 = sin tope.

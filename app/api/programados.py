@@ -34,6 +34,7 @@ from ..logging import get_logger
 from ..models import JobRequest, JobStatus, Sobre
 from ..programados import Invalido, Lleno, SinClave
 from ..security import auth, ratelimit
+from ..security.ip import ip_del_cliente
 from ..security.ssrf import SSRFError, validate_callback_url
 from .admision import Rechazo, armar_sobre
 from .contexto import Contexto
@@ -202,7 +203,7 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
         if programados.leer(dueno, prog_id) is None:
             raise HTTPException(status_code=404, detail="Ese programado no existe.")
         # Encola un trabajo: cuenta para el límite por minuto de siempre.
-        client_ip = request.client.host if request.client else "?"
+        client_ip = ip_del_cliente(request)
         if not ratelimit.allow(ctx.queue()._r, f"jobs:{client_ip}", limit=settings.max_jobs_per_min):
             raise HTTPException(status_code=429, detail="Demasiados jobs; probá en un minuto.")
         try:
