@@ -130,6 +130,10 @@ textarea:focus { border-color: var(--accent); box-shadow: var(--ring); backgroun
 .bc-row.locked { opacity: .45; pointer-events: none; }
 .help b { color: var(--muted-2); font-weight: 600; }
 
+/* En pantallas angostas el ancho de la suite (94vw) no entra con el margen del fondo. */
+.modal-back { grid-template-columns: minmax(0, 1fr); }
+.modal-card { max-width: 100%; }
+
 /* Opciones avanzadas: se abren desde el menú lateral, en un panel a la derecha */
 .actions { gap: 10px; align-items: center; flex-wrap: wrap; }
 #adv-toggle[aria-expanded="true"] { color: var(--accent); }

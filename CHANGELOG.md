@@ -20,6 +20,7 @@ Versionado semántico. Cada versión publicada tiene su sección: sin ella, el C
 ### Arreglado
 - «CAPTCHA datadome en tier 2» ahora se dice en palabras: el sitio frenó la visita del servidor y
   no mandó la página.
+- En el celular, las ventanas quedaban corridas hacia la derecha.
 
 ## [2.3.0] - 2026-12-31
 

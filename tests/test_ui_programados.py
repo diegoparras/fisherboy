@@ -992,7 +992,10 @@ def test_en_una_pantalla_angosta_la_pagina_no_se_desborda(abrir_ui):
     _accion(p, "editar").scroll_into_view_if_needed()
     _accion(p, "editar").click()
     p.wait_for_selector("#progModal:not(.hidden)")
+    # Quieta: mientras entra es más chica, y tapaba que al final se salía por la derecha.
+    p.wait_for_function("!document.querySelector('#progModal .modal-card').getAnimations().length")
     caja = p.locator("#progModal .modal-card").bounding_box()
+    assert abs(caja["x"] - (390 - caja["x"] - caja["width"])) < 1, "centrada"
     assert caja["x"] >= 0 and caja["x"] + caja["width"] <= 390
     assert p.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     p.locator("#prog-f-guardar").scroll_into_view_if_needed()
