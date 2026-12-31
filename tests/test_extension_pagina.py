@@ -166,3 +166,32 @@ def test_el_worker_de_verdad_lee_de_la_cola():
     deps = build_default_deps(make_settings(), redis_client=r)
     assert deps.provisto("c" * 32) == b"<p>x</p>"
     assert not r.keys("fisherboy:provisto:*")
+
+
+# --------------------------------------------------------------------------- como llegó del sitio
+def test_la_pagina_como_llego_del_sitio_va_aparte(extension, fake_queue):
+    c, token = extension("angel", EXTENSION_MAX_MB="1")
+    id_ = _mandar(c, token, original="<p>entera</p>").json()["job_id"]
+    assert fake_queue.provisto_original(id_) == b"<p>entera</p>"
+    assert fake_queue.provisto_original(id_) is None and fake_queue.provisto(id_)
+
+
+@pytest.mark.parametrize("cuerpo", [{}, {"original": 7}, {"original": ""}, {"original": "a" * (1024 * 1024 + 1)},
+                                    {"original": "<p>x</p>", "seleccion": True}])
+def test_si_no_sirve_el_trabajo_sigue_con_la_que_se_veia(extension, fake_queue, cuerpo):
+    c, token = extension("angel", EXTENSION_MAX_MB="1")
+    r = _mandar(c, token, **cuerpo)
+    assert r.status_code == 202
+    assert fake_queue.provisto_original(r.json()["job_id"]) is None
+
+
+@pytest.mark.parametrize("original,parrafos,avisos", [
+    ("larga", 20, ["version_completa"]), ("corta", 1, []), (None, 1, [])])
+def test_se_queda_con_la_mas_completa(original, parrafos, avisos):
+    from tests.test_version_completa import ADELANTO, PARRAFOS, _extraer, _pagina
+    paginas = {"larga": _pagina(PARRAFOS).encode(), "corta": _pagina(ADELANTO).encode(), None: None}
+    deps = PipelineDeps(fetch=_no_busques, extract=_extraer, anonymize_opaco=lambda t: (t, 0),
+                        provisto=lambda _: paginas["corta"], provisto_original=lambda _: paginas[original])
+    s = process_job(_sobre_provisto(PrivacyMode.DIRECTO), deps)
+    assert s.status == "ok" and s.content_md.count("Párrafo ") == parrafos
+    assert [a["codigo"] for a in s.meta.get("avisos", [])] == avisos

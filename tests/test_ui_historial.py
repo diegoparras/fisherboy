@@ -384,7 +384,7 @@ def test_ver_abre_el_resultado_con_el_visor_de_siempre(abrir_ui):
     assert p.locator("#job-chip").inner_text().startswith("trabajo0001")
     assert p.locator("#dlcard").is_visible()
     assert ("GET", _id(1)) in falso.llamadas
-    assert p.locator("#submit-btn").is_enabled()
+    assert p.locator("#url-buscar").is_enabled()
     assert p.errores == []
 
 
@@ -460,7 +460,7 @@ def test_volver_a_lanzar_reproduce_el_pedido(abrir_ui, vista, opciones):
     assert p.locator("#url").input_value() == pedido["url"]
     assert not _oculto(p, "#relanzar-aviso")
     assert p.trabajos == [], "cargar no lanza: la persona revisa y aprieta el botón"
-    p.locator("#submit-btn").click()
+    p.locator("#url-buscar").click()
     p.wait_for_function("() => document.getElementById('relanzar-aviso').classList.contains('hidden')")
     assert p.trabajos == [pedido]
     assert p.errores == []

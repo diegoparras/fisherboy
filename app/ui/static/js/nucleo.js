@@ -6,12 +6,12 @@ const pill = document.getElementById("pill-status");
 const jobChip = document.getElementById("job-chip");
 const metaEl = document.getElementById("meta");
 const bodyEl = document.getElementById("result-body");
-const btn = document.getElementById("submit-btn");
+const btn = document.getElementById("url-buscar");
 const roleBadge = document.getElementById("roleBadge");
-// Mientras corre un trabajo no se manda otro: valen los dos botones, el de la barra y el de abajo.
+// Mientras corre un trabajo no se manda otro.
 function trabajando(si) {
-  btn.disabled = document.getElementById("url-buscar").disabled = si;
-  document.getElementById("btn-label").textContent = si ? T("form.submitting") : etiquetaEnviar();
+  btn.disabled = si;
+  rotularEnviar(si ? T("form.submitting") : etiquetaEnviar());
 }
 let polling = null;
 let CAPS = null;

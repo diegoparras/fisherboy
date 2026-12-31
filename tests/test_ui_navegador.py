@@ -33,7 +33,7 @@ def _clic_menu(p, vista):
 
 def _visibles(p):
     """Las vistas cuyo ítem del menú se ve."""
-    return p.evaluate("[...document.querySelectorAll('#nav .nav-it')]"
+    return p.evaluate("[...document.querySelectorAll('#nav .nav-it[data-vista]')]"
                       ".filter(a => !a.classList.contains('hidden')).map(a => a.dataset.vista)")
 
 
@@ -127,7 +127,7 @@ def test_una_pagina_manda_solo_lo_basico(abrir_ui):
     assert trabajo["url"] == "https://ejemplo.com/a"
     for clave in ("crawl_depth", "max_pages", "crawl_scope", "paginate", "tarantula", "social", "max_posts"):
         assert clave not in trabajo, clave
-    assert p.inner_text("#btn-label") == "Pescar"
+    assert p.inner_text("#btn-label") == "Buscar"
 
 
 def test_rastrear_manda_el_recorrido(abrir_ui):
@@ -192,8 +192,9 @@ def test_el_boton_de_enviar_dice_lo_de_cada_vista(abrir_ui):
     for vista in ("una-pagina", "rastrear", "redes", "video-y-audio"):
         _ir(p, vista)
         textos[vista] = p.inner_text("#btn-label")
-    assert textos == {"una-pagina": "Pescar", "rastrear": "Rastrear", "redes": "Traer publicaciones",
-                      "video-y-audio": "Buscar video o audio"}
+    assert textos == {"una-pagina": "Buscar", "rastrear": "Rastrear", "redes": "Buscar",
+                      "video-y-audio": "Buscar"}
+    assert p.get_attribute("#url-buscar", "aria-label") == "Buscar"
 
 
 def test_cambiar_de_vista_con_un_trabajo_andando_no_lo_corta(abrir_ui):
@@ -209,7 +210,7 @@ def test_cambiar_de_vista_con_un_trabajo_andando_no_lo_corta(abrir_ui):
     assert p.is_visible("#result-wrap")
     p.sobre = {"status": "error", "error": "prueba"}
     p.wait_for_function("!document.querySelector('#job-form button[type=submit]').disabled")
-    assert p.inner_text("#btn-label") == "Traer publicaciones", "al terminar, el texto es el de la vista actual"
+    assert p.inner_text("#btn-label") == "Buscar", "al terminar, el texto es el de la vista actual"
     assert len(p.trabajos) == 1
     assert p.errores == []
 
@@ -363,10 +364,43 @@ def test_el_panel_solo_acompana_a_las_pantallas_de_scrapear(abrir_ui):
     assert p.is_visible(PANEL), "al volver sigue abierto"
 
 
+def test_desde_una_vista_sin_formulario_vuelven_a_la_ultima_que_lo_tenia(abrir_ui):
+    p = abrir_ui("#/rastrear", ancho=1440)
+    _ir(p, "novedades")
+    assert p.is_visible("#adv-toggle") and p.get_attribute("#adv-toggle", "aria-expanded") == "false"
+    p.click("#adv-toggle")
+    assert p.evaluate("vistaActual()") == "rastrear" and p.is_visible(PANEL)
+    # Abierto y en otra pantalla: el menú no lo da por abierto, y al tocarlo vuelve con el panel.
+    _ir(p, "novedades")
+    assert p.get_attribute("#adv-toggle", "aria-expanded") == "false"
+    p.click("#adv-toggle")
+    assert p.is_visible(PANEL)
+    p.click("#adv-toggle")
+    assert not p.is_visible(PANEL)
+    assert p.errores == []
+
+
+@pytest.mark.parametrize("ancho", [390, 900])
+def test_todo_entra_al_lado_de_la_direccion_en_cada_vista(abrir_ui, ancho):
+    p = abrir_ui(ancho=ancho)
+    for vista in ("una-pagina", "rastrear", "redes", "video-y-audio"):
+        p.evaluate("(v) => irA(v)", vista)
+        assert p.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), vista
+        assert p.locator(".url-row .cmd").bounding_box()["width"] > 180, vista
+
+
+def _avanzadas_desde_el_menu(p):
+    """En el celular el menú lateral es un cajón: primero se abre."""
+    p.click("#navBtn")
+    p.wait_for_function("document.getElementById('sidenav').getAnimations().length === 0")
+    p.click("#adv-toggle")
+
+
 def test_en_pantalla_angosta_las_avanzadas_son_un_cajon(abrir_ui):
     p = abrir_ui(ancho=390)
     assert not p.is_visible(PANEL)
-    p.click("#adv-toggle")
+    _avanzadas_desde_el_menu(p)
+    assert p.evaluate("document.documentElement.getAttribute('data-nav-movil')") is None, "el menú se cierra solo"
     assert p.evaluate(ABIERTO_MOVIL) == "abierto" and p.is_visible(PANEL)
     p.wait_for_function("document.getElementById('adv-panel').getAnimations().length === 0")   # entra deslizando
     izq, der = p.evaluate(CAJA, PANEL)
@@ -375,11 +409,12 @@ def test_en_pantalla_angosta_las_avanzadas_son_un_cajon(abrir_ui):
     assert p.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     p.keyboard.press("Escape")
     assert p.evaluate(ABIERTO_MOVIL) is None and not p.is_visible(PANEL)
-    p.click("#adv-toggle")
+    assert p.evaluate("document.activeElement.id") == "navBtn", "el ítem quedó en el menú, que está cerrado"
+    _avanzadas_desde_el_menu(p)
     p.click("#adv-cerrar")
     assert not p.is_visible(PANEL)
     # En el celular no se recuerda abierto: taparía la pantalla al entrar.
-    p.click("#adv-toggle")
+    _avanzadas_desde_el_menu(p)
     p.reload()
     p.wait_for_function("typeof SESION !== 'undefined' && SESION !== null")
     assert not p.is_visible(PANEL)

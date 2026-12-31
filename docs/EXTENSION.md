@@ -70,6 +70,12 @@ alguno.
   con el modo de privacidad que elijas y guarda el resultado en el **Historial**, como
   cualquier trabajo (ver `HISTORIAL_DIAS`). El HTML crudo queda en Redis sólo hasta que el
   worker lo toma. Tope: `EXTENSION_MAX_MB` (8 MB).
+- **También la página como llegó del sitio.** Hay sitios que mandan la nota entera y un script la
+  tapa o la recorta. Al pescar toda la página, la extensión pide la misma dirección desde la
+  pestaña, con tu sesión, y la lee sin ejecutar nada. Sale de lo que Chrome tenga guardado; si no lo
+  tiene, el sitio ve un pedido más. Fisherboy usa la más completa de las dos y el resultado lo
+  avisa. Si el texto lo trae un script después, o el sitio no contesta ese pedido, queda lo que se
+  veía. Con «lo marcado» no se hace.
 - **Al prestar la sesión** manda las cookies de ese sitio (incluidas las que la página no
   puede leer). Quedan como cualquier sesión guardada: cifradas en el disco y con una copia de
   trabajo en Redis. Vencen igual que las otras, sin uso, a los `BROWSER_SESSION_TTL_S`. Quien
@@ -115,5 +121,5 @@ Con el token de la extensión (`Authorization: Bearer fbx_…`; la cookie no sir
 | Ruta | Qué hace |
 |---|---|
 | `GET /api/extension/estado` | La versión del servidor, cuándo vence el vínculo, si el rol puede prestar sesiones y los modos de privacidad que tiene. |
-| `POST /api/extension/pagina` | `{"url", "titulo", "html", "seleccion", "privacy_mode", "output_format"}` → `202 {"job_id", "status"}`. Pasa por el mismo control que un trabajo mandado a mano, con el rol del vínculo. |
+| `POST /api/extension/pagina` | `{"url", "titulo", "html", "seleccion", "privacy_mode", "output_format", "original"}` → `202 {"job_id", "status"}`. `original` es optativo: la página como llegó del sitio. Pasa por el mismo control que un trabajo mandado a mano, con el rol del vínculo. |
 | `POST /api/extension/sesion` | `{"dominio", "nombre", "cookies": [...]}` (como las da `chrome.cookies`) → `{"ok", "session", "vence"}`. Pide un rol con `capture`. Hasta 300 cookies, sólo las de ese sitio. |

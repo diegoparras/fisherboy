@@ -10,6 +10,8 @@ import json
 
 import pytest
 
+from tests.conftest import ME_HUMANO
+
 pytestmark = pytest.mark.browser
 
 NOTA = "https://diario.example/nota"
@@ -83,12 +85,12 @@ def test_cancelar_un_trabajo_que_corre(abrir_ui):
     p.fill("#url", NOTA)
     p.click("#url-buscar")
     p.wait_for_selector("#cancelar-btn", state="visible")
-    assert p.is_disabled("#url-buscar") and p.is_disabled("#submit-btn")
+    assert p.is_disabled("#url-buscar")
     p.click("#cancelar-btn")
     p.wait_for_selector("text=Cancelaste este trabajo.")
     assert len(cancelados) == 1 and cancelados[0].endswith(f"/api/jobs/{ID}/cancelar"), "con el id entero"
     assert p.locator("#cancelar-btn").is_hidden()
-    assert p.is_enabled("#url-buscar") and p.is_enabled("#submit-btn")
+    assert p.is_enabled("#url-buscar")
     assert p.errores == []
 
 
@@ -193,6 +195,9 @@ class _Proxies:
 
 def _abrir_avanzadas(p):
     if not p.locator("#proxy").is_visible():
+        if p.evaluate("navMovil()"):         # en el celular el menú lateral es un cajón
+            p.click("#navBtn")
+            p.wait_for_function("document.getElementById('sidenav').getAnimations().length === 0")
         p.click("#adv-toggle")
     p.wait_for_selector("#proxy", state="visible")
 
@@ -373,3 +378,24 @@ def test_si_la_pagina_fallo_se_ofrece_una_copia(abrir_ui):
     p.click("#result-body [data-buscar-copias]")
     p.wait_for_selector("#copias .copias-acc")
     assert len(api.pedidas) == 1
+
+
+def test_si_frenaron_al_servidor_se_ofrece_la_extension(abrir_ui):
+    malo = {"status": "error", "source_url": NOTA, "error": "El sitio frenó la visita.", "meta": {"frenado": True}}
+    p = abrir_ui(sobre=malo, me={**ME_HUMANO, "caps": {**ME_HUMANO["caps"], "extension": True}})
+    p.fill("#url", NOTA)
+    p.click("#url-buscar")
+    p.wait_for_selector("#result-body .err-box")
+    assert "Chrome" in p.inner_text("#result-body .help") and p.is_visible("#result-body [data-buscar-copias]")
+    p.click("#result-body a[href='#/extension']")
+    p.wait_for_selector("#ext-bajar")
+    assert p.errores == []
+
+
+def test_sin_permiso_para_la_extension_no_se_ofrece(abrir_ui):
+    malo = {"status": "error", "source_url": NOTA, "error": "El sitio frenó la visita.", "meta": {"frenado": True}}
+    p = abrir_ui(sobre=malo, me=ME_HUMANO)
+    p.fill("#url", NOTA)
+    p.click("#url-buscar")
+    p.wait_for_selector("#result-body [data-buscar-copias]")
+    assert not p.locator("#result-body a[href='#/extension']").count()

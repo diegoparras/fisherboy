@@ -3,6 +3,25 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 Versionado semántico. Cada versión publicada tiene su sección: sin ella, el CI no publica.
 
+## [2.4.0] - 2026-12-31
+
+### Agregado
+- **La extensión también lee la nota que el sitio tapó.** Al pescar una página, además de lo que
+  se ve, pide la misma dirección desde tu pestaña y la lee como llega, sin ejecutar los scripts que
+  la tapan o la recortan. Fisherboy se queda con la más completa y avisa cuando usó esa. No pide
+  permisos nuevos. Chrome no la actualiza sola: bajala de nuevo desde «Extensión de Chrome».
+- Cuando un sitio frena al servidor, el resultado ofrece mandar la página desde tu Chrome con la
+  extensión.
+
+### Cambiado
+- **Un solo botón para lanzar.** Se fue «Pescar»: queda el que está al lado de la dirección.
+- «Opciones avanzadas» pasó al menú lateral, con la cuenta de lo que tengas cargado.
+
+### Arreglado
+- «CAPTCHA datadome en tier 2» ahora se dice en palabras: el sitio frenó la visita del servidor y
+  no mandó la página.
+- En el celular, las ventanas quedaban corridas hacia la derecha.
+
 ## [2.3.0] - 2026-12-31
 
 ### Agregado

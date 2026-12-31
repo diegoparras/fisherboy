@@ -46,9 +46,15 @@ function render(sobre) {
   if (m.cancelado) { bodyEl.innerHTML = `<div class="placeholder">${escapeHtml(T("res.cancelado"))}</div>`; return; }
   if (sobre.status === "error") {
     html = `<div class="err-box">${escapeHtml(sobre.error || "Error desconocido")}</div>`;
+    // Si frenaron al servidor, el navegador de la persona quizás sí entre.
+    const conExtension = m.frenado && vistaPermitida("extension");
+    if (conExtension) html += `<p class="help">${escapeHtml(T("res.frenado"))}</p>`;
     // Si la página no se pudo leer, quizás haya una copia pública.
-    if (!m.copia && m.origen !== "agente" && enlaceBuscable(sobre.source_url))
-      html += `<p class="tras-error"><button type="button" class="fbtn" data-buscar-copias>${escapeHtml(T("copias.btn"))}</button></p>`;
+    const conCopias = !m.copia && m.origen !== "agente" && enlaceBuscable(sobre.source_url);
+    if (conExtension || conCopias)
+      html += '<p class="tras-error">' +
+        (conExtension ? `<a class="fbtn" href="#/extension">${escapeHtml(T("nav.v.extension"))}</a> ` : "") +
+        (conCopias ? `<button type="button" class="fbtn" data-buscar-copias>${escapeHtml(T("copias.btn"))}</button>` : "") + "</p>";
     // Una sesión de agente que falló igual deja sus pasos y lo que bajó: se muestran abajo.
     if (m.origen !== "agente") { bodyEl.innerHTML = html; return; }
   } else if (sobre.status !== "ok") {

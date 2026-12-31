@@ -22,11 +22,13 @@ const VISTAS = {
   "extension": { grupo: "cuenta", clave: "extension", menu: "usuario", puede: (s) => !!s.caps.extension },
   "vincular": { grupo: "cuenta", clave: "vincular", menu: "usuario", puede: (s) => !!s.caps.extension },
 };
-// El texto del botón de enviar, según la vista del formulario («Lote» tiene su propio botón).
-const ENVIAR = { "una-pagina": "form.submit", "rastrear": "enviar.rastrear", "redes": "enviar.redes", "video-y-audio": "enviar.video" };
+// El texto del botón de enviar (al lado de la dirección), según la vista del formulario: sin
+// lugar para textos largos, dice «Buscar» salvo donde confunde. «Lote» tiene su propio botón.
+const ENVIAR = { "rastrear": "enviar.rastrear" };
 
 let SESION = null;        // { rol, caps, media, historial, lotes, programar, programarFalta, agente, agenteAbierto } — lo que dijo /api/me. null = todavía no se sabe.
 let vistaVisible = null;
+let ultimaDeForm = VISTA_INICIAL;   // adónde llevan las opciones avanzadas desde una vista sin formulario
 const ganchos = { entrar: {}, salir: {}, parametros: {} };
 
 function alEntrar(id, fn) { (ganchos.entrar[id] = ganchos.entrar[id] || []).push(fn); }
@@ -34,7 +36,12 @@ function alSalir(id, fn) { (ganchos.salir[id] = ganchos.salir[id] || []).push(fn
 // Cada vez que la ruta lleva a esta vista, con lo que trae después del `?` (vacío si nada).
 function alParametros(id, fn) { (ganchos.parametros[id] = ganchos.parametros[id] || []).push(fn); }
 function vistaActual() { return vistaVisible || VISTA_INICIAL; }
-function etiquetaEnviar() { return T(ENVIAR[vistaActual()] || ENVIAR[VISTA_INICIAL]); }
+function etiquetaEnviar() { return T(ENVIAR[vistaActual()] || "url.buscar"); }
+// En pantallas angostas el botón queda sólo con el icono: el texto va también como nombre.
+function rotularEnviar(txt) {
+  document.getElementById("btn-label").textContent = btn.title = txt;
+  btn.setAttribute("aria-label", txt);
+}
 
 function vistaPermitida(id) {
   const v = VISTAS[id];
@@ -88,8 +95,7 @@ function pintarCabecera() {
   document.getElementById("crumb").textContent = T("nav.g." + v.grupo) + " / " + nombre;
   document.getElementById("vista-tit").textContent = nombre;
   document.getElementById("vista-sub").textContent = T("vista." + v.clave + ".sub");
-  const bl = document.getElementById("btn-label");
-  if (bl && !btn.disabled) bl.textContent = etiquetaEnviar();
+  if (!btn.disabled) rotularEnviar(etiquetaEnviar());
 }
 
 function mostrarVista(id) {
@@ -97,6 +103,7 @@ function mostrarVista(id) {
   if (anterior === id) { pintarMenu(); return; }
   if (anterior) (ganchos.salir[anterior] || []).forEach((f) => f(id));
   vistaVisible = id;
+  if (VISTAS[id].form) ultimaDeForm = id;
   const esta = (lista) => lista.split(" ").includes(id);
   document.querySelectorAll("section.vista").forEach((s) => s.classList.toggle("hidden", !esta(s.dataset.vistas)));
   document.querySelectorAll("[data-solo-vista]").forEach((el) => el.classList.toggle("hidden", !esta(el.dataset.soloVista)));
@@ -166,10 +173,12 @@ function medirTopbar() {
 /* ---------- las opciones avanzadas: panel a la derecha, cajón en pantallas angostas ---------- */
 // En escritorio queda acoplado y corre el formulario (y se recuerda abierto); cuando no hay
 // lugar es un cajón sobre la página, que no se recuerda: taparía la pantalla al entrar.
+// Se abre desde el menú lateral, que está en todas las vistas; el panel es sólo del formulario.
 const advToggle = document.getElementById("adv-toggle");
 const advAngosto = () => matchMedia("(max-width: 1180px)").matches;
 function avanzadasAbiertas() {
   const raiz = document.documentElement;
+  if (!raiz.hasAttribute("data-vista-form")) return false;
   return raiz.getAttribute(advAngosto() ? "data-avanzadas-movil" : "data-avanzadas") === "abierto";
 }
 function syncAvanzadas() { advToggle.setAttribute("aria-expanded", String(avanzadasAbiertas())); }
@@ -192,9 +201,14 @@ function cerrarAvanzadas() {
     try { localStorage.setItem("fb-avanzadas", "cerrado"); } catch (e) {}
   }
   syncAvanzadas();
-  advToggle.focus({ preventScroll: true });
+  // En el celular el menú ya se cerró: el foco vuelve al botón que lo abre.
+  (navMovil() ? navBtn : advToggle).focus({ preventScroll: true });
 }
-advToggle.addEventListener("click", () => (avanzadasAbiertas() ? cerrarAvanzadas() : abrirAvanzadas()));
+advToggle.addEventListener("click", () => {
+  if (avanzadasAbiertas()) { cerrarAvanzadas(); return; }
+  if (!VISTAS[vistaActual()].form) irA(ultimaDeForm);
+  abrirAvanzadas();
+});
 document.getElementById("adv-cerrar").addEventListener("click", cerrarAvanzadas);
 document.getElementById("adv-scrim").addEventListener("click", cerrarAvanzadas);
 

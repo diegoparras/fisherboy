@@ -146,6 +146,7 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
             modo = None
         return {"version": __version__, "vence": v.vence, "nombre": v.nombre,
                 "capture": bool(auth.caps_for(v.rol).get("capture")),
+                "max_mb": settings.extension_max_mb,
                 "sesion_dias": max(1, settings.browser_session_ttl_s // 86_400),
                 # Del más privado al menos, como en la pantalla.
                 "modos": [m for m in ("opaco", "reversible", "directo") if m in permitidos],
@@ -192,6 +193,13 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
         crudo = html.encode("utf-8", errors="replace")
         if len(crudo) > tope:
             raise HTTPException(status_code=413, detail=_muy_grande(settings.extension_max_mb))
+        # La misma página como llegó del sitio, sin lo que le hicieron sus scripts. Es una ayuda:
+        # si no sirve, el trabajo sigue con la que se veía.
+        original = cuerpo.get("original")
+        original = (original.encode("utf-8", errors="replace")
+                    if isinstance(original, str) and cuerpo.get("seleccion") is not True else b"")
+        if len(original) > tope:
+            original = b""
         pedido = {k: cuerpo[k] for k in ("url", "privacy_mode", "output_format")
                   if cuerpo.get(k) is not None}
         try:
@@ -208,7 +216,7 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
         sobre.meta.update({"html_provisto": True, "seleccion": cuerpo.get("seleccion") is True,
                            "titulo": titulo.strip()[:_TITULO_MAX] if isinstance(titulo, str) else ""})
         cola = ctx.queue()
-        cola.guardar_provisto(sobre.job_id, crudo)      # antes de encolar: el worker lo busca
+        cola.guardar_provisto(sobre.job_id, crudo, original)    # antes de encolar: el worker lo busca
         ctx.ajustes_ia().asegurar_copia()
         cola.enqueue(sobre)
         log.info("página de la extensión encolada",

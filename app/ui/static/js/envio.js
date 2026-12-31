@@ -32,7 +32,7 @@ function avisoRelanzar(txt) {
 form.url.addEventListener("input", () => mediaAviso(""));
 
 /* ---------- cuántas opciones avanzadas hay cargadas ---------- */
-// Con el panel cerrado no se ven: el botón lleva la cuenta. Sólo cuenta lo que el panel
+// Con el panel cerrado no se ven: el ítem del menú lleva la cuenta. Sólo cuenta lo que el panel
 // muestra en esta vista (en «Redes» la sesión está en la pantalla; en «Video y audio» no hay
 // acciones ni captura).
 function contarAvanzadas() {
