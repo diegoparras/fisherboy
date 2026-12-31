@@ -1,10 +1,13 @@
 """Los túneles WireGuard a Proton: uno por servidor en uso, abiertos a pedido.
 
 Cada túnel es un proceso `wireproxy`, que habla WireGuard sin permisos especiales ni tocar la red
-del contenedor, y deja un SOCKS5 en 127.0.0.1. La misma clave sirve para todos los servidores.
+del contenedor, y deja un SOCKS5 en 127.0.0.1. La misma clave sirve para todos los servidores, pero
+con varios abiertos a la vez Proton corta alguno de a ratos (medido: 5 fallas en 49 pedidos con
+tres, ninguna con uno).
 
-- Se abre con el primer pedido y se cierra tras un rato sin uso. Hay un tope de abiertos: para
-  abrir uno más se cierra el que hace más que no se usa.
+- Se abre con el primer pedido y se cierra tras un rato sin uso; enseguida si hay otro abierto,
+  para que no le moleste. Hay un tope de abiertos: para abrir uno más se cierra el que hace más
+  que no se usa.
 - Quien pide un país recibe siempre el mismo servidor, así un trabajo no cambia de IP por la
   mitad. Si ese servidor no contesta se pasa a otro del país, y al caído no se vuelve por un rato.
 - La clave sólo toca el disco lo que tarda el túnel en arrancar: archivo 0600 que se borra.
@@ -105,11 +108,13 @@ class _Tunel:
 
 class Tuneles:
     def __init__(self, clave: str, *, maximo: int = 6, quieto_s: float = 600.0,
-                 esperar_s: float = 5.0, binario: str = "wireproxy",
+                 acompanado_s: float = 10.0, esperar_s: float = 5.0,
+                 binario: str = "wireproxy",
                  puerto_wg: Callable[[Servidor], int] = lambda s: PUERTO_WG) -> None:
         self._clave = clave
         self.maximo = max(1, maximo)
         self._quieto_s = quieto_s
+        self._acompanado_s = min(acompanado_s, quieto_s)    # lo mismo, si hay otro abierto
         self._esperar_s = esperar_s
         self._binario = binario
         self._puerto_wg = puerto_wg
@@ -148,11 +153,15 @@ class Tuneles:
                     for t in self._abiertos.values()]
 
     def cerrar_quietos(self) -> None:
-        """Cierra los que hace rato no usa nadie, y los que se murieron solos."""
+        """Cierra los que hace rato no usa nadie, y los que se murieron solos. Si hay más de uno,
+        sólo el último que se usó puede quedar abierto sin uso."""
         ahora = time.monotonic()
         with self._lock:
-            sobran = [t for t in self._abiertos.values()
-                      if not t.vivo() or (not t.en_uso and ahora - t.ultimo_uso > self._quieto_s)]
+            ultimo = max((t for t in self._abiertos.values() if t.vivo()),
+                         key=lambda t: (t.en_uso > 0, t.ultimo_uso), default=None)
+            sobran = [t for t in self._abiertos.values() if not t.vivo() or (
+                not t.en_uso and ahora - t.ultimo_uso > (
+                    self._quieto_s if t is ultimo else self._acompanado_s))]
             for t in sobran:
                 del self._abiertos[t.servidor.id]
         for t in sobran:
@@ -161,7 +170,7 @@ class Tuneles:
 
     def cuidar(self) -> None:
         """El hilo que cierra los túneles sin uso."""
-        while not self._fin.wait(30):
+        while not self._fin.wait(5):
             self.cerrar_quietos()
 
     def cerrar(self) -> None:
@@ -256,6 +265,7 @@ class Tuneles:
                     with self._lock:
                         self._abiertos[servidor.id] = tunel
                     log.info("túnel abierto", extra={"servidor": servidor.id})
+                    self.cerrar_quietos()
                     return tunel
                 time.sleep(0.15)
         finally:

@@ -190,8 +190,9 @@ the `/data` volume on the API and a fixed `SECRET_KEY`.
 ### Proton VPN: choose the country and the server per job
 
 One extra service, whatever the number of countries. It holds your Proton key, opens a WireGuard
-tunnel to the server a job asks for, and closes it after 10 minutes without use. It runs in user
-space ([wireproxy](https://github.com/windtf/wireproxy)): no `NET_ADMIN`, no `/dev/net/tun`.
+tunnel to the server a job asks for, and closes it after 10 minutes without use (10 seconds if
+another one is open). It runs in user space ([wireproxy](https://github.com/windtf/wireproxy)):
+no `NET_ADMIN`, no `/dev/net/tun`.
 
 1. **Get the key** (once). At <https://account.protonvpn.com> → *Downloads* → *WireGuard
    configuration*, create one for any country (platform: *Router* or *GNU/Linux*) and keep its
@@ -220,6 +221,12 @@ is a proxy value: `proton:AR` (a country, by code or English name) or `proton:AR
   when your server's IP is blocked; sites that reject VPNs will still reject them.
 - Each open tunnel may count as a connected device in your Proton plan. `VPN_MAX_TUNELES` (6) is the
   limit of tunnels open at once.
+- One key on several servers at the same time works, but Proton drops some requests (measured: 5 of 49
+  with three countries, none with one). A page that hits one moves on to the next tier; for a big
+  batch, use one country.
+- Other services of the project can use it too, without anything else to install: their HTTP proxy is
+  `http://AR:<VPN_TOKEN>@fisherboy-vpn:8888`. Do not run another VPN service with the same key next
+  to it: they cut each other off.
 - The list of servers comes with each version. To refresh it:
   `python scripts/actualizar-servidores-proton.py protonvpn.json`.
 

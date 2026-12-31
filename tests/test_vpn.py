@@ -280,6 +280,23 @@ def test_los_quietos_se_cierran_y_los_que_estan_en_uso_no(abrir):
         assert [x["servidor"] for x in t.estado()] == ["AR-1"]
 
 
+def test_con_otro_abierto_el_que_no_se_usa_se_cierra_enseguida(abrir):
+    """Con la misma clave en varios servidores, Proton corta alguno: que no quede uno de más."""
+    t = abrir(acompanado_s=0.0)
+    with t.usar("AR-1"):
+        pass
+    time.sleep(0.01)
+    t.cerrar_quietos()
+    assert [x["servidor"] for x in t.estado()] == ["AR-1"], "solo, espera el rato largo"
+    with t.usar("US"):
+        assert [x["pais"] for x in t.estado()] == ["US"]
+        with t.usar("AR-1"):
+            assert {x["pais"] for x in t.estado()} == {"AR", "US"}, "en uso no se corta ninguno"
+    time.sleep(0.01)
+    t.cerrar_quietos()
+    assert [x["pais"] for x in t.estado()] == ["US"], "queda el último que se usó"
+
+
 def test_un_tunel_que_dejo_de_contestar_se_cambia(abrir, falso):
     t = abrir()
     with t.usar("AR") as (servidor, _):
