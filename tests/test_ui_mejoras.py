@@ -10,6 +10,8 @@ import json
 
 import pytest
 
+from tests.conftest import ME_HUMANO
+
 pytestmark = pytest.mark.browser
 
 NOTA = "https://diario.example/nota"
@@ -373,3 +375,24 @@ def test_si_la_pagina_fallo_se_ofrece_una_copia(abrir_ui):
     p.click("#result-body [data-buscar-copias]")
     p.wait_for_selector("#copias .copias-acc")
     assert len(api.pedidas) == 1
+
+
+def test_si_frenaron_al_servidor_se_ofrece_la_extension(abrir_ui):
+    malo = {"status": "error", "source_url": NOTA, "error": "El sitio frenó la visita.", "meta": {"frenado": True}}
+    p = abrir_ui(sobre=malo, me={**ME_HUMANO, "caps": {**ME_HUMANO["caps"], "extension": True}})
+    p.fill("#url", NOTA)
+    p.click("#url-buscar")
+    p.wait_for_selector("#result-body .err-box")
+    assert "Chrome" in p.inner_text("#result-body .help") and p.is_visible("#result-body [data-buscar-copias]")
+    p.click("#result-body a[href='#/extension']")
+    p.wait_for_selector("#ext-bajar")
+    assert p.errores == []
+
+
+def test_sin_permiso_para_la_extension_no_se_ofrece(abrir_ui):
+    malo = {"status": "error", "source_url": NOTA, "error": "El sitio frenó la visita.", "meta": {"frenado": True}}
+    p = abrir_ui(sobre=malo, me=ME_HUMANO)
+    p.fill("#url", NOTA)
+    p.click("#url-buscar")
+    p.wait_for_selector("#result-body [data-buscar-copias]")
+    assert not p.locator("#result-body a[href='#/extension']").count()

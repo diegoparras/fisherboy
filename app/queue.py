@@ -198,16 +198,26 @@ class JobQueue:
                        *(f"{_ARTEFACTO_PREFIX}{sobre.job_id}:{n}"
                          for n in (sobre.meta.get("artifact_names") or [])))
 
-    def guardar_provisto(self, job_id: str, html: bytes) -> None:
-        """Guarda el HTML que mandó la extensión para este trabajo (antes de encolarlo)."""
+    def guardar_provisto(self, job_id: str, html: bytes, original: bytes | None = None) -> None:
+        """Guarda el HTML que mandó la extensión para este trabajo (antes de encolarlo): la
+        página como se veía y, si la hay, como llegó del sitio."""
         self._r.set(f"{_PROVISTO_PREFIX}{job_id}", html, ex=self._ttl)
+        if original:
+            self._r.set(f"{_PROVISTO_PREFIX}{job_id}:original", original, ex=self._ttl)
 
     def provisto(self, job_id: str) -> bytes | None:
         """Saca el HTML que mandó la extensión: lo entrega una vez y lo borra. None si ya no
         está (venció, o ya se usó)."""
+        return self._sacar(f"{_PROVISTO_PREFIX}{job_id}")
+
+    def provisto_original(self, job_id: str) -> bytes | None:
+        """Lo mismo, con la página como llegó del sitio."""
+        return self._sacar(f"{_PROVISTO_PREFIX}{job_id}:original")
+
+    def _sacar(self, clave: str) -> bytes | None:
         p = self._r.pipeline()
-        p.get(f"{_PROVISTO_PREFIX}{job_id}")
-        p.delete(f"{_PROVISTO_PREFIX}{job_id}")
+        p.get(clave)
+        p.delete(clave)
         return p.execute()[0]
 
     def artefacto(self, job_id: str, nombre: str) -> bytes | None:

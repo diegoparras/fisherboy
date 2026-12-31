@@ -32,7 +32,7 @@ from .extractors.completo import texto_completo
 from .extractors.documents import filename_from_url, is_document
 from .extractors.llm_extract import LLMError, extract_structured
 from .extractors.text_main import ExtractError
-from .fetchers.base import FetchError, FetchResult, SinTexto
+from .fetchers.base import BlockedError, CaptchaError, FetchError, FetchResult, SinTexto
 from .huella import huella_de
 from .logging import get_logger
 from .models import FetchTier, JobStatus, OutputFormat, PrivacyMode, Sobre
@@ -68,6 +68,7 @@ class PipelineDeps:
     file_download_mode: str = "both"                            # both|direct|proxy|off (FILE_DOWNLOAD_MODE)
     huella_secreto: str = ""                                    # SECRET_KEY: la clave de la huella
     provisto: Callable[[str], bytes | None] | None = None       # (job_id) -> HTML de la extensión (lo consume)
+    provisto_original: Callable[[str], bytes | None] | None = None  # el mismo, como llegó del sitio
     max_total_bytes: int = 0                                    # tope de lo bajado por trabajo (0 = sin tope)
     llm_max_partes: int = 8                                     # en cuántas partes lee la IA una página larga
 
@@ -270,8 +271,15 @@ def build_default_deps(settings, *, redis_client=None) -> PipelineDeps:
         from .queue import JobQueue
         return JobQueue(redis_client).provisto(job_id)
 
+    def _provisto_original(job_id: str) -> bytes | None:
+        if redis_client is None:
+            return None
+        from .queue import JobQueue
+        return JobQueue(redis_client).provisto_original(job_id)
+
     deps = PipelineDeps(
         provisto=_provisto,
+        provisto_original=_provisto_original,
         fetch=_fetch,
         extract=_extract,
         anonymize_opaco=_anon_opaco,
@@ -495,12 +503,29 @@ def _harvest_actions(sobre: Sobre, deps: PipelineDeps, pages: list[FetchResult])
 
 def _pagina_provista(sobre: Sobre, deps: PipelineDeps, url: str) -> FetchResult:
     html = deps.provisto(sobre.job_id) if deps.provisto is not None else None
+    original = deps.provisto_original(sobre.job_id) if deps.provisto_original is not None else None
     if not html:
         raise FetchError("La página que mandó la extensión venció antes de procesarse. "
                          "Mandala de nuevo.")
+    meta = {"tier_name": "extension"}
+    if original:        # el sitio pudo taparla o recortarla después: se queda la más completa
+        meta["antes"] = original.decode("utf-8", errors="replace")
     return FetchResult(url=url, status_code=200, content=html,
                        text=html.decode("utf-8", errors="replace"),
-                       content_type="text/html; charset=utf-8", meta={"tier_name": "extension"})
+                       content_type="text/html; charset=utf-8", meta=meta)
+
+
+_NOMBRES = {"datadome": "DataDome", "cloudflare": "Cloudflare", "perimeterx": "PerimeterX",
+            "recaptcha": "reCAPTCHA", "hcaptcha": "hCaptcha", "arkose": "Arkose"}
+
+
+def _por_que_lo_frenaron(e: BlockedError) -> str:
+    """El sitio reconoció al servidor y no le mandó la página: dicho para una persona."""
+    if isinstance(e, CaptchaError):
+        quien = _NOMBRES.get(e.vendor, e.vendor)
+        return (f"El sitio frenó la visita del servidor con un CAPTCHA{f' ({quien})' if quien else ''} "
+                "y no mandó la página.")
+    return f"El sitio frenó la visita del servidor y no mandó la página. {e}"
 
 
 def _copia_archivada(sobre: Sobre, deps: PipelineDeps, url: str) -> FetchResult:
@@ -1193,6 +1218,9 @@ def process_job(sobre: Sobre, deps: PipelineDeps) -> Sobre:
     except (FetchError, ExtractError, LLMError) as e:
         sobre.status = JobStatus.ERROR
         sobre.error = str(e)
+        if isinstance(e, BlockedError) and not sobre.meta.get("archivada"):
+            sobre.error = _por_que_lo_frenaron(e)
+            sobre.meta["frenado"] = True        # la pantalla ofrece mandarla desde el navegador
         if deps.metrics is not None:
             deps.metrics.inc_job("error")
         log.info("job error", extra={"job_id": sobre.job_id, "error": str(e)})

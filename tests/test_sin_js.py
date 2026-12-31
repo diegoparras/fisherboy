@@ -234,3 +234,18 @@ def test_sin_js_queda_en_el_historial_para_repetirlo():
     assert "sin_js" not in pedido_de(s)[0]
     s.meta["sin_js"] = True
     assert pedido_de(s)[0]["sin_js"] is True
+
+
+# ---------------------------------------------------------------- cuando frenan al servidor
+@pytest.mark.parametrize("error,dice", [
+    (CaptchaError("CAPTCHA datadome en tier 2.", vendor="datadome"), "con un CAPTCHA (DataDome) y no mandó"),
+    (BlockedError("Bloqueado en tier 3 (status:403).", signal="status:403"), "(status:403)")])
+def test_si_frenan_al_servidor_se_dice_en_palabras(error, dice):
+    s, _, _ = _correr(lambda u, sin: error)
+    assert s.status == "error" and s.error.startswith("El sitio frenó la visita del servidor") and dice in s.error
+    assert s.meta["frenado"] is True
+
+
+def test_otro_error_no_dice_que_lo_frenaron():
+    s, _, _ = _correr(lambda u, sin: FetchError("HTTP 404"))
+    assert s.error == "HTTP 404" and "frenado" not in s.meta

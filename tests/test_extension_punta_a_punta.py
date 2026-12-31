@@ -192,6 +192,24 @@ def test_vincular_pescar_prestar_y_revocar(servidor, chromium_con_extension):
     resultado = pedido.get(servidor + "/api/historial/" + fila["id"]).json()
     assert "ya estuviste" in (resultado.get("content_md") or ""), resultado.get("error")
 
+    # 2b) Una nota que el sitio ya recortó en la pestaña: llega entera, como la mandó.
+    maqueta.goto(servidor + "/maqueta/muro.html")
+    maqueta.wait_for_selector("#muro")
+    assert maqueta.locator("#nota p").count() == 1
+    popup.reload()
+    popup.wait_for_selector("#con-vinculo:not(.hidden)")
+    popup.click("#pescar")
+
+    def _nota():
+        filas = pedido.get(servidor + "/api/historial").json().get("filas") or []
+        return next((f for f in filas if f["url"].endswith("muro.html")), None)
+
+    fila = _esperar(_nota, "la nota en el historial", pagina=fisherboy)
+    resultado = pedido.get(servidor + "/api/historial/" + fila["id"]).json()
+    assert (resultado.get("content_md") or "").count("Párrafo ") == 20, resultado.get("error")
+    assert [a["codigo"] for a in resultado["meta"]["avisos"]] == ["version_completa"]
+    maqueta.goto(servidor + "/maqueta/galleta.html")
+
     # 3) Prestar la sesión del sitio. Chrome puede cerrar el popup al mostrar su cuadro de
     # permiso: el popup deja anotado el paso y, al reabrirlo con el permiso ya dado, lo retoma
     # solo. Acá se simula eso: el paso anotado y el popup que se vuelve a abrir.
