@@ -163,12 +163,11 @@ def test_el_bloque_de_cloudflare_salio_del_formulario(html):
     assert 'id="cf-block"' not in form and 'id="cf-block"' in html
 
 
-def test_el_envio_arma_el_trabajo_segun_la_vista(scripts):
+def test_el_envio_arma_el_trabajo_segun_la_vista():
     envio = (JS / "envio.js").read_text(encoding="utf-8")
     assert "function armarTrabajo(vista)" in envio
     assert 'vista === "rastrear"' in envio and 'vista === "redes"' in envio
     assert "armarTrabajo(vistaActual())" in envio
-    assert 'T("form.submit")' not in scripts, "el texto del botón sale de etiquetaEnviar()"
 
 
 # --- los textos ---------------------------------------------------------------------------
@@ -215,12 +214,18 @@ def test_las_avanzadas_son_un_panel_dentro_del_formulario(html):
     assert 'id="adv-scrim"' in form
 
 
-def test_el_boton_de_avanzadas_va_junto_al_de_enviar(html):
-    acciones = re.search(r'<div class="actions">(.*?)\n      </div>', html, re.S).group(1)
-    boton = re.search(r'<button[^>]*id="adv-toggle"[^>]*>', acciones).group(0)
+def test_las_avanzadas_se_abren_desde_el_menu_lateral(html):
+    menu = html[html.index('<nav id="nav"'):html.index("</nav>")]
+    boton = re.search(r'<button[^>]*id="adv-toggle"[^>]*>', menu).group(0)
     assert 'type="button"' in boton and 'aria-controls="adv-panel"' in boton and 'aria-expanded="false"' in boton
-    assert 'id="adv-cuenta"' in acciones
-    assert acciones.index('id="adv-toggle"') < acciones.index('id="submit-btn"')
+    assert 'id="adv-cuenta"' in menu
+    # Va en el grupo de scrapear, que es a lo que se aplican.
+    assert menu.index('data-vista="historial"') < menu.index('id="adv-toggle"') < menu.index('data-i18n="nav.g.agente"')
+
+
+def test_el_formulario_tiene_un_solo_boton_que_lanza(html):
+    form = html[html.index('<form id="job-form"'):html.index("</form>")]
+    assert re.findall(r'<button[^>]*type="submit"[^>]*id="([\w-]+)"', form) == ["url-buscar"]
 
 
 def test_el_panel_abierto_se_aplica_antes_de_pintar(html):

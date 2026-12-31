@@ -13,6 +13,10 @@ Versionado semántico. Cada versión publicada tiene su sección: sin ella, el C
 - Cuando un sitio frena al servidor, el resultado ofrece mandar la página desde tu Chrome con la
   extensión.
 
+### Cambiado
+- **Un solo botón para lanzar.** Se fue «Pescar»: queda el que está al lado de la dirección.
+- «Opciones avanzadas» pasó al menú lateral, con la cuenta de lo que tengas cargado.
+
 ### Arreglado
 - «CAPTCHA datadome en tier 2» ahora se dice en palabras: el sitio frenó la visita del servidor y
   no mandó la página.

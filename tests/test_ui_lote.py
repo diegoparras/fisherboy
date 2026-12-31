@@ -74,11 +74,12 @@ def test_es_una_cara_mas_del_formulario(html):
 
 
 def test_el_lote_tiene_su_boton_y_no_usa_el_de_un_trabajo(html):
-    acciones = re.search(r'<div class="actions">(.*?)\n      </div>', html, re.S).group(1)
+    acciones = re.search(r'<div class="actions" data-solo-vista="lote">(.*?)\n      </div>', html, re.S).group(1)
     propio = re.search(r'<button[^>]*id="lote-lanzar"[^>]*>', acciones).group(0)
-    assert 'type="button"' in propio and 'data-solo-vista="lote"' in propio
-    comun = re.search(r'<button[^>]*id="submit-btn"[^>]*>', acciones).group(0)
-    assert 'data-oculto-en="lote"' in comun
+    assert 'type="button"' in propio
+    # El de un trabajo suelto va al lado de la dirección, que en un lote no se muestra.
+    direccion = re.search(r'<div data-oculto-en="lote">(.*?)\n      </div>', html, re.S).group(1)
+    assert 'id="url-buscar"' in direccion
 
 
 def test_el_avance_y_mis_lotes_van_fuera_del_formulario(html):
@@ -324,7 +325,7 @@ def test_un_rol_con_lotes_lo_ve_con_su_tope(abrir_ui):
 def test_la_vista_cambia_la_direccion_por_la_lista(abrir_ui):
     p = _abrir(abrir_ui, Falso())
     assert p.locator("#lote-urls").is_visible() and not p.locator("#url").is_visible()
-    assert p.locator("#lote-lanzar").is_visible() and not p.locator("#submit-btn").is_visible()
+    assert p.locator("#lote-lanzar").is_visible() and not p.locator("#url-buscar").is_visible()
     assert p.locator("#lote-lanzar").inner_text().strip() == "Lanzar lote"
     assert p.locator("#privacy_mode").is_visible() and p.locator("#output_format").is_visible()
     assert p.locator("#adv-toggle").is_visible()
@@ -333,7 +334,7 @@ def test_la_vista_cambia_la_direccion_por_la_lista(abrir_ui):
     p.click('#nav [data-vista="una-pagina"]')
     p.wait_for_function("vistaActual() === 'una-pagina'")
     assert p.locator("#url").is_visible() and p.locator("#url").is_enabled()
-    assert p.locator("#submit-btn").is_visible()
+    assert p.locator("#url-buscar").is_visible()
     for sel in ("#lote-urls", "#lote-lanzar", "#lote-mios"):
         assert not p.locator(sel).is_visible(), sel
     assert p.errores == []

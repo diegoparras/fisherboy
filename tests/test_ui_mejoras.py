@@ -85,12 +85,12 @@ def test_cancelar_un_trabajo_que_corre(abrir_ui):
     p.fill("#url", NOTA)
     p.click("#url-buscar")
     p.wait_for_selector("#cancelar-btn", state="visible")
-    assert p.is_disabled("#url-buscar") and p.is_disabled("#submit-btn")
+    assert p.is_disabled("#url-buscar")
     p.click("#cancelar-btn")
     p.wait_for_selector("text=Cancelaste este trabajo.")
     assert len(cancelados) == 1 and cancelados[0].endswith(f"/api/jobs/{ID}/cancelar"), "con el id entero"
     assert p.locator("#cancelar-btn").is_hidden()
-    assert p.is_enabled("#url-buscar") and p.is_enabled("#submit-btn")
+    assert p.is_enabled("#url-buscar")
     assert p.errores == []
 
 
@@ -195,6 +195,9 @@ class _Proxies:
 
 def _abrir_avanzadas(p):
     if not p.locator("#proxy").is_visible():
+        if p.evaluate("navMovil()"):         # en el celular el menú lateral es un cajón
+            p.click("#navBtn")
+            p.wait_for_function("document.getElementById('sidenav').getAnimations().length === 0")
         p.click("#adv-toggle")
     p.wait_for_selector("#proxy", state="visible")
 
