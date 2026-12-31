@@ -32,11 +32,12 @@ from .extractors.completo import texto_completo
 from .extractors.documents import filename_from_url, is_document
 from .extractors.llm_extract import LLMError, extract_structured
 from .extractors.text_main import ExtractError
-from .fetchers.base import FetchError, FetchResult
+from .fetchers.base import FetchError, FetchResult, SinTexto
 from .huella import huella_de
 from .logging import get_logger
 from .models import FetchTier, JobStatus, OutputFormat, PrivacyMode, Sobre
 from .net.copias import muro_de_pago
+from .net.versiones import anunciadas
 from .output.formats import bundle_pages, title_from_markdown, to_llms_txt
 from .privacy.anonimal_client import AnonimalClient, AnonimalError, build_opaco
 from .security.ssrf import SSRFError
@@ -170,11 +171,11 @@ def build_default_deps(settings, *, redis_client=None) -> PipelineDeps:
     router = build_router(settings, redis_client=redis_client)
 
     def _fetch(url: str, tier_hint=None, proxy=None, solver=None, cookies=None, max_tier=None,
-               actions=None, session_name="", session_owner="") -> FetchResult:
+               actions=None, session_name="", session_owner="", sin_js=False) -> FetchResult:
         return router.fetch(url, tier_hint=tier_hint, proxy_override=proxy,
                             solver_override=solver, cookies_override=cookies,
                             max_tier_override=max_tier, actions=actions,
-                            session_name=session_name, session_owner=session_owner)
+                            session_name=session_name, session_owner=session_owner, sin_js=sin_js)
 
     def _extract(html: str, url: str | None) -> str:
         return html_to_markdown_rich(html, url=url)[0]
@@ -225,15 +226,15 @@ def build_default_deps(settings, *, redis_client=None) -> PipelineDeps:
 
     def _crawl(seed: str, *, tier_hint=None, max_pages=10, max_depth=1, proxy=None,
                solver=None, cookies=None, max_tier=None, scope_path=None,
-               actions=None, session_name="", session_owner="") -> list[FetchResult]:
+               actions=None, session_name="", session_owner="", sin_js=False) -> list[FetchResult]:
+        fetch = _con_piso(lambda u, t: _fetch(
+            u, t, proxy, solver, cookies, max_tier, actions, session_name, session_owner, sin_js),
+            tier_hint, sin_js)
         # Las acciones se aplican a CADA página del crawl, no solo a la semilla: lo que se
         # suele pedir (cerrar el banner de cookies, estar logueado) vale para todas.
         return _crawl_bfs(
             seed,
-            fetch=lambda u: router.fetch(u, tier_hint=tier_hint, proxy_override=proxy,
-                                         solver_override=solver, cookies_override=cookies,
-                                         max_tier_override=max_tier, actions=actions,
-                                         session_name=session_name, session_owner=session_owner),
+            fetch=fetch,
             robots_allowed=robots.allowed if settings.respect_robots else None,
             max_pages=max_pages,
             max_depth=max_depth,
@@ -365,6 +366,21 @@ def _to_markdown(result: FetchResult, deps: PipelineDeps) -> tuple[str, bool]:
     return result.text.strip(), False
 
 
+def _con_piso(traer: Callable, tier_hint, sin_js: bool = False) -> Callable[[str], FetchResult]:
+    """`traer(url, tier)` para varias páginas de un mismo trabajo. Con el tier elegido a mano no
+    se usa lo recordado del sitio: lo que hizo falta en una página es el piso de las que siguen,
+    para no pagar la subida en cada una."""
+    piso = tier_hint
+
+    def una(url: str) -> FetchResult:
+        nonlocal piso
+        r = traer(url, piso)
+        if tier_hint is not None or sin_js:
+            piso = max(int(piso or 0), int(r.tier or 0))
+        return r
+    return una
+
+
 def _job_overrides(sobre: Sobre) -> dict:
     """Overrides por job (panel Avanzado): proxy fijo y solver de CAPTCHA externo."""
     kw: dict = {}
@@ -418,8 +434,10 @@ def _sweep_pagination(sobre, deps, url, tier_hint, max_pages, overrides) -> list
     from .crawl.discovery import extract_links
     from .crawl.pagination import paginate
 
-    first = deps.fetch(url, tier_hint, **overrides)
-    get_text = lambda u: deps.fetch(u, tier_hint, **overrides).text  # noqa: E731
+    traer = _con_piso(lambda u, t: deps.fetch(u, t, **overrides), tier_hint,
+                      bool(overrides.get("sin_js")))
+    first = traer(url)
+    get_text = lambda u: traer(u).text  # noqa: E731
 
     post_text = None
     if deps.post is not None:
@@ -507,6 +525,8 @@ def _gather(sobre: Sobre, deps: PipelineDeps) -> list[FetchResult]:
     crawl_depth = int(sobre.meta.get("crawl_depth", 0) or 0)
     max_pages = int(sobre.meta.get("max_pages", 1) or 1)
     overrides = _job_overrides(sobre)
+    if sobre.meta.get("sin_js"):
+        overrides["sin_js"] = True
 
     # La página la mandó la extensión de Chrome (con lo que el navegador ya veía): no se va a
     # buscar. Sin rastreo ni paginado: es esa página y nada más.
@@ -533,7 +553,78 @@ def _gather(sobre: Sobre, deps: PipelineDeps) -> list[FetchResult]:
             _poner_de_la_pagina(sobre, deps, "tree", build_tree(items))
             return [it.result for it in items]
         return items
-    return [deps.fetch(url, tier_hint, **overrides)]
+    try:
+        return [deps.fetch(url, tier_hint, **overrides)]
+    except SinTexto:
+        otra = _sin_javascript(sobre, deps, url) if _releible(sobre) else None
+        if otra is None:
+            raise
+        return [otra[0]]
+
+
+def _releible(sobre: Sobre) -> bool:
+    """¿Se puede volver a pedir la página de otra manera? No si la mandó la extensión, si es una
+    copia archivada o si lo que muestra depende de lo que se hizo en el navegador."""
+    return not any(sobre.meta.get(k) for k in
+                   ("html_provisto", "archivada", "paginate", "actions", "login", "session"))
+
+
+def _pedir_sin_js(sobre: Sobre, deps: PipelineDeps, url: str,
+                  tier: int | None = None) -> tuple[FetchResult, str] | None:
+    """(página, markdown) leyendo `url` sin JavaScript, o None si no trajo nada para leer."""
+    try:
+        r = deps.fetch(url, tier, **(_job_overrides(sobre) | {"sin_js": True}))
+        if r.status_code >= 400 or r.meta.get("necesita_js"):
+            return None
+        md = _to_markdown(r, deps)[0]
+    except (FetchError, ExtractError, SSRFError):
+        return None
+    return (r, md) if md.strip() else None
+
+
+def _sin_javascript(sobre: Sobre, deps: PipelineDeps, url: str,
+                    probados: list[str] | None = None) -> tuple[FetchResult, str] | None:
+    """El navegador trajo la página sin texto: se prueba sin JavaScript antes de dar un error."""
+    if sobre.meta.get("sin_js"):
+        return None
+    _report(deps, sobre, "Vino sin texto: probando sin JavaScript…")
+    # Los tiers sin navegador que ya fallaron en este pedido no se repiten.
+    otra = _pedir_sin_js(sobre, deps, url,
+                         2 if any(p.startswith("t0") for p in probados or []) else None)
+    if otra is not None:
+        _avisar(sobre, "sin_js")
+    return otra
+
+
+def _leer_una(sobre: Sobre, deps: PipelineDeps, pagina: FetchResult) -> tuple[FetchResult, str, bool]:
+    """Una página suelta → (página, markdown, si salió de una versión más completa).
+
+    Antes de dar un error por falta de texto la pide sin JavaScript. Y si hace falta (no hay
+    texto, el sitio la marca para suscriptores o se pidió sin JavaScript), mira la versión para
+    imprimir o AMP que anuncie la página, y se la queda sólo si es bastante más larga."""
+    error: ExtractError | None = None
+    try:
+        md, mejoro = _to_markdown(pagina, deps)
+    except ExtractError as e:
+        md, mejoro, error = "", False, e
+    if not _releible(sobre) or not _looks_like_html(pagina.content_type, pagina.text):
+        if error is not None:
+            raise error
+        return pagina, md, mejoro
+    if error is not None and (pagina.tier or 0) >= 2:
+        otra = _sin_javascript(sobre, deps, str(sobre.source_url), pagina.meta.get("escalation"))
+        if otra is not None:
+            (pagina, md), error = otra, None
+    if error is not None or sobre.meta.get("sin_js") or muro_de_pago(pagina.text):
+        for direccion in anunciadas(pagina.text, pagina.url):
+            _report(deps, sobre, "Probando la versión para imprimir o AMP…")
+            otra = _pedir_sin_js(sobre, deps, direccion)
+            if otra is not None and len(otra[1].split()) > len(md.split()) * 1.2 + 60:
+                _avisar(sobre, "otra_version")
+                return pagina, otra[1], False
+    if error is not None:
+        raise error
+    return pagina, md, mejoro
 
 
 def _json_branch(sobre: Sobre, combined_md: str, deps: PipelineDeps) -> None:
@@ -1014,10 +1105,15 @@ def process_job(sobre: Sobre, deps: PipelineDeps) -> Sobre:
 
         _report(deps, sobre, "Convirtiendo a markdown…")
         sections, completas = [], 0
-        for p in pages:
-            md, mejoro = _to_markdown(p, deps)
-            sections.append((p.url, md))
-            completas += mejoro
+        if len(pages) == 1:
+            first, md, completas = _leer_una(sobre, deps, first)
+            pages, sections = [first], [(first.url, md)]
+            sobre.tier_usado = FetchTier(first.tier) if first.tier is not None else sobre.tier_usado
+        else:
+            for p in pages:
+                md, mejoro = _to_markdown(p, deps)
+                sections.append((p.url, md))
+                completas += mejoro
         if completas:
             _avisar(sobre, "version_completa")
         elif len(pages) == 1 and not sobre.meta.get("archivada") and muro_de_pago(first.text):

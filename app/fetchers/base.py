@@ -22,6 +22,10 @@ class TierError(FetchError):
     contestan 403, directamente cortan), o el browser no levantó. Escalá."""
 
 
+class SinTexto(TierError):
+    """La página abrió, pero sin nada para leer."""
+
+
 class BlockedError(FetchError):
     """El destino bloqueó este tier (403/429 anti-bot, WAF, contenido vacío). Escalá."""
 
@@ -69,18 +73,20 @@ def motivo(e: BaseException) -> str:
     return codigo.group(1) if codigo else nombre
 
 
-def cookies_para(url: str, origen: str, cookies: dict | None) -> dict:
-    """Las cookies del trabajo, sólo si `url` es del mismo sitio que se pidió: una redirección a
-    otro dominio no se lleva la sesión."""
-    if not cookies:
-        return {}
+def mismo_sitio(url: str, origen: str) -> bool:
+    """¿`url` es del sitio de `origen`? El mismo dominio, con o sin `www.`, o uno adentro del otro."""
     a = (urlsplit(url).hostname or "").lower()
     b = (urlsplit(origen).hostname or "").lower()
     b = b.removeprefix("www.")
-    if a.removeprefix("www.") == b or a.endswith("." + b) or (
-            b.count(".") > 1 and b.endswith("." + a.removeprefix("www."))):
-        return dict(cookies)
-    return {}
+    a = a.removeprefix("www.")
+    return bool(a and b) and (
+        a == b or a.endswith("." + b) or (b.count(".") > 1 and b.endswith("." + a)))
+
+
+def cookies_para(url: str, origen: str, cookies: dict | None) -> dict:
+    """Las cookies del trabajo, sólo si `url` es del mismo sitio que se pidió: una redirección a
+    otro dominio no se lleva la sesión."""
+    return dict(cookies) if cookies and mismo_sitio(url, origen) else {}
 
 
 @dataclass
@@ -114,6 +120,7 @@ class FetchContext:
     session_name: str = ""            # nombre de la sesión de browser a reusar/guardar
     session_owner: str = ""           # dueño (namespacea la sesión; lo pone el server)
     session_store: object | None = None  # BrowserSessionStore, inyectado por el router
+    sin_js: bool = False              # el navegador abre la página con JavaScript apagado
 
 
 @dataclass

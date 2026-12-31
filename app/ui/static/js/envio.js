@@ -96,7 +96,8 @@ function armarTrabajo(vista) {
     privacy_mode: form.privacy_mode.value,
     output_format: form.output_format.value,
   };
-  if (form.tier.value !== "") payload.tier_hint = parseInt(form.tier.value, 10);
+  if (form.tier.value === "sinjs") { if (vista !== "redes") payload.sin_js = true; }   // las redes lo necesitan
+  else if (form.tier.value !== "") payload.tier_hint = parseInt(form.tier.value, 10);
   const pxUrl = proxyCanonical();
   if (pxUrl) payload.proxy = pxUrl;
   if (form.captcha_api_url.value.trim() && form.captcha_api_key.value.trim()) {
@@ -163,7 +164,7 @@ function cargarPedido(p) {
   if (/^proton:/.test(p.proxy || "")) { form.proxy.value = p.proxy; updateProxyChip(); }   // no es un secreto
   elegir(form.privacy_mode, p.privacy_mode, form.privacy_mode.value);
   elegir(form.output_format, p.output_format, "markdown");
-  elegir(form.tier, p.tier_hint != null ? p.tier_hint : "", "");
+  elegir(form.tier, p.sin_js ? "sinjs" : p.tier_hint != null ? p.tier_hint : "", "");
   form.session.value = p.session || "";
   marcar(form.capture_api, p.capture_api);
   if (actsEl) {

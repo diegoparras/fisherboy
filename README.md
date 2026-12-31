@@ -121,7 +121,8 @@ curl http://localhost:8000/api/jobs/<job_id>
 ```
 
 Job fields: `url`, `rol`, `privacy_mode` (`opaco`/`reversible`/`directo`), `output_format`
-(`markdown`/`llms_txt`/`json`), `tier_hint` (0–3), `crawl_depth`, `max_pages`, `paginate`,
+(`markdown`/`llms_txt`/`json`), `tier_hint` (0–3), `sin_js` (read the page without
+running JavaScript), `crawl_depth`, `max_pages`, `paginate`,
 `capture_api`, `tarantula`, `extract_schema` (for `json`), `proxy`, `cookies`, `callback_url`, `archivada` (read the
 Internet Archive copy instead of the page).
 

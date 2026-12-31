@@ -3,9 +3,23 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 Versionado semántico. Cada versión publicada tiene su sección: sin ella, el CI no publica.
 
-## [2.2.2] - 2026-12-31
+## [2.3.0] - 2026-12-31
+
+### Agregado
+- **«Sin JavaScript», en la lista de tiers.** Lee la página sin ejecutar nada: primero sin
+  navegador (tiers 0 y 1) y después con el navegador propio y JavaScript apagado. Sirve cuando el
+  texto está en la página y un script lo tapa o lo borra. En la API y el MCP: `sin_js`.
+- Si el navegador trae una página sin texto, Fisherboy la prueba solo sin JavaScript antes de dar
+  un error.
+- La versión para imprimir o AMP, cuando la página la anuncia: se mira si no hay texto, si el sitio
+  la marca para suscriptores o si pediste leer sin JavaScript, y se usa si es más completa.
 
 ### Arreglado
+- **El tier que elegís ahora se respeta.** Fisherboy recuerda una semana qué tier anduvo en cada
+  sitio, y eso le ganaba al que elegías: pedir el 0 en un sitio que había quedado en 3 no hacía
+  nada. Además, si desde el recordado no se puede, prueba los de abajo, y una página vacía ya no
+  cuenta como que anduvo.
+- El navegador de último recurso (con nodriver instalado) no llevaba las cookies del trabajo.
 - **El navegador en la nube ignoraba lo que elegías.** Con Cloudflare prendido, un trabajo que
   llegaba al navegador (tier 3) salía por la red de Cloudflare aunque hubieras elegido un proxy o
   un país de Proton, y sin tus cookies, acciones ni sesión. Ahora esos trabajos usan el navegador

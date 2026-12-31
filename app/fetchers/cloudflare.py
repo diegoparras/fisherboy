@@ -33,6 +33,7 @@ from .base import (
     FetchContext,
     FetchError,
     FetchResult,
+    SinTexto,
     TierError,
 )
 
@@ -136,7 +137,7 @@ class CloudflareBrowserFetcher:
         if klass == "blocked":
             raise BlockedError(f"Bloqueado en el navegador en la nube ({signal}).", signal=signal)
         if captcha.sin_texto(html):
-            raise TierError("La página llegó sin texto al navegador en la nube.")
+            raise SinTexto("La página llegó sin texto al navegador en la nube.")
         content = html.encode("utf-8", "replace")
         return FetchResult(
             url=url, status_code=status, content=content, text=html,

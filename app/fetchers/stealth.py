@@ -22,6 +22,7 @@ from .base import (
     FetchContext,
     FetchError,
     FetchResult,
+    SinTexto,
     TierError,
     motivo,
 )
@@ -43,8 +44,11 @@ class StealthFetcher:
 
     def _abrir(self, page, url: str, ctx: FetchContext) -> tuple:
         """Abre la página y la deja asentar, mirándola mientras tanto. → (respuesta, instantes)"""
-        instantes = Instantes(page, activo=not ctx.actions, max_bytes=ctx.max_bytes)
+        # Sin JavaScript nada la recorta ni carga más: no hay instantes que mirar ni que esperar.
+        instantes = Instantes(page, activo=not (ctx.actions or ctx.sin_js), max_bytes=ctx.max_bytes)
         resp = instantes.abrir(url, timeout_s=ctx.timeout_s, hasta="domcontentloaded")
+        if ctx.sin_js:
+            return resp, instantes
         instantes.esperar(ctx.settle_s * 1000)            # deja asentar el JS
         if ctx.scroll:
             for _ in range(4):
@@ -63,7 +67,7 @@ class StealthFetcher:
         from camoufox.sync_api import Camoufox
 
         with Camoufox(headless=ctx.headless, proxy=salida.proxy, humanize=True, locale=ctx.locale) as browser:
-            page = browser.new_page()
+            page = browser.new_page(**({"java_script_enabled": False} if ctx.sin_js else {}))
             # Camoufox arma su propio contexto endurecido en new_page(); crear uno a mano
             # perdería ese fingerprint. Por eso la sesión se restaura inyectando las cookies
             # (que es lo que sostiene un login) en vez de con storage_state completo.
@@ -93,7 +97,8 @@ class StealthFetcher:
         with sync_playwright() as p:
             browser = p.chromium.launch(**launch)
             opts = {"user_agent": ua_del_browser(browser, ctx.user_agent), "locale": ctx.locale,
-                    "viewport": {"width": 1920, "height": 1080}}
+                    "viewport": {"width": 1920, "height": 1080},
+                    "java_script_enabled": not ctx.sin_js}
             state = session_state(ctx)      # sesión guardada → arranca ya logueado
             if state:
                 opts["storage_state"] = state
@@ -154,6 +159,9 @@ class StealthFetcher:
                 raise CaptchaError(f"CAPTCHA {signal} en tier 2.", vendor=signal)
         if klass == "blocked":
             raise BlockedError(f"Bloqueado en tier 2 ({signal}).", signal=signal)
+
+        if ctx.sin_js and (captcha.sin_texto(html) or captcha.necesita_js(html, "text/html")):
+            raise SinTexto("La página no trae texto con JavaScript apagado.")
 
         result = FetchResult(
             url=final,

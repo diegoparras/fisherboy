@@ -72,7 +72,8 @@ class JobRequest(BaseModel):
     max_posts: int = Field(default=100, ge=1, le=2000)   # tope de publicaciones a extraer
     social_debug: bool = False            # guardar una muestra de lo que devolvio la red (depurar)
     tarantula: bool = False               # araña profunda: captura el API de CADA nodo (árbol de datos)
-    tier_hint: FetchTier | None = None
+    tier_hint: FetchTier | None = None    # desde qué tier empezar; manda sobre lo recordado del sitio
+    sin_js: bool = False                  # leer sin ejecutar JavaScript, tampoco en el navegador
     callback_url: HttpUrl | None = None
     # Overrides por job (panel Avanzado de la UI): para cuando nada más sirve.
     proxy: str | None = None              # el de este job: URL, guardado:<nombre> o proton:<país>
@@ -98,6 +99,7 @@ class LoteRequest(BaseModel):
     extract_schema: dict | None = None
     capture_api: bool = False
     tier_hint: FetchTier | None = None
+    sin_js: bool = False
     callback_url: HttpUrl | None = None
     proxy: str | None = None
     captcha_api_url: str | None = None

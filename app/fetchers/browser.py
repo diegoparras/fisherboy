@@ -27,6 +27,7 @@ from .base import (
     FetchContext,
     FetchError,
     FetchResult,
+    SinTexto,
     TierError,
     motivo,
 )
@@ -100,7 +101,8 @@ class BrowserFetcher:
         with sync_playwright() as p:
             browser = p.chromium.launch(**launch)
             opts = {"user_agent": ua_del_browser(browser, ctx.user_agent), "locale": ctx.locale,
-                    "viewport": {"width": 1920, "height": 1080}}
+                    "viewport": {"width": 1920, "height": 1080},
+                    "java_script_enabled": not ctx.sin_js}
             state = session_state(ctx)      # sesión guardada → arranca ya logueado
             if state:
                 opts["storage_state"] = state
@@ -110,10 +112,12 @@ class BrowserFetcher:
                     {"name": k, "value": str(v), "url": url} for k, v in ctx.cookies.items()
                 ])
             page = context.new_page()
-            instantes = Instantes(page, activo=not ctx.actions, max_bytes=ctx.max_bytes)
-            resp = instantes.abrir(url, timeout_s=ctx.timeout_s, hasta="networkidle")
-            instantes.esperar(ctx.settle_s * 1000)
-            if ctx.scroll:
+            instantes = Instantes(page, activo=not (ctx.actions or ctx.sin_js), max_bytes=ctx.max_bytes)
+            resp = instantes.abrir(url, timeout_s=ctx.timeout_s,
+                                   hasta="domcontentloaded" if ctx.sin_js else "networkidle")
+            if not ctx.sin_js:
+                instantes.esperar(ctx.settle_s * 1000)
+            if ctx.scroll and not ctx.sin_js:
                 for _ in range(4):
                     page.mouse.wheel(0, 600)
                     instantes.esperar(500)
@@ -133,9 +137,10 @@ class BrowserFetcher:
         resolve_and_validate(url, allow_private=ctx.allow_private)
 
         # nodriver es el más indetectable, pero NO habla la API de Playwright: no sabe correr
-        # acciones ni restaurar una sesión. Si el job pide cualquiera de las dos, Playwright
-        # gana; para el fetch simple se mantiene el orden de siempre (nodriver primero).
-        needs_pw = bool(ctx.actions or ctx.session_name)
+        # acciones, restaurar una sesión, llevar cookies ni apagar JavaScript. Si el job pide algo
+        # de eso, Playwright gana; para el fetch simple se mantiene el orden de siempre (nodriver
+        # primero).
+        needs_pw = bool(ctx.actions or ctx.session_name or ctx.cookies or ctx.sin_js)
         # Tampoco sabe mandarle usuario y clave a un proxy.
         con_clave = "@" in (ctx.proxy or "")
         with salida_vigilada(proxy=ctx.proxy, allow_private=ctx.allow_private) as salida:
@@ -143,7 +148,8 @@ class BrowserFetcher:
                 if _has("nodriver") and not ((needs_pw or con_clave) and _has("playwright")):
                     if needs_pw:
                         raise FetchError(
-                            "Las acciones de browser necesitan Playwright y no está instalado."
+                            "Las acciones, las sesiones, las cookies y abrir sin JavaScript "
+                            "necesitan Playwright, y no está instalado."
                         )
                     html, status, headers, final, outcome = self._render_nodriver(url, ctx, salida)
                 elif _has("playwright"):
@@ -177,6 +183,9 @@ class BrowserFetcher:
                 raise CaptchaError(f"CAPTCHA {signal} en tier 3 (último recurso).", vendor=signal)
         if klass == "blocked":
             raise BlockedError(f"Bloqueado en tier 3 ({signal}).", signal=signal)
+
+        if ctx.sin_js and (captcha.sin_texto(html) or captcha.necesita_js(html, "text/html")):
+            raise SinTexto("La página no trae texto con JavaScript apagado.")
 
         result = FetchResult(
             url=final,

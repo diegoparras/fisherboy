@@ -18,7 +18,10 @@ Reglas de escalado:
 
 Cachea el tier que ganó por dominio (Redis con TTL, o memoria): la próxima URL del
 mismo sitio arranca directo en el tier que ya sabemos que funciona, sin pagar el
-escalado de nuevo.
+escalado de nuevo. Es una ayuda, no una regla: el tier elegido a mano manda, y si desde el
+recordado no se puede, se prueban también los de abajo.
+
+SIN JAVASCRIPT (`sin_js`): los tiers 0 y 1 y, si no pueden, un navegador con JavaScript apagado.
 """
 from __future__ import annotations
 
@@ -26,6 +29,7 @@ from urllib.parse import urlsplit
 
 from ..cancelacion import revisar
 from ..logging import get_logger
+from ..net import captcha
 from ..net.captcha import CaptchaSolver, NoopSolver
 from ..net.proxies import ProxyPool
 from .base import (
@@ -156,11 +160,14 @@ class TierRouter:
         actions: list | None = None,
         session_name: str = "",
         session_owner: str = "",
+        sin_js: bool = False,
     ) -> FetchResult:
-        domain = _domain(url)
-        cached = self.cache.get(domain)
+        """`tier_hint` es el piso, y manda sobre el tier recordado para el sitio. Con `sin_js` se
+        prueban los tiers que no ejecutan JavaScript y después un navegador que lo tiene apagado."""
+        a_mano = sin_js or tier_hint is not None
+        cached = None if a_mano else self.cache.get(_domain(url))
         cap = self.max_tier if max_tier_override is None else min(self.max_tier, int(max_tier_override))
-        start = min(max(int(tier_hint or 0), int(cached or 0)), cap)
+        start = min(int((tier_hint if a_mano else cached) or 0), cap)
         # Un click no se puede hacer con httpx: si el job trae acciones (o quiere reusar una
         # sesión de browser), el piso es el tier 2. Sin esto el router resolvería la URL con un
         # fetch estático y las acciones se perderían en silencio.
@@ -175,8 +182,9 @@ class TierRouter:
         if not chain:
             chain = self._eligible(start)[:1]
         # El navegador en la nube sale por su red y no lleva nada del trabajo. Si se eligió un
-        # proxy, cookies, acciones o una sesión, usarlo sería ignorarlos en silencio.
-        if proxy_override or cookies_override or actions or session_name:
+        # proxy, cookies, acciones, una sesión o sin JavaScript, usarlo sería ignorarlos en
+        # silencio.
+        if proxy_override or cookies_override or actions or session_name or sin_js:
             propios = [f for f in chain if not getattr(f, "remoto", False)]
             if chain and not propios:
                 piso = 2 if actions or session_name else 0
@@ -187,11 +195,51 @@ class TierRouter:
                         "El navegador en la nube no puede usar el proxy, las cookies ni las "
                         "acciones del trabajo, y este servidor no tiene navegador propio.")
             chain = propios
+        if sin_js:      # con JavaScript apagado, un navegador trae lo mismo que otro
+            chain = [f for f in chain if f.tier < 2] + [f for f in chain if f.tier >= 2][:1]
         if not chain:
             raise FetchError("No hay ningún tier de fetch disponible.")
 
-        last_exc: Exception | None = None
+        def armar_ctx(proxy: str | None) -> FetchContext:
+            ctx = self._build_ctx(proxy)
+            ctx.sin_js = sin_js
+            if solver_override is not None:
+                ctx.solver = solver_override
+            if cookies_override:
+                ctx.cookies = cookies_override
+            if actions:
+                ctx.actions = actions
+            if session_name:
+                ctx.session_name = session_name
+                ctx.session_owner = session_owner
+            return ctx
+
         escalation: list[str] = []
+        # Ojo: si el tier lo forzaron las acciones (no un bloqueo del sitio), NO se cachea. Si
+        # no, un solo job con clicks dejaría a todo el dominio arrancando en browser para siempre
+        # — caro y sin motivo. Elegido a mano tampoco: es lo que quiso el trabajo, no lo que
+        # necesita el sitio.
+        cachear = not (actions or session_name or a_mano)
+        result, last_exc = self._recorrer(url, chain, armar_ctx, proxy_override, escalation, cachear)
+        if result is None and cached and not (actions or session_name):
+            # Se arrancó arriba por lo que anduvo otra vez. Los de abajo no se probaron.
+            abajo = [f for f in self._eligible(0) if f.tier < start and not (
+                getattr(f, "remoto", False) and (proxy_override or cookies_override))]
+            if abajo:
+                result, _ = self._recorrer(url, abajo, armar_ctx, proxy_override, escalation, cachear)
+        if result is not None:
+            return result
+        log.info("fetch agotó todos los tiers", extra={"url": url, "escalation": escalation})
+        if last_exc is not None:
+            raise last_exc
+        raise FetchError("Todos los tiers de fetch se agotaron.")
+
+    def _recorrer(self, url: str, chain: list, armar_ctx, proxy_override: str | None,
+                  escalation: list[str], cachear: bool) -> tuple[FetchResult | None, Exception | None]:
+        """Prueba los fetchers en orden. → (resultado, None) o (None, por qué no pudo el último).
+        Un error que otro tier no arregla (un 404) se levanta."""
+        domain = _domain(url)
+        last_exc: Exception | None = None
         cascara: FetchResult | None = None      # lo que vino sin el contenido que pone el JS
 
         for fetcher in chain:
@@ -201,29 +249,20 @@ class TierRouter:
                 revisar()       # ¿lo cancelaron? Cada intento puede tardar minutos
                 # Override por job (UI Avanzado): proxy fijo, sin rotar el pool.
                 proxy = proxy_override or self.proxies.acquire(domain=domain)
-                ctx = self._build_ctx(proxy)
-                if solver_override is not None:
-                    ctx.solver = solver_override
-                if cookies_override:
-                    ctx.cookies = cookies_override
-                if actions:
-                    ctx.actions = actions
-                if session_name:
-                    ctx.session_name = session_name
-                    ctx.session_owner = session_owner
+                ctx = armar_ctx(proxy)
                 try:
                     result = fetcher.fetch(url, ctx)
                     self.proxies.report_success(proxy)
+                    if ctx.sin_js:
+                        result.meta["sin_js"] = True
                     if result.meta.get("necesita_js") and fetcher.tier < 2:
                         cascara = result
                         escalation.append(f"t{fetcher.tier}:js")
                         result.meta.update({"escalation": escalation, "tier_name": fetcher.name,
                                             "proxy_attempts": attempt + 1})
                         break
-                    # Ojo: si el tier lo forzaron las acciones (no un bloqueo del sitio), NO se
-                    # cachea. Si no, un solo job con clicks dejaría a todo el dominio arrancando
-                    # en browser para siempre — caro y sin motivo.
-                    if not (actions or session_name):
+                    # Un navegador que no trajo ni una palabra no «anduvo»: que no se recuerde.
+                    if cachear and not (fetcher.tier >= 2 and captcha.sin_texto(result.text)):
                         self.cache.set(domain, fetcher.tier)
                     result.meta.update(
                         {"escalation": escalation, "tier_name": fetcher.name,
@@ -233,9 +272,9 @@ class TierRouter:
                         "fetch ok",
                         extra={"url": url, "tier": fetcher.tier, "tier_name": fetcher.name,
                                "proxied": bool(proxy) and not getattr(fetcher, "remoto", False),
-                               "escalation": escalation},
+                               "sin_js": ctx.sin_js, "escalation": escalation},
                     )
-                    return result
+                    return result, None
 
                 except CaptchaError as e:
                     last_exc = e
@@ -273,11 +312,7 @@ class TierRouter:
         if cascara is not None:
             log.info("fetch sin JS: queda la página como vino",
                      extra={"url": url, "tier": cascara.tier, "escalation": escalation})
-            return cascara
-        log.info("fetch agotó todos los tiers", extra={"url": url, "escalation": escalation})
-        if last_exc is not None:
-            raise last_exc
-        raise FetchError("Todos los tiers de fetch se agotaron.")
+        return cascara, None if cascara is not None else last_exc
 
 
 # ---------------------------------------------------------------------------
