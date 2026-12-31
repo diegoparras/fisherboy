@@ -104,7 +104,7 @@ class Settings:
 
         # Browser tiers (2/3): stealth. headless=False es menos detectable pero necesita
         # display (en server usar xvfb o dejar True). settle = espera tras cargar; scroll
-        # dispara contenido lazy. UA realista.
+        # dispara contenido lazy.
         self.browser_headless = (
             (e.get("BROWSER_HEADLESS", "1") or "1").strip().lower() in ("1", "true", "yes", "on")
         )
@@ -112,11 +112,9 @@ class Settings:
         self.browser_scroll = (
             (e.get("BROWSER_SCROLL", "1") or "1").strip().lower() in ("1", "true", "yes", "on")
         )
-        self.browser_user_agent = e.get(
-            "BROWSER_USER_AGENT",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-        )
+        # Vacío: cada tier se presenta con el suyo, que coincide con su TLS y su versión real
+        # (ver app/net/identidad.py). Fijarlo sólo sirve si un sitio pide uno en particular.
+        self.browser_user_agent = (e.get("BROWSER_USER_AGENT", "") or "").strip()
         self.browser_locale = e.get("BROWSER_LOCALE", "es-AR")
         # Sesión de agente (docs/AGENT.md): los únicos dominios a los que puede navegar. El
         # request puede ACOTAR esta lista, nunca ampliarla. Vacía = la sesión de agente se apaga.

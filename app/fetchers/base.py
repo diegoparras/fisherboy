@@ -9,10 +9,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
+from urllib.parse import urlsplit
 
 
 class FetchError(Exception):
     """No se pudo traer la URL (red, status, tamaño, redirects). No escala por sí solo."""
+
+
+class TierError(FetchError):
+    """Este tier no pudo, pero otro puede: el sitio cortó la conexión (hay anti-bots que no
+    contestan 403, directamente cortan), o el browser no levantó. Escalá."""
 
 
 class BlockedError(FetchError):
@@ -31,6 +37,20 @@ class CaptchaError(BlockedError):
         self.vendor = vendor
 
 
+def cookies_para(url: str, origen: str, cookies: dict | None) -> dict:
+    """Las cookies del trabajo, sólo si `url` es del mismo sitio que se pidió: una redirección a
+    otro dominio no se lleva la sesión."""
+    if not cookies:
+        return {}
+    a = (urlsplit(url).hostname or "").lower()
+    b = (urlsplit(origen).hostname or "").lower()
+    b = b.removeprefix("www.")
+    if a.removeprefix("www.") == b or a.endswith("." + b) or (
+            b.count(".") > 1 and b.endswith("." + a.removeprefix("www."))):
+        return dict(cookies)
+    return {}
+
+
 @dataclass
 class FetchContext:
     """Todo lo que un fetcher necesita por intento, inyectado por el router."""
@@ -39,6 +59,7 @@ class FetchContext:
     max_bytes: int = 10 * 1024 * 1024
     max_redirects: int = 5
     allow_private: bool = False
+    # Vacío = cada tier se presenta como lo que es (ver app/net/identidad.py).
     user_agent: str = (
         "Mozilla/5.0 (compatible; Fisherboy/1.0; +https://github.com/diegoparras/fisherboy)"
     )

@@ -17,9 +17,18 @@ el override de proxy/solver por job desde la UI. Esto sube la vara, no garantiza
 from __future__ import annotations
 
 from ..net import captcha
-from ..security.ssrf import resolve_and_validate
+from ..net.identidad import ua_del_browser
+from ..security.salida import Salida, salida_vigilada
+from ..security.ssrf import SSRFError, resolve_and_validate
 from .actions import persist_session, run_actions, session_state
-from .base import BlockedError, CaptchaError, FetchContext, FetchError, FetchResult
+from .base import (
+    BlockedError,
+    CaptchaError,
+    FetchContext,
+    FetchError,
+    FetchResult,
+    TierError,
+)
 
 
 def _has(mod: str) -> bool:
@@ -29,7 +38,7 @@ def _has(mod: str) -> bool:
 
 
 def _stealth_args(ctx: FetchContext) -> list[str]:
-    args = [
+    return [
         "--window-size=1920,1080",
         "--disable-blink-features=AutomationControlled",
         "--disable-features=IsolateOrigins,site-per-process,AutomationControlled",
@@ -38,9 +47,6 @@ def _stealth_args(ctx: FetchContext) -> list[str]:
         "--disable-infobars",
         f"--lang={ctx.locale}",
     ]
-    if ctx.proxy:
-        args.append(f"--proxy-server={ctx.proxy}")
-    return args
 
 
 class BrowserFetcher:
@@ -50,13 +56,18 @@ class BrowserFetcher:
     def available(self) -> bool:
         return _has("nodriver") or _has("playwright")
 
-    def _render_nodriver(self, url: str, ctx: FetchContext) -> tuple[str, int, dict, str]:
+    def _render_nodriver(self, url: str, ctx: FetchContext, salida: Salida):
         import asyncio
 
         import nodriver as uc
 
+        args = _stealth_args(ctx)
+        if salida.proxy:
+            # `<-loopback>`: sin eso Chrome va directo a 127.0.0.1 y a 169.254/16.
+            args += [f"--proxy-server={salida.proxy['server']}", "--proxy-bypass-list=<-loopback>"]
+
         async def _run() -> tuple[str, str]:
-            browser = await uc.start(headless=ctx.headless, browser_args=_stealth_args(ctx))
+            browser = await uc.start(headless=ctx.headless, browser_args=args)
             page = await browser.get(url)
             await page.sleep(ctx.settle_s)            # deja asentar el JS / anti-bot
             if ctx.scroll:                            # dispara contenido lazy
@@ -78,15 +89,15 @@ class BrowserFetcher:
             loop.close()
         return html, 200, {}, final, None
 
-    def _render_playwright(self, url: str, ctx: FetchContext):
+    def _render_playwright(self, url: str, ctx: FetchContext, salida: Salida):
         from playwright.sync_api import sync_playwright
 
         launch = {"headless": ctx.headless, "args": _stealth_args(ctx)}
-        if ctx.proxy:
-            launch["proxy"] = {"server": ctx.proxy}
+        if salida.proxy:
+            launch["proxy"] = salida.proxy
         with sync_playwright() as p:
             browser = p.chromium.launch(**launch)
-            opts = {"user_agent": ctx.user_agent, "locale": ctx.locale,
+            opts = {"user_agent": ua_del_browser(browser, ctx.user_agent), "locale": ctx.locale,
                     "viewport": {"width": 1920, "height": 1080}}
             state = session_state(ctx)      # sesión guardada → arranca ya logueado
             if state:
@@ -121,21 +132,26 @@ class BrowserFetcher:
         # acciones ni restaurar una sesión. Si el job pide cualquiera de las dos, Playwright
         # gana; para el fetch simple se mantiene el orden de siempre (nodriver primero).
         needs_pw = bool(ctx.actions or ctx.session_name)
-        try:
-            if _has("nodriver") and not (needs_pw and _has("playwright")):
-                if needs_pw:
-                    raise FetchError(
-                        "Las acciones de browser necesitan Playwright y no está instalado."
-                    )
-                html, status, headers, final, outcome = self._render_nodriver(url, ctx)
-            elif _has("playwright"):
-                html, status, headers, final, outcome = self._render_playwright(url, ctx)
-            else:  # pragma: no cover
-                raise FetchError("tier 3 no disponible: instalá nodriver o playwright.")
-        except FetchError:
-            raise
-        except Exception as e:  # noqa: BLE001
-            raise FetchError(f"Fallo de browser en tier 3: {type(e).__name__}.") from e
+        # Tampoco sabe mandarle usuario y clave a un proxy.
+        con_clave = "@" in (ctx.proxy or "")
+        with salida_vigilada(proxy=ctx.proxy, allow_private=ctx.allow_private) as salida:
+            try:
+                if _has("nodriver") and not ((needs_pw or con_clave) and _has("playwright")):
+                    if needs_pw:
+                        raise FetchError(
+                            "Las acciones de browser necesitan Playwright y no está instalado."
+                        )
+                    html, status, headers, final, outcome = self._render_nodriver(url, ctx, salida)
+                elif _has("playwright"):
+                    html, status, headers, final, outcome = self._render_playwright(url, ctx, salida)
+                else:  # pragma: no cover
+                    raise FetchError("tier 3 no disponible: instalá nodriver o playwright.")
+            except (FetchError, SSRFError):
+                raise
+            except Exception as e:  # noqa: BLE001
+                salida.revisar()
+                raise TierError(f"Fallo de browser en tier 3: {type(e).__name__}.") from e
+            salida.revisar(final)
 
         resolve_and_validate(final, allow_private=ctx.allow_private)
         # Acción no opcional que falló = la página no quedó como el usuario pidió. Falla claro

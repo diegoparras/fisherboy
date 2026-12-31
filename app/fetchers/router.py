@@ -9,6 +9,10 @@ Reglas de escalado:
   `proxy_attempts`; si sigue bloqueado, sube de tier.
 - CAPTCHA: un proxy no lo arregla; sube de tier directo (un browser previene o, en
   último recurso, el solver lo resuelve).
+- EL TIER NO PUDO (el sitio corta la conexión, el browser no levanta): sube de tier. Hay
+  anti-bots que en vez de contestar 403 cortan el handshake.
+- PÁGINA VACÍA que se arma con JavaScript: sube a un tier que lo ejecute. Si ninguno puede,
+  se entrega lo que había, marcado con `necesita_js`.
 - ERROR real (404, tamaño, demasiados redirects): NO escala (subir no lo arregla).
   Si se usó proxy, reintenta una vez por si el proxy está muerto; si no, falla.
 
@@ -23,7 +27,14 @@ from urllib.parse import urlsplit
 from ..logging import get_logger
 from ..net.captcha import CaptchaSolver, NoopSolver
 from ..net.proxies import ProxyPool
-from .base import BlockedError, CaptchaError, FetchContext, FetchError, FetchResult
+from .base import (
+    BlockedError,
+    CaptchaError,
+    FetchContext,
+    FetchError,
+    FetchResult,
+    TierError,
+)
 from .browser import BrowserFetcher
 from .cloudflare import CloudflareBrowserFetcher
 from .static import StaticFetcher
@@ -167,8 +178,11 @@ class TierRouter:
 
         last_exc: Exception | None = None
         escalation: list[str] = []
+        cascara: FetchResult | None = None      # lo que vino sin el contenido que pone el JS
 
         for fetcher in chain:
+            if cascara is not None and fetcher.tier < 2:
+                continue                        # tampoco ejecuta JS: traería lo mismo
             for attempt in range(self.proxy_attempts):
                 # Override por job (UI Avanzado): proxy fijo, sin rotar el pool.
                 proxy = proxy_override or self.proxies.acquire(domain=domain)
@@ -185,6 +199,12 @@ class TierRouter:
                 try:
                     result = fetcher.fetch(url, ctx)
                     self.proxies.report_success(proxy)
+                    if result.meta.get("necesita_js") and fetcher.tier < 2:
+                        cascara = result
+                        escalation.append(f"t{fetcher.tier}:js")
+                        result.meta.update({"escalation": escalation, "tier_name": fetcher.name,
+                                            "proxy_attempts": attempt + 1})
+                        break
                     # Ojo: si el tier lo forzaron las acciones (no un bloqueo del sitio), NO se
                     # cachea. Si no, un solo job con clicks dejaría a todo el dominio arrancando
                     # en browser para siempre — caro y sin motivo.
@@ -215,15 +235,29 @@ class TierRouter:
                         break  # proxy fijo del job: rotar no ayuda → escalar tier
                     continue  # bloqueo por IP: probar otro proxy en el mismo tier
 
+                except TierError as e:
+                    last_exc = e
+                    escalation.append(f"t{fetcher.tier}:red")
+                    if proxy and not proxy_override:
+                        self.proxies.report_failure(proxy)
+                        continue  # quizás fue el proxy del pool: un reintento en este tier
+                    break         # este tier no puede; el siguiente quizás sí
+
                 except FetchError as e:
                     last_exc = e
                     escalation.append(f"t{fetcher.tier}:error")
+                    if cascara is not None:
+                        break     # hay algo para entregar: que un browser caído no lo tape
                     if proxy and not proxy_override:
                         self.proxies.report_failure(proxy)
                         continue  # quizás el proxy del pool está muerto: un reintento
                     # Error real (404, tamaño, redirects) o proxy fijo: subir no arregla.
                     raise
 
+        if cascara is not None:
+            log.info("fetch sin JS: queda la página como vino",
+                     extra={"url": url, "tier": cascara.tier, "escalation": escalation})
+            return cascara
         log.info("fetch agotó todos los tiers", extra={"url": url, "escalation": escalation})
         if last_exc is not None:
             raise last_exc

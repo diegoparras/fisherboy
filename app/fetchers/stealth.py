@@ -12,9 +12,18 @@ está instalado, `available()` es False y el router salta este tier.
 from __future__ import annotations
 
 from ..net import captcha
-from ..security.ssrf import resolve_and_validate
+from ..net.identidad import ua_del_browser
+from ..security.salida import Salida, salida_vigilada
+from ..security.ssrf import SSRFError, resolve_and_validate
 from .actions import persist_session, run_actions, session_state
-from .base import BlockedError, CaptchaError, FetchContext, FetchError, FetchResult
+from .base import (
+    BlockedError,
+    CaptchaError,
+    FetchContext,
+    FetchError,
+    FetchResult,
+    TierError,
+)
 
 
 def _has(mod: str) -> bool:
@@ -44,11 +53,10 @@ class StealthFetcher:
         return run_actions(page, ctx.actions, allow_private=ctx.allow_private,
                            default_timeout_s=min(ctx.timeout_s, 30.0))
 
-    def _render_camoufox(self, url: str, ctx: FetchContext):
+    def _render_camoufox(self, url: str, ctx: FetchContext, salida: Salida):
         from camoufox.sync_api import Camoufox
 
-        proxy = {"server": ctx.proxy} if ctx.proxy else None
-        with Camoufox(headless=ctx.headless, proxy=proxy, humanize=True, locale=ctx.locale) as browser:
+        with Camoufox(headless=ctx.headless, proxy=salida.proxy, humanize=True, locale=ctx.locale) as browser:
             page = browser.new_page()
             # Camoufox arma su propio contexto endurecido en new_page(); crear uno a mano
             # perdería ese fingerprint. Por eso la sesión se restaura inyectando las cookies
@@ -70,15 +78,15 @@ class StealthFetcher:
             page.close()
             return html, status, headers, final, outcome
 
-    def _render_patchright(self, url: str, ctx: FetchContext):
+    def _render_patchright(self, url: str, ctx: FetchContext, salida: Salida):
         from patchright.sync_api import sync_playwright
 
         launch = {"headless": ctx.headless}
-        if ctx.proxy:
-            launch["proxy"] = {"server": ctx.proxy}
+        if salida.proxy:
+            launch["proxy"] = salida.proxy
         with sync_playwright() as p:
             browser = p.chromium.launch(**launch)
-            opts = {"user_agent": ctx.user_agent, "locale": ctx.locale,
+            opts = {"user_agent": ua_del_browser(browser, ctx.user_agent), "locale": ctx.locale,
                     "viewport": {"width": 1920, "height": 1080}}
             state = session_state(ctx)      # sesión guardada → arranca ya logueado
             if state:
@@ -103,17 +111,20 @@ class StealthFetcher:
     def fetch(self, url: str, ctx: FetchContext) -> FetchResult:
         resolve_and_validate(url, allow_private=ctx.allow_private)
 
-        try:
-            if _has("camoufox"):
-                html, status, headers, final, outcome = self._render_camoufox(url, ctx)
-            elif _has("patchright"):
-                html, status, headers, final, outcome = self._render_patchright(url, ctx)
-            else:  # pragma: no cover
-                raise FetchError("tier 2 no disponible: instalá camoufox o patchright.")
-        except FetchError:
-            raise
-        except Exception as e:  # noqa: BLE001
-            raise FetchError(f"Fallo de browser stealth en tier 2: {type(e).__name__}.") from e
+        with salida_vigilada(proxy=ctx.proxy, allow_private=ctx.allow_private) as salida:
+            try:
+                if _has("camoufox"):
+                    html, status, headers, final, outcome = self._render_camoufox(url, ctx, salida)
+                elif _has("patchright"):
+                    html, status, headers, final, outcome = self._render_patchright(url, ctx, salida)
+                else:  # pragma: no cover
+                    raise FetchError("tier 2 no disponible: instalá camoufox o patchright.")
+            except (FetchError, SSRFError):
+                raise
+            except Exception as e:  # noqa: BLE001
+                salida.revisar()
+                raise TierError(f"Fallo de browser stealth en tier 2: {type(e).__name__}.") from e
+            salida.revisar(final)
 
         resolve_and_validate(final, allow_private=ctx.allow_private)
         # Una acción no opcional que falló significa que la página no quedó en el estado que el

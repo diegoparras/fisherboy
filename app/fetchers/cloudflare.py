@@ -23,7 +23,7 @@ import time
 
 import httpx
 
-from .base import BlockedError, FetchContext, FetchError, FetchResult
+from .base import BlockedError, FetchContext, FetchError, FetchResult, TierError
 
 _API = "https://api.cloudflare.com/client/v4/accounts/{acct}/browser-rendering/content"
 REDIS_KEY = "fisherboy:cf"   # {"enabled": bool, "account_id": str, "api_token": str}
@@ -79,9 +79,10 @@ class CloudflareBrowserFetcher:
         # Cloudflare renderiza desde SU red: el proxy del pool (ctx.proxy) no aplica al render.
         body: dict = {
             "url": url,
-            "userAgent": ctx.user_agent,
             "gotoOptions": {"waitUntil": "networkidle2", "timeout": int(ctx.timeout_s * 1000)},
         }
+        if ctx.user_agent:      # vacío: el Chrome de Cloudflare se presenta como lo que es
+            body["userAgent"] = ctx.user_agent
         if ctx.headers:
             body["setExtraHTTPHeaders"] = dict(ctx.headers)
         endpoint = _API.format(acct=acct)
@@ -92,23 +93,23 @@ class CloudflareBrowserFetcher:
                 timeout=ctx.timeout_s + 15.0,   # margen sobre el timeout del render remoto
             )
         except httpx.HTTPError as e:
-            raise FetchError(f"cloudflare browser: {e}") from e
+            raise TierError(f"cloudflare browser: {e}") from e
 
         if r.status_code in (401, 403):
-            raise FetchError(f"cloudflare browser: credenciales o permiso inválidos ({r.status_code}). "
-                             "Revisá el Account ID y un token con permiso 'Browser Rendering - Edit'.")
+            raise TierError(f"cloudflare browser: credenciales o permiso inválidos ({r.status_code}). "
+                            "Revisá el Account ID y un token con permiso 'Browser Rendering - Edit'.")
         if r.status_code == 429:
             raise BlockedError("cloudflare browser: rate-limit de la cuenta", signal="cf:429")
 
         try:
             data = r.json()
         except json.JSONDecodeError as e:
-            raise FetchError(f"cloudflare browser: respuesta no-JSON ({r.status_code}).") from e
+            raise TierError(f"cloudflare browser: respuesta no-JSON ({r.status_code}).") from e
 
         if not data.get("success"):
             errs = data.get("errors") or []
             msg = "; ".join(x.get("message", "") for x in errs) or f"HTTP {r.status_code}"
-            raise FetchError(f"cloudflare browser: {msg}")
+            raise TierError(f"cloudflare browser: {msg}")
 
         html = data.get("result") or ""
         if not html.strip():
