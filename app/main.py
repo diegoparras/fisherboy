@@ -30,6 +30,7 @@ from .api import (
     sesion,
     sistema,
     trabajos,
+    vpn,
 )
 from .api.admision import armar_guardado
 from .api.contexto import Contexto
@@ -305,6 +306,7 @@ def create_app(
     agente.registrar(app, ctx)
     recetas.registrar(app, ctx)
     proxies.registrar(app, ctx)
+    vpn.registrar(app, ctx)
     copias.registrar(app, ctx)
     guardadas.registrar(app, ctx)
     login_pantalla.registrar_vnc(app, ctx)

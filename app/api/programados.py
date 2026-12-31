@@ -11,7 +11,7 @@
 
 El `pedido` (los mismos campos que `POST /api/jobs`) pasa por la puerta de admisión al
 guardarlo y otra vez cada vez que corre: lo que el rol no puede pedir, tampoco lo puede
-programar. Un programado no guarda secretos (proxy, cookies, login, CAPTCHA, acciones con
+programar. Un programado no guarda secretos (proxy propio, cookies, login, CAPTCHA, acciones con
 textos secretos): se rechaza diciendo cuál y qué usar en su lugar. El webhook se revisa como
 cualquier `callback_url`, se guarda cifrado y no vuelve en ninguna respuesta.
 

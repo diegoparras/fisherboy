@@ -99,6 +99,11 @@ class Settings:
         self.proxy_cooldown_s = float(e.get("PROXY_COOLDOWN_S", "120"))
         self.proxy_attempts = int(e.get("PROXY_ATTEMPTS", "2"))
 
+        # Salida por Proton VPN (app/vpn): dónde está el servicio y la clave que comparten. Con
+        # las dos, un trabajo puede pedir `proton:AR`. Sólo las lee la API.
+        self.vpn_url = (e.get("VPN_URL", "") or "").strip().rstrip("/")
+        self.vpn_token = (e.get("VPN_TOKEN", "") or "").strip()
+
         # Anti-CAPTCHA: 'none' (solo escalar, prevención) | 'external' (solver por API).
         self.captcha_solver = (e.get("CAPTCHA_SOLVER", "none") or "none").strip().lower()
         self.captcha_solver_url = e.get("CAPTCHA_SOLVER_URL", "")

@@ -475,6 +475,11 @@ button.linkbtn:hover { background: none; text-decoration: underline; }
 
 /* ===== Proxy: experiencia simplificada (pegado inteligente + probar + guardados) ===== */
 .proxy-row { display: flex; gap: 8px; align-items: stretch; }
+.vpn-fila { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.vpn-fila.hidden { display: none; }
+.vpn-fila select { flex: 1 1 150px; min-width: 0; width: auto; }
+.vpn-fila #vpn-pais { flex-basis: 100%; }
+.vpn-fila .dlbtn { white-space: nowrap; }
 .proxy-cmd { padding: 0 12px; }
 .proxy-cmd > .ico { color: var(--accent); }
 .proxy-cmd input { font-family: var(--mono); font-size: 13px; }

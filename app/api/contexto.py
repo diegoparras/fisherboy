@@ -23,8 +23,8 @@ from ..queue import JobQueue
 from ..recetas import Recetas
 from ..recolector import Recolector
 from ..security import auth
-from ..security.ssrf import SSRFError, validate_proxy_url
 from ..vinculos import PREFIJO, Vinculo, Vinculos
+from ..vpn.cliente import proxy_revisado
 
 SIN_VINCULOS = "La extensión necesita DATA_DIR (un volumen) y SECRET_KEY en el servidor."
 
@@ -61,7 +61,7 @@ class Contexto:
 
     def proxy_valido(self, proxy, request: Request | None = None) -> str:
         """El proxy que vino en el pedido, ya revisado; "" si no vino ninguno. Con `request`
-        acepta también `guardado:<nombre>`, el de quien pide.
+        acepta también `guardado:<nombre>`, el de quien pide. `proton:AR` vuelve armado.
 
         El tráfico sale POR el proxy, así que uno que apunte a la red interna serviría para
         alcanzarla esquivando la denylist del destino. Toda ruta que acepte un proxy del
@@ -72,10 +72,9 @@ class Contexto:
         if not proxy:
             return ""
         try:
-            validate_proxy_url(proxy, allow_private=self.settings.allow_private_targets)
-        except SSRFError as e:
+            return proxy_revisado(self.settings, proxy)
+        except ValueError as e:         # SSRFError también lo es
             raise HTTPException(status_code=400, detail=f"proxy inválido: {e}") from e
-        return proxy
 
     def login_store(self):
         """Las sesiones guardadas: la copia de trabajo en Redis (la que ve el worker) y, si

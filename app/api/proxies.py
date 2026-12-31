@@ -16,6 +16,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from ..almacen import AlmacenNoDisponible
 from ..proxies_guardados import PREFIJO, Lleno
 from ..security import auth
+from ..vpn.cliente import es_vpn
 from .contexto import Contexto
 
 SIN_DONDE = "Guardar proxies necesita DATA_DIR (un volumen) y SECRET_KEY en el servidor."
@@ -45,6 +46,9 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
         proxy = str(cuerpo.get("proxy") or "").strip()
         if proxy.lower().startswith(PREFIJO):
             raise HTTPException(status_code=400, detail="Ese proxy ya está guardado.")
+        if es_vpn(proxy):
+            raise HTTPException(status_code=400, detail="La salida por Proton no hace falta "
+                                                        "guardarla: se elige por país.")
         proxy = ctx.proxy_valido(proxy)
         try:
             return proxies.guardar(dueno, cuerpo.get("nombre"), proxy)

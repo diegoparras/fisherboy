@@ -19,7 +19,8 @@ import uuid
 from ..models import JobRequest, Rol, Sobre
 from ..privacy_policy import PolicyDenied
 from ..security import auth
-from ..security.ssrf import SSRFError, validate_callback_url, validate_proxy_url
+from ..security.ssrf import SSRFError, validate_callback_url
+from ..vpn import cliente as vpn
 
 
 class Rechazo(Exception):
@@ -77,10 +78,11 @@ def armar_sobre(settings, policy, req: JobRequest, *, role: str, dueno: str | No
             )
         except SSRFError as e:
             raise Rechazo(400, f"callback_url inválido: {e}") from e
+    proxy = None
     if req.proxy:
         try:
-            validate_proxy_url(req.proxy, allow_private=settings.allow_private_targets)
-        except SSRFError as e:
+            proxy = vpn.proxy_revisado(settings, req.proxy)
+        except ValueError as e:         # SSRFError también lo es
             raise Rechazo(400, f"proxy inválido: {e}") from e
 
     # 4. el sobre
@@ -127,8 +129,10 @@ def armar_sobre(settings, policy, req: JobRequest, *, role: str, dueno: str | No
         sobre.meta["tarantula"] = True
     if req.extract_schema is not None:
         sobre.meta["extract_schema"] = req.extract_schema
-    if req.proxy:
-        sobre.meta["proxy"] = req.proxy
+    if proxy:
+        sobre.meta["proxy"] = proxy
+        if vpn.es_vpn(req.proxy):       # lo elegido no es secreto: se ve y se puede relanzar
+            sobre.meta["proton"] = vpn.elegida(req.proxy)
     if req.captcha_api_url and req.captcha_api_key:
         sobre.meta["captcha_api_url"] = req.captcha_api_url
         sobre.meta["captcha_api_key"] = req.captcha_api_key

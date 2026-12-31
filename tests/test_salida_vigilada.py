@@ -5,6 +5,7 @@ import http.client
 import importlib
 import socket
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -195,6 +196,36 @@ def test_deja_pasar_lo_publico_y_anota_lo_que_frena(redes):
             with pytest.raises(DestinoBloqueado):
                 salida.revisar(final)
     assert adentro == []
+
+
+def test_un_post_con_el_cuerpo_atrasado_llega_entero(monkeypatch):
+    """El navegador manda la cabecera y después el cuerpo: se quedaba esperando la respuesta de
+    un sitio que todavía no lo había recibido."""
+    monkeypatch.setattr(ssrf, "_ip_is_blocked", lambda ip: False)
+    recibido = []
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            recibido.append(len(self.rfile.read(int(self.headers["content-length"]))))
+            _contestar(self, "listo")
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with salida_vigilada() as salida:
+            c = http.client.HTTPConnection(*_por(salida), timeout=5)
+            c.putrequest("POST", f"http://127.0.0.1:{srv.server_port}/x")
+            c.putheader("content-length", "300000")
+            c.endheaders()
+            time.sleep(0.2)
+            c.send(b"x" * 300000)
+            assert c.getresponse().read() == b"listo" and recibido == [300000]
+    finally:
+        srv.shutdown()
+        srv.server_close()
 
 
 def test_un_tunel_a_la_red_interna_tampoco():

@@ -70,6 +70,9 @@ def pedido_de(sobre: Sobre) -> tuple[dict, list[str]]:
     if _vista(pedido) == "rastrear" and meta.get("max_pages"):
         pedido["max_pages"] = meta["max_pages"]
     secretos = [nombre for nombre, claves in _SECRETOS if any(meta.get(c) for c in claves)]
+    if meta.get("proton"):          # salió por la VPN del servidor: no es un secreto de nadie
+        pedido["proxy"] = meta["proton"]
+        secretos = [s for s in secretos if s != "proxy"]
     acciones = meta.get("actions")
     if isinstance(acciones, list) and acciones:
         pedido["actions"] = redact(acciones)

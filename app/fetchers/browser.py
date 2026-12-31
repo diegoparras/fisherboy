@@ -30,6 +30,7 @@ from .base import (
     TierError,
     motivo,
 )
+from .instantes import Instantes
 
 
 def _has(mod: str) -> bool:
@@ -109,16 +110,18 @@ class BrowserFetcher:
                     {"name": k, "value": str(v), "url": url} for k, v in ctx.cookies.items()
                 ])
             page = context.new_page()
-            resp = page.goto(url, timeout=ctx.timeout_s * 1000, wait_until="networkidle")
-            page.wait_for_timeout(int(ctx.settle_s * 1000))
+            instantes = Instantes(page, activo=not ctx.actions, max_bytes=ctx.max_bytes)
+            resp = instantes.abrir(url, timeout_s=ctx.timeout_s, hasta="networkidle")
+            instantes.esperar(ctx.settle_s * 1000)
             if ctx.scroll:
                 for _ in range(4):
                     page.mouse.wheel(0, 600)
-                    page.wait_for_timeout(500)
+                    instantes.esperar(500)
             outcome = (run_actions(page, ctx.actions, allow_private=ctx.allow_private,
                                    default_timeout_s=min(ctx.timeout_s, 30.0))
                        if ctx.actions else None)
             html = page.content()
+            ctx.extra["antes"] = instantes.mas_completa(html, resp)
             status = resp.status if resp else 200
             headers = dict(resp.headers) if resp else {}
             final = page.url
@@ -185,6 +188,8 @@ class BrowserFetcher:
             proxy_used=ctx.proxy,
             headers=headers,
         )
+        if ctx.extra.get("antes"):      # la página se recortó sola: así estaba antes
+            result.meta["antes"] = ctx.extra["antes"]
         if outcome is not None:
             result.meta["actions"] = outcome.log
             result.meta["artifacts"] = outcome.artifacts

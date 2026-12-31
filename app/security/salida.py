@@ -31,7 +31,7 @@ _TROZO = 64 * 1024
 _DE_PROXY = ("proxy-", "connection:", "keep-alive:")
 
 
-def _leer_cabeza(s: socket.socket) -> tuple[bytes, bytes]:
+def leer_cabeza(s: socket.socket) -> tuple[bytes, bytes]:
     """(cabecera, lo que vino pegado del cuerpo). Lanza ValueError si no termina nunca."""
     datos = b""
     while b"\r\n\r\n" not in datos:
@@ -45,14 +45,14 @@ def _leer_cabeza(s: socket.socket) -> tuple[bytes, bytes]:
     return cabeza, resto
 
 
-def _rearmar(lineas: list[str]) -> bytes:
+def rearmar(lineas: list[str]) -> bytes:
     """La cabecera sin lo que es sólo del tramo con el proxy, y cerrando al terminar: la
     conexión no se reusa para otro host, que no estaría validado."""
     propias = [ln for ln in lineas[1:] if not ln.lower().startswith(_DE_PROXY)]
     return "\r\n".join([lineas[0], *propias, "Connection: close"]).encode("latin-1") + b"\r\n\r\n"
 
 
-def _puente(a: socket.socket, b: socket.socket) -> None:
+def puente(a: socket.socket, b: socket.socket) -> None:
     """Pasa bytes en los dos sentidos hasta que los dos lados terminan."""
     abiertos = {a: b, b: a}
     while abiertos:
@@ -70,6 +70,31 @@ def _puente(a: socket.socket, b: socket.socket) -> None:
                 destino.shutdown(socket.SHUT_WR)
             except OSError:
                 pass
+
+
+def pasar_http(cliente: socket.socket, sitio: socket.socket, lineas: list[str], resto: bytes) -> None:
+    """Un pedido HTTP sin cifrar, ida y vuelta. El cuerpo puede llegar después de la cabecera:
+    se sigue pasando mientras se espera la respuesta (si no, un POST quedaba colgado)."""
+    sitio.sendall(rearmar(lineas) + resto)
+    datos, mirar = b"", [cliente, sitio]
+    while b"\r\n\r\n" not in datos:
+        listos, _, _ = select.select(mirar, [], [], _QUIETO_S)
+        if not listos:
+            raise OSError("el sitio no contestó")
+        if cliente in listos:
+            trozo = cliente.recv(_TROZO)
+            if trozo:
+                sitio.sendall(trozo)
+            else:
+                mirar.remove(cliente)
+        if sitio in listos:
+            trozo = sitio.recv(_TROZO)
+            if not trozo or len(datos) > _CABEZA_MAX:
+                raise OSError("el sitio cortó sin contestar")
+            datos += trozo
+    cabeza, _, resto = datos.partition(b"\r\n\r\n")
+    cliente.sendall(rearmar(cabeza.decode("latin-1").split("\r\n")) + resto)
+    puente(cliente, sitio)
 
 
 class _Pedido(socketserver.BaseRequestHandler):
@@ -109,7 +134,7 @@ class _Pedido(socketserver.BaseRequestHandler):
     def _atender(self) -> None:
         cliente = self.request
         cliente.settimeout(_QUIETO_S)
-        cabeza, resto = _leer_cabeza(cliente)
+        cabeza, resto = leer_cabeza(cliente)
         lineas = cabeza.decode("latin-1").split("\r\n")
         metodo, destino, version = lineas[0].split(" ", 2)
         if metodo.upper() == "CONNECT":
@@ -121,7 +146,7 @@ class _Pedido(socketserver.BaseRequestHandler):
                 cliente.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
                 if resto:
                     sitio.sendall(resto)
-                _puente(cliente, sitio)
+                puente(cliente, sitio)
             return
         if not destino.lower().startswith("http://"):
             self._responder("400 Bad Request")
@@ -134,10 +159,7 @@ class _Pedido(socketserver.BaseRequestHandler):
             partes = urlsplit(destino)
             ruta = (partes.path or "/") + (f"?{partes.query}" if partes.query else "")
             lineas[0] = f"{metodo} {ruta} {version}"
-            sitio.sendall(_rearmar(lineas) + resto)
-            respuesta, resto = _leer_cabeza(sitio)
-            cliente.sendall(_rearmar(respuesta.decode("latin-1").split("\r\n")) + resto)
-            _puente(cliente, sitio)
+            pasar_http(cliente, sitio, lineas, resto)
 
 
 class _Servidor(socketserver.ThreadingTCPServer):
