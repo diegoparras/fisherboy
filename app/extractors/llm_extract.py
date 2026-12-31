@@ -15,8 +15,10 @@ import json
 import re
 from collections.abc import Callable
 
-# Máximo de markdown que mandamos al LLM (corta costos y context overflow).
+# Máximo de markdown por llamada al LLM (evita el context overflow). Lo que es más largo se
+# lee por partes y se junta.
 _MAX_CHARS = 60_000
+_MAX_PARTES = 8
 
 
 class LLMError(Exception):
@@ -100,17 +102,64 @@ def _validate(obj: dict, schema: dict) -> None:
         raise LLMError(f"La extracción no cumple el schema: {e.message}.") from e
 
 
+def partir(texto: str, tope: int = _MAX_CHARS) -> list[str]:
+    """El texto en partes de hasta `tope` caracteres, cortando donde menos rompe: antes de un
+    título, entre párrafos, entre renglones y, si no queda otra, donde caiga."""
+    partes = []
+    while len(texto) > tope:
+        desde = tope * 3 // 4                       # un corte muy temprano deja partes chicas
+        for marca in ("\n#", "\n\n", "\n", " "):
+            corte = texto.rfind(marca, desde, tope)
+            if corte > 0:
+                break
+        else:
+            corte = tope
+        partes.append(texto[:corte])
+        texto = texto[corte:]
+    partes.append(texto)
+    return partes
+
+
+def _juntar(a, b):
+    """Dos extracciones parciales en una: las listas se suman, los objetos se completan campo a
+    campo y, si las dos traen un valor suelto, gana el que apareció primero en la página."""
+    if a is None:
+        return b
+    if isinstance(a, dict) and isinstance(b, dict):
+        return {**a, **{k: _juntar(a.get(k), v) for k, v in b.items()}}
+    if isinstance(a, list) and isinstance(b, list):
+        # Una etiqueta repetida en dos partes es la misma; dos filas iguales pueden ser dos filas.
+        return a + [x for x in b if isinstance(x, (dict, list)) or x not in a]
+    return a
+
+
+def _recortar_listas(obj, schema: dict):
+    """Respeta `maxItems`: cada parte lo cumplió por su lado, y la suma se puede pasar."""
+    if isinstance(obj, dict):
+        campos = schema.get("properties") if isinstance(schema.get("properties"), dict) else {}
+        return {k: _recortar_listas(v, campos.get(k) or {}) for k, v in obj.items()}
+    if isinstance(obj, list) and isinstance(schema.get("maxItems"), int):
+        return obj[:schema["maxItems"]]
+    return obj
+
+
 def extract_structured(
     markdown: str,
     schema: dict,
     *,
     complete: Callable[[str, str], str],
     instructions: str | None = None,
+    max_partes: int = _MAX_PARTES,
+    informe: dict | None = None,
 ) -> dict:
     """Extrae datos de `markdown` que cumplan `schema`. `complete(system, user)->str`.
 
     `complete` se inyecta (LLMClient.complete o un fake en test). Devuelve el dict
     validado o levanta LLMError.
+
+    Una página más larga que `_MAX_CHARS` se lee en hasta `max_partes` llamadas y se juntan
+    los resultados. En `informe` queda en cuántas partes se leyó (`partes`) y, si no alcanzó,
+    cuántos caracteres quedaron afuera (`sin_leer`): el que llama lo tiene que avisar.
     """
     if not schema:
         raise LLMError("Falta extract_schema para la extracción estructurada.")
@@ -128,9 +177,21 @@ def extract_structured(
         system += f"\n\nInstrucciones extra: {instructions}"
     # Delimitado: separa la instrucción (system) del dato no confiable (user). Defensa
     # contra prompt-injection desde el contenido scrapeado (auditoría 2026-06).
-    user = ("<<<CONTENIDO>>>\n" + markdown[:_MAX_CHARS] + "\n<<<FIN_CONTENIDO>>>")
+    partes = partir(markdown)
+    leidas = partes[:max(1, max_partes)]
+    if informe is not None:
+        informe["partes"] = len(leidas)
+        informe["sin_leer"] = sum(len(p) for p in partes[len(leidas):])
 
-    raw = complete(system, user)
-    obj = _parse_json(raw)
+    obj: dict = {}
+    for i, parte in enumerate(leidas, 1):
+        aviso = ("" if len(leidas) == 1 else
+                 f"\n\nEl contenido es la parte {i} de {len(leidas)} de una misma página: extraé "
+                 "sólo lo que figure en esta parte. Lo que falte lo traen las otras; no lo "
+                 "completes vos.")
+        obj = _juntar(obj, _parse_json(complete(
+            system + aviso, "<<<CONTENIDO>>>\n" + parte + "\n<<<FIN_CONTENIDO>>>")))
+    if len(leidas) > 1:
+        obj = _recortar_listas(obj, schema)
     _validate(obj, schema)
     return obj

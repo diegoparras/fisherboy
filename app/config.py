@@ -243,6 +243,9 @@ class Settings:
         self.crawl_max_pages = int(e.get("CRAWL_MAX_PAGES", "100"))
         # Tope de bytes ACUMULADOS por job (además del cap por página). 0 = sin tope.
         self.job_max_total_bytes = int(e.get("JOB_MAX_TOTAL_BYTES", str(80 * 1024 * 1024)))
+        # Salida JSON de una página larga: en cuántas partes (de 60.000 caracteres) la lee la IA
+        # como mucho. Cada parte es una llamada al modelo.
+        self.llm_max_partes = max(1, int(e.get("LLM_MAX_PARTES", "8")))
 
         self.log_level = (e.get("LOG_LEVEL", "INFO") or "INFO").upper()
 
