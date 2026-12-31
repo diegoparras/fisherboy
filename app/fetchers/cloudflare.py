@@ -13,6 +13,9 @@ Cuando hay creds + enabled, `available()` es True y el router lo prueba ANTES de
 local (mismo tier 3); cae al local si falla. Privacidad: a Cloudflare le va la URL a
 renderizar (no datos del usuario); por eso es opcional, no el default.
 
+Sale por la red de Cloudflare y no lleva nada del trabajo: ni proxy, ni cookies, ni acciones, ni
+sesión. Por eso es `remoto`: si el trabajo eligió algo de eso, el router lo saltea.
+
 API: POST https://api.cloudflare.com/client/v4/accounts/{acct}/browser-rendering/content
 con `Authorization: Bearer <token>`. Doc: https://developers.cloudflare.com/browser-rendering/
 """
@@ -23,7 +26,16 @@ import time
 
 import httpx
 
-from .base import BlockedError, FetchContext, FetchError, FetchResult, TierError
+from ..net import captcha
+from .base import (
+    BlockedError,
+    CaptchaError,
+    FetchContext,
+    FetchError,
+    FetchResult,
+    SinTexto,
+    TierError,
+)
 
 _API = "https://api.cloudflare.com/client/v4/accounts/{acct}/browser-rendering/content"
 REDIS_KEY = "fisherboy:cf"   # {"enabled": bool, "account_id": str, "api_token": str}
@@ -34,6 +46,7 @@ class CloudflareBrowserFetcher:
 
     tier = 3
     name = "cloudflare"
+    remoto = True       # ver el docstring del módulo
 
     def __init__(self, account_id: str = "", api_token: str = "", *, redis_client=None) -> None:
         self._env_acct = (account_id or "").strip()   # fallback de entorno
@@ -117,6 +130,14 @@ class CloudflareBrowserFetcher:
 
         meta = data.get("meta") or {}
         status = int(meta.get("status") or 200)
+        # Que Cloudflare haya podido cargarla no quiere decir que el sitio la haya entregado.
+        klass, signal = captcha.classify(status, None, html)
+        if klass == "captcha":
+            raise CaptchaError(f"CAPTCHA {signal} en el navegador en la nube.", vendor=signal)
+        if klass == "blocked":
+            raise BlockedError(f"Bloqueado en el navegador en la nube ({signal}).", signal=signal)
+        if captcha.sin_texto(html):
+            raise SinTexto("La página llegó sin texto al navegador en la nube.")
         content = html.encode("utf-8", "replace")
         return FetchResult(
             url=url, status_code=status, content=content, text=html,

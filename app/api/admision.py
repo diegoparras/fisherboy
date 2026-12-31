@@ -44,6 +44,14 @@ def copia_no_admite(req: JobRequest) -> str | None:
     return None
 
 
+def sin_js_no_admite(req: JobRequest) -> str | None:
+    """Por qué este pedido no se puede leer sin JavaScript, o None si se puede."""
+    if req.sin_js and (req.capture_api or req.social or req.tarantula or req.actions or req.login):
+        return ("Sin JavaScript no hay captura de API, redes, tarántula, acciones ni login: "
+                "necesitan que la página lo ejecute.")
+    return None
+
+
 def armar_sobre(settings, policy, req: JobRequest, *, role: str, dueno: str | None,
                 owner_jti: str | None, origen: str) -> Sobre:
     """El sobre listo para encolar, o `Rechazo`. `role` es el rol efectivo (ya resuelto)."""
@@ -67,6 +75,10 @@ def armar_sobre(settings, policy, req: JobRequest, *, role: str, dueno: str | No
         motivo = copia_no_admite(req)
         if motivo:
             raise Rechazo(400, motivo)
+
+    motivo = sin_js_no_admite(req)
+    if motivo:
+        raise Rechazo(400, motivo)
 
     # 3. callback_url + proxy contra bloques SSRF
     if req.callback_url is not None:
@@ -103,6 +115,8 @@ def armar_sobre(settings, policy, req: JobRequest, *, role: str, dueno: str | No
         sobre.meta["callback_url"] = str(req.callback_url)
     if req.tier_hint is not None:
         sobre.meta["tier_hint"] = int(req.tier_hint)
+    if req.sin_js:
+        sobre.meta["sin_js"] = True
     sobre.meta["crawl_depth"] = int(req.crawl_depth)
     sobre.meta["max_pages"] = min(int(req.max_pages), settings.crawl_max_pages)  # tope duro
     if req.paginate:

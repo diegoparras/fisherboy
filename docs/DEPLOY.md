@@ -239,6 +239,21 @@ It also reads the article body many newspapers publish for search engines (`arti
 of that beats the final page, the result says so. If the server only sends a preview, there is
 nothing to recover. Jobs with `actions` always get the page as the actions left it.
 
+### Reading without JavaScript
+
+«Sin JavaScript», in the tier list of the advanced options (`sin_js: true` in the API and MCP), tries
+tiers 0 and 1 and then the server's own browser with JavaScript turned off. It ignores what
+Fisherboy remembers about the site, and it never uses the Cloudflare browser. It cannot be combined
+with API capture, social networks, tarantula, actions or a login: the request is refused.
+
+On a single page, Fisherboy also does this by itself when a browser brings a page with no text,
+before giving an error. And it looks at the print or AMP version the page announces, on the same
+site, when there is no text, when the site marks the page as subscribers only or when you asked for
+no JavaScript. That version is used only if it is clearly longer. The result says so in both cases.
+
+Fisherboy remembers for a week which tier worked on each site. A tier you choose by hand wins over
+that memory, and choosing it does not change what is remembered.
+
 ### Archived copies
 
 «Buscar una copia archivada» asks the Internet Archive (`archive.org`) whether it has a public copy

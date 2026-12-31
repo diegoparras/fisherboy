@@ -61,6 +61,7 @@ def build_server(*, queue=None, policy=None):
         output_format: str = "markdown",
         callback_url: str | None = None,
         tier_hint: int | None = None,
+        sin_js: bool = False,
         crawl_depth: int = 0,
         max_pages: int = 1,
         paginate: bool = False,
@@ -79,7 +80,8 @@ def build_server(*, queue=None, policy=None):
 
         Valida rol×modo y callback_url igual que el REST. Lanza ValueError si el
         rol no habilita el modo o el callback apunta a un destino prohibido.
-        `tier_hint` (0-3) fuerza el tier de fetch mínimo. `crawl_depth`/`max_pages`
+        `tier_hint` (0-3) fuerza el tier de fetch mínimo. `sin_js=true` lee la página sin
+        ejecutar JavaScript, tampoco en el navegador. `crawl_depth`/`max_pages`
         habilitan el crawl multipágina. `extract_schema` (con output_format='json')
         dispara la extracción estructurada por LLM. `archivada=true` lee la última copia
         de la página en Internet Archive, para cuando el original no está o no se puede leer.
@@ -100,6 +102,7 @@ def build_server(*, queue=None, policy=None):
             output_format=output_format,
             callback_url=callback_url,
             tier_hint=tier_hint,
+            sin_js=sin_js,
             crawl_depth=crawl_depth,
             max_pages=max_pages,
             paginate=paginate,
@@ -128,11 +131,10 @@ def build_server(*, queue=None, policy=None):
             auth.enforce_job_caps(effective, req, is_sidekick=settings.is_sidekick)
         except auth.CapDenied as e:
             raise ValueError(str(e))
-        if req.archivada:
-            from .api.admision import copia_no_admite
-            motivo = copia_no_admite(req)
-            if motivo:
-                raise ValueError(motivo)
+        from .api.admision import copia_no_admite, sin_js_no_admite
+        motivo = (copia_no_admite(req) if req.archivada else None) or sin_js_no_admite(req)
+        if motivo:
+            raise ValueError(motivo)
         caps = auth.caps_for(effective)
         if req.callback_url is not None:
             try:
@@ -165,6 +167,8 @@ def build_server(*, queue=None, policy=None):
             sobre.meta["callback_url"] = str(req.callback_url)
         if req.tier_hint is not None:
             sobre.meta["tier_hint"] = int(req.tier_hint)
+        if req.sin_js:
+            sobre.meta["sin_js"] = True
         sobre.meta["crawl_depth"] = int(req.crawl_depth)
         sobre.meta["max_pages"] = min(int(req.max_pages), settings.crawl_max_pages)  # tope duro
         if req.paginate:

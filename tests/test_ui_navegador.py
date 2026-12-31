@@ -320,6 +320,15 @@ def test_lo_cargado_en_el_panel_viaja_abierto_o_cerrado(abrir_ui):
     assert trabajo["tier_hint"] == 3 and trabajo["capture_api"] is True and trabajo["session"] == "mi-sitio"
 
 
+def test_sin_javascript_viaja_como_opcion_y_vuelve_al_repetir(abrir_ui):
+    p = abrir_ui(ancho=1440)
+    p.click("#adv-toggle")
+    p.select_option("#tier", "sinjs")
+    (trabajo,) = _enviar(p)
+    assert trabajo["sin_js"] is True and "tier_hint" not in trabajo
+    assert p.evaluate("[armarTrabajo('lote').trabajo.sin_js, armarTrabajo('redes').trabajo.sin_js]") == [True, None]
+
+
 def test_el_boton_dice_cuantas_opciones_hay_cargadas(abrir_ui):
     p = abrir_ui(ancho=1440)
     assert not p.is_visible("#adv-cuenta")

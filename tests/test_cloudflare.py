@@ -4,7 +4,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from app.fetchers.base import BlockedError, FetchContext, FetchError
+from app.fetchers.base import BlockedError, CaptchaError, FetchContext, FetchError, TierError
 from app.fetchers.cloudflare import CloudflareBrowserFetcher
 
 
@@ -59,6 +59,22 @@ def test_fetch_429_blocks(monkeypatch):
     f = CloudflareBrowserFetcher("a", "t")
     monkeypatch.setattr(httpx, "post", lambda url, **k: _resp(429, {"success": False}))
     with pytest.raises(BlockedError):
+        f.fetch("https://ej.com", FetchContext())
+
+
+@pytest.mark.parametrize("status, html, error", [
+    (200, "<html><head><title>nytimes.com</title></head><body><p>Please enable JS and disable any ad "
+          "blocker</p><script src='https://ct.captcha-delivery.com/c.js'></script></body></html>",
+     CaptchaError),
+    (403, "<html><body>Access denied</body></html>", BlockedError),
+    (200, "<html><head><title>Diario</title></head><body><script>x()</script></body></html>", TierError),
+])
+def test_que_cloudflare_la_cargue_no_quiere_decir_que_el_sitio_la_entregue(monkeypatch, status, html, error):
+    """Antes se daba por buena, y el trabajo terminaba sin probar con el navegador propio."""
+    f = CloudflareBrowserFetcher("a", "t")
+    monkeypatch.setattr(httpx, "post", lambda url, **k: _resp(
+        200, {"success": True, "meta": {"status": status}, "result": html}))
+    with pytest.raises(error):
         f.fetch("https://ej.com", FetchContext())
 
 

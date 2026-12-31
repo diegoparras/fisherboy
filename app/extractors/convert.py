@@ -82,7 +82,8 @@ def html_to_markdown_rich(html: str, *, url: str | None = None) -> tuple[str, st
         pass
 
     if not candidates:
-        raise ExtractError("Ningún motor de conversión encontró contenido.")
+        raise ExtractError("La página llegó sin texto para extraer. Suele pasar cuando el sitio "
+                           "frena la visita o muestra la nota sólo a suscriptores.")
 
     best_name, best_md = max(candidates, key=lambda c: _prose_score(c[1]))
     return best_md, best_name

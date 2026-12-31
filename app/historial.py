@@ -42,8 +42,8 @@ _ID_RE = re.compile(r"^[0-9a-zA-Z_-]{1,64}$")
 _ARCHIVO_RE = re.compile(r"^[\w][\w.-]{0,119}$", re.ASCII)
 
 # Del pedido se guarda esto y nada más (lo demás de `meta` es resultado o es secreto).
-_OPCIONES = ("tier_hint", "crawl_depth", "max_pages", "paginate", "crawl_scope", "capture_api",
-             "social", "max_posts", "tarantula", "extract_schema", "session", "archivada")
+_OPCIONES = ("tier_hint", "sin_js", "crawl_depth", "max_pages", "paginate", "crawl_scope",
+             "capture_api", "social", "max_posts", "tarantula", "extract_schema", "session", "archivada")
 # Valores que equivalen a no haberlo pedido: no hace falta guardarlos.
 _POR_DEFECTO = {"crawl_depth": 0, "max_pages": 1, "crawl_scope": "domain"}
 # Secretos: sólo queda el nombre. (nombre que ve la persona, claves de meta que lo delatan)

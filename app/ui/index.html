@@ -226,12 +226,13 @@
             <label for="tier" data-i18n="adv.tier">Tier de fetch</label>
             <select id="tier" name="tier">
               <option value="" selected data-i18n="tier.auto">auto · escala si lo bloquean</option>
+              <option value="sinjs" data-i18n="tier.sinjs">sin JavaScript · lee la página sin ejecutar nada</option>
               <option value="0" data-i18n="tier.0">0 · estático (httpx, el más rápido)</option>
               <option value="1" data-i18n="tier.1">1 · TLS (curl_cffi, fingerprint real)</option>
               <option value="2" data-i18n="tier.2">2 · stealth (browser indetectable)</option>
               <option value="3" data-i18n="tier.3">3 · browser (Chrome real, ejecuta JS)</option>
             </select>
-            <p class="help" data-i18n-html="adv.tierHelp"><b>Auto</b> escala solo si la bloquean. Forzar <b>browser (3)</b> para páginas que cargan con JavaScript.</p>
+            <p class="help" data-i18n-html="adv.tierHelp"><b>Auto</b> escala solo si la bloquean. Forzar <b>browser (3)</b> para páginas que cargan con JavaScript. <b>Sin JavaScript</b> sirve cuando el texto está en la página y un script lo tapa o lo borra.</p>
           </div>
           <div class="field" id="proxy-field">
             <label for="proxy"><span data-i18n="adv.proxy">Proxy de salida</span> <span style="font-weight:400;color:var(--muted)" data-i18n="adv.proxyOpt">· opcional, para sitios duros</span></label>
