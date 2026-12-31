@@ -23,7 +23,7 @@ from ..fetchers.base import FetchError, FetchResult
 
 _CONSULTA = "https://archive.org/wayback/available?url="
 _WAYBACK = "https://web.archive.org/web/"
-_ARCHIVE_TODAY = "https://archive.ph/newest/"
+_ARCHIVE_TODAY = "https://archive.ph/"
 _SELLO = re.compile(r"^\d{14}$")
 _DE_COPIA = re.compile(r"^https?://web\.archive\.org/web/(\d{4,14})(?:[a-z]{2}_)?/(.+)$", re.I | re.S)
 _MURO = re.compile(r'"isAccessibleForFree"\s*:\s*"?false\b', re.I)
@@ -59,7 +59,8 @@ def limpia(url: str) -> str:
 def enlaces(url: str) -> dict:
     """Dónde mirar en cada archivo, para abrir en el navegador."""
     u = limpia(url)
-    return {"wayback": f"{_WAYBACK}*/{u}", "archive_today": f"{_ARCHIVE_TODAY}{u}"}
+    return {"wayback": f"{_WAYBACK}*/{u}", "archive_today": f"{_ARCHIVE_TODAY}newest/{u}",
+            "archive_today_vieja": f"{_ARCHIVE_TODAY}oldest/{u}"}
 
 
 def ultima(url: str, traer: Callable[[str], FetchResult]) -> Copia | None:

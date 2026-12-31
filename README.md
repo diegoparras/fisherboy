@@ -33,8 +33,9 @@ Self‑hostable, with its own web UI or as a headless REST + MCP service. Part o
 - **Agent session** — a live browser that runs a fixed **recipe**, falls back to an **AI agent** (OpenAI-compatible, closed action list, PII masked, never sees secrets) when a step breaks, and pauses for a **human** on captchas with live view and take-over. Follows new tabs, downloads files, captures JSON, locked to an allowlist of domains. From the web UI: start it, watch the remote browser live, take over and hand back, keep a library of **recipes** and your saved **logins**. See [docs/AGENT.md](docs/AGENT.md).
 - **Chrome extension** — scrape the page your own browser already has open (logged in, after your clicks), or only what you selected, and lend a site's cookies to a saved session. Every action is a click; linked per browser with its own revocable token, it talks only to your Fisherboy. See [docs/EXTENSION.md](docs/EXTENSION.md).
 - 🕷️ **Spider & deep crawl** — follow internal links into a tree (with section scoping), sweep pagination (ASP.NET postback · "next" · `?page=`), and the **tarantula** mode that captures each node's content + API into a data tree.
-- 🔌 **Proxies, made easy** — paste a proxy in **any format** (`host:port` · `host:port:user:pass` · `user:pass@host:port` · URL) and Fisherboy normalizes it. A **Test** button routes a request through it and shows your **exit IP + country + latency**, with an actionable hint if it can't connect. Pool with rotation/cooldown, per‑job override, save your proxies.
-- 🍪 **Session cookies, no extension** — paste cookies (Netscape `cookies.txt` / JSON / `name=value`) or read them straight from your local browser (Chrome/Firefox/Edge/Brave) for pages behind a login or a region.
+- 🔌 **Proxies, made easy** — paste a proxy in **any format** (`host:port` · `host:port:user:pass` · `user:pass@host:port` · URL) and Fisherboy normalizes it. A **Test** button routes a request through it and shows your **exit IP + country + latency**, with an actionable hint if it can't connect. Pool with rotation/cooldown, per‑job override, and your own proxies saved by name, encrypted on the server.
+- 🍪 **Session cookies, no extension** — paste cookies (Netscape `cookies.txt` / JSON / `name=value`) or read them straight from your local browser (Chrome/Firefox/Edge/Brave) for pages behind a login or a region. Save them by name, encrypted, and reuse them.
+- 📚 **Archived copies** — when the page is gone, changed or cut short, look up its latest public copy at the Internet Archive and read it in Fisherboy, without ads.
 - 🛡️ **PII anonymization before delivery** — three privacy modes bounded by role: **opaque** (`«PERSON_1»`), **reversible** (mask → let the LLM reason → re‑hydrate locally) and **direct** (raw, for non‑sensitive data). Fail‑closed: if anonymization fails, nothing raw ever leaves. With [Escriba](https://github.com/diegoparras/escriba)'s Anonimal you get full NER; standalone falls back to a built‑in regex pass (email/ID/IP/card/phone).
 - ✏️ **Built‑in editor** — open the result in a modal editor with tabs **Markdown · JSON · Table**: a Markdown toolbar with live preview, a validating JSON editor, and an editable table where **JSON ↔ table is just switching tabs**. Download `.md` / `.json` / `.csv`.
 - 📤 **Download everything** — the whole envelope, just the data (content + records + tree + links), or a flat records array. One click sends the result to **Escriba** for further conversion / anonymization / export.
@@ -96,6 +97,10 @@ mode only decides whether the web UI is mounted and where document conversion is
 ```http
 POST /api/jobs            # validates schema, role × privacy mode, callback & proxy (SSRF); enqueues → 202
 GET  /api/jobs/{job_id}   # status and result (the "envelope")
+POST /api/jobs/{job_id}/cancelar   # stops a queued or running job
+GET  /api/copias?url=     # latest public copy (Internet Archive) and where else to look
+GET · POST /api/proxies · DELETE /api/proxies/{id}   # saved proxies; use one as "guardado:<name>"
+POST /api/sesiones        # saves pasted cookies as a named session
 POST /api/proxy/test      # routes a request through a proxy; returns exit IP + country + latency
 POST /api/revert          # re‑hydrates pseudonymized content (reversible mode)
 POST /api/login           # role login (cookie session)
@@ -114,7 +119,8 @@ curl http://localhost:8000/api/jobs/<job_id>
 
 Job fields: `url`, `rol`, `privacy_mode` (`opaco`/`reversible`/`directo`), `output_format`
 (`markdown`/`llms_txt`/`json`), `tier_hint` (0–3), `crawl_depth`, `max_pages`, `paginate`,
-`capture_api`, `tarantula`, `extract_schema` (for `json`), `proxy`, `cookies`, `callback_url`.
+`capture_api`, `tarantula`, `extract_schema` (for `json`), `proxy`, `cookies`, `callback_url`, `archivada` (read the
+Internet Archive copy instead of the page).
 
 ### MCP
 

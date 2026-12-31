@@ -65,7 +65,7 @@ curl -i -X POST https://your-fisherboy/mcp \
 
 | Tool | What it does |
 |---|---|
-| `submit_job(url, …)` | Enqueues a scrape and returns `{job_id, status}`. Takes the same options as `POST /api/jobs`: `output_format`, `tier_hint`, `crawl_depth`, `max_pages`, `paginate`, `capture_api`, `tarantula`, `extract_schema`, `proxy`, `cookies`, `callback_url`. |
+| `submit_job(url, …)` | Enqueues a scrape and returns `{job_id, status}`. Takes the same options as `POST /api/jobs`: `output_format`, `tier_hint`, `crawl_depth`, `max_pages`, `paginate`, `capture_api`, `tarantula`, `extract_schema`, `proxy`, `cookies`, `callback_url`; and `archivada=true` to read the latest public copy at the Internet Archive instead of the page itself. |
 | `get_job(job_id)` | The envelope: status and result. Secrets (proxy, captcha keys, cookies) are stripped. |
 | `revert(content, mapping_ref)` | Rehydrates pseudonymized content (`reversible` mode). Single use. |
 

@@ -23,6 +23,7 @@ from .base import (
     FetchError,
     FetchResult,
     TierError,
+    motivo,
 )
 
 
@@ -123,7 +124,7 @@ class StealthFetcher:
                 raise
             except Exception as e:  # noqa: BLE001
                 salida.revisar()
-                raise TierError(f"Fallo de browser stealth en tier 2: {type(e).__name__}.") from e
+                raise TierError(f"Fallo de browser stealth en tier 2: {motivo(e)}.") from e
             salida.revisar(final)
 
         resolve_and_validate(final, allow_private=ctx.allow_private)

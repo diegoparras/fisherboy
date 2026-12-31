@@ -206,10 +206,19 @@ def test_las_cookies_pegadas_quedan_como_una_sesion_del_dueno(cliente, fake_queu
 
 
 @pytest.mark.browser
-def test_chromium_acepta_la_sesion_armada(chromium):
+def test_chromium_acepta_la_sesion_armada():
+    """Con un Chromium propio, que se cierra: el compartido (`chromium`) deja abierto el bucle de
+    eventos en el hilo principal, y las pruebas del MCP que vienen después usan `asyncio.run`."""
+    from playwright.sync_api import sync_playwright
+
     estado = cookies_a_estado(NETSCAPE.replace("ej.com", "ejemplo.com"), "https://www.ejemplo.com/")
     estado["cookies"] += cookies_a_estado("a=1; __Host-b=2; __Secure-c=3", "https://www.ejemplo.com/")["cookies"]
-    ctx = chromium.new_context(storage_state=estado)
-    assert {c["name"] for c in ctx.cookies("https://www.ejemplo.com/a")} == \
-        {"sid", "vista", "a", "__Host-b", "__Secure-c"}
-    ctx.close()
+    with sync_playwright() as pw:
+        try:
+            navegador = pw.chromium.launch()
+        except Exception:  # noqa: BLE001  # pragma: no cover
+            pytest.skip("Chromium de Playwright no disponible")
+        ctx = navegador.new_context(storage_state=estado)
+        nombres = {c["name"] for c in ctx.cookies("https://www.ejemplo.com/a")}
+        navegador.close()
+    assert nombres == {"sid", "vista", "a", "__Host-b", "__Secure-c"}

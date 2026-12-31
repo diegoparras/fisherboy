@@ -10,6 +10,7 @@ function huecoTabla(opts) {
 function montarPendientes(raiz) {
   tablasPendientes.splice(0).forEach((opts) => montarTabla(raiz.querySelector(`[data-tabla="${opts.id}"]`), opts));
 }
+const enlaceBuscable = (u) => /^https?:\/\//i.test(u || "");
 const enlaceHttp = (u) => (/^https?:/.test(u) ? u : "https://" + u);
 
 function render(sobre) {
@@ -38,9 +39,16 @@ function render(sobre) {
   if (m.bytes) chips.push(`${(m.bytes / 1024).toFixed(1)} KB`);
   metaEl.innerHTML = chips.map(c => `<span class="chip">${c}</span>`).join("");
 
+  // Se puede cancelar mientras espera o corre (los que llegan del historial ya terminaron).
+  cancelarBtn.classList.toggle("hidden", !(sobre.status === "pendiente" || sobre.status === "en_proceso"));
+
   let html = "";
+  if (m.cancelado) { bodyEl.innerHTML = `<div class="placeholder">${escapeHtml(T("res.cancelado"))}</div>`; return; }
   if (sobre.status === "error") {
     html = `<div class="err-box">${escapeHtml(sobre.error || "Error desconocido")}</div>`;
+    // Si la página no se pudo leer, quizás haya una copia pública.
+    if (!m.copia && m.origen !== "agente" && enlaceBuscable(sobre.source_url))
+      html += `<p class="tras-error"><button type="button" class="fbtn" data-buscar-copias>${escapeHtml(T("copias.btn"))}</button></p>`;
     // Una sesión de agente que falló igual deja sus pasos y lo que bajó: se muestran abajo.
     if (m.origen !== "agente") { bodyEl.innerHTML = html; return; }
   } else if (sobre.status !== "ok") {
@@ -50,6 +58,7 @@ function render(sobre) {
 
   tablasPendientes.length = 0;
   // Un resultado del historial que pasó el tope: quedó la fila, no el contenido.
+  html += avisosDelResultado(m);
   if (m.sin_contenido) html += `<p class="vista-aviso">${escapeHtml(T("hist.sinContenido"))}</p>`;
 
   // Capturas que dejaron las acciones. Son bytes: no vienen en el sobre, se piden por su
@@ -128,6 +137,49 @@ function render(sobre) {
   bodyEl.innerHTML = html;
   montarPendientes(bodyEl);
 }
+
+// Lo que la persona tiene que saber de este resultado: de dónde salió, y si le falta algo.
+function avisosDelResultado(m) {
+  let h = "";
+  if (m.copia) {
+    const ver = m.copia.url ? ` <a class="link" href="${escapeHtml(m.copia.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(T("copias.archivo"))}</a>` : "";
+    h += `<p class="vista-aviso">${escapeHtml(T("res.copia", { fecha: fechaDeCopia(m.copia) }))}${ver}</p>`;
+  }
+  (m.avisos || []).forEach((a) => {
+    const datos = { ...a };
+    if (a.total) datos.pct = Math.max(1, Math.round((100 * a.sin_leer) / a.total));
+    const boton = a.codigo === "suscriptores"
+      ? ` <button type="button" class="fbtn" data-buscar-copias>${escapeHtml(T("copias.btn"))}</button>` : "";
+    h += `<p class="vista-aviso">${escapeHtml(T("res.aviso." + a.codigo, datos))}${boton}</p>`;
+  });
+  return h;
+}
+bodyEl.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-buscar-copias]") || !currentSobre) return;
+  buscarCopias(currentSobre.source_url);
+  form.url.scrollIntoView({ block: "center" });
+});
+
+/* ---------- cancelar el trabajo que se está mirando ---------- */
+const cancelarBtn = document.getElementById("cancelar-btn");
+function cancelando(si) {
+  cancelarBtn.disabled = si;
+  cancelarBtn.querySelector("span").textContent = T(si ? "res.cancelando" : "res.cancelar");
+}
+let siguiendo = null;             // el id entero del trabajo en curso (en pantalla va recortado)
+cancelarBtn.addEventListener("click", async () => {
+  const id = siguiendo;
+  if (!id) return;
+  cancelando(true);
+  try {
+    const r = await fetch(`/api/jobs/${encodeURIComponent(id)}/cancelar`, { method: "POST" });
+    if (!r.ok) throw new Error(String(r.status));
+    if (siguiendo === id) await poll(id);         // si no había empezado ya está; si no, sigue mirando
+  } catch (e) {
+    cancelando(false);
+    cancelarBtn.querySelector("span").textContent = T("res.noCancelo");
+  }
+});
 
 /* ---------- Archivos y media (manifiesto descargable) ---------- */
 const FILE_CATS = [
@@ -434,7 +486,8 @@ async function dlZipAll() {
 function abrirResultado(sobre) {
   // Si había un trabajo en curso se deja de seguir (termina igual y queda en el historial).
   if (polling) { clearInterval(polling); polling = null; }
-  btn.disabled = false;
+  siguiendo = null;
+  trabajando(false);
   irA(VISTA_INICIAL);
   render(sobre);
   wrap.scrollIntoView({ block: "start" });
@@ -445,14 +498,16 @@ async function poll(jobId) {
     const r = await fetch(`/api/jobs/${jobId}`);
     if (!r.ok) throw new Error("no se pudo consultar el job");
     const sobre = await r.json();
+    if (siguiendo !== jobId) return;        // se abrió otro resultado mientras contestaba
     render(sobre);
     if (sobre.status === "ok" || sobre.status === "error") {
       clearInterval(polling); polling = null;
-      btn.disabled = false; document.getElementById("btn-label").textContent = etiquetaEnviar();
+      trabajando(false);
     }
   } catch (e) {
+    if (siguiendo !== jobId) return;
     clearInterval(polling); polling = null;
-    btn.disabled = false; document.getElementById("btn-label").textContent = etiquetaEnviar();
+    trabajando(false);
     wrap.classList.remove("hidden");
     bodyEl.innerHTML = `<div class="err-box">${escapeHtml(e.message)}</div>`;
   }

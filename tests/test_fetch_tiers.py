@@ -316,3 +316,26 @@ def test_el_user_agent_coincide_con_la_version_real():
     assert identidad.ua_del_browser(SimpleNamespace(version="159.0"), "El mío/1.0") == "El mío/1.0"
     assert identidad.ua_del_browser(SimpleNamespace(version="")) is None
     assert f"Chrome/{identidad._version_actual()}.0.0.0" in identidad.ua_http()
+
+
+# --- el error dice qué pasó ----------------------------------------------------------------
+@pytest.mark.parametrize("texto, dice, codigo", [
+    ("Page.goto: net::ERR_HTTP2_PROTOCOL_ERROR at https://a.example/proxy-timeout", "cortó la conexión",
+     "ERR_HTTP2_PROTOCOL_ERROR"),
+    ("Page.goto: net::ERR_NAME_NOT_RESOLVED at https://a.example/", "no existe", "ERR_NAME_NOT_RESOLVED"),
+    ("Page.goto: net::ERR_TUNNEL_CONNECTION_FAILED at https://a.example/", "el proxy", "ERR_TUNNEL"),
+    ("BrowserType.launch: Executable doesn't exist at /ms-playwright/x", "no está instalado", "Error"),
+])
+def test_el_error_del_navegador_dice_que_paso(texto, dice, codigo):
+    from app.fetchers.base import motivo
+
+    Error = type("Error", (Exception,), {})          # así se llaman los de Playwright, todos igual
+    m = motivo(Error(texto))
+    assert dice in m and codigo in m
+
+
+def test_el_motivo_no_muestra_la_direccion_ni_el_proxy():
+    from app.fetchers.base import motivo
+
+    m = motivo(RuntimeError("no anduvo http://yo:clave@proxy.example:8000 para https://a.example/x?t=1"))
+    assert m == "RuntimeError"

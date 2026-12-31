@@ -7,6 +7,7 @@ reciben una URL + `FetchContext` (proxy, timeouts, solver) y devuelven un
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
 from urllib.parse import urlsplit
@@ -35,6 +36,37 @@ class CaptchaError(BlockedError):
     def __init__(self, message: str, *, vendor: str = "") -> None:
         super().__init__(message, signal=f"captcha:{vendor}")
         self.vendor = vendor
+
+
+# Qué pasó, dicho para una persona. Se mira en orden: el proxy antes que la conexión, porque
+# un proxy caído también es «no se pudo conectar».
+_MOTIVOS = tuple((re.compile(patron, re.IGNORECASE), texto) for patron, texto in (
+    (r"ERR_(PROXY|TUNNEL|SOCKS)|ProxyError|resolve proxy", "no se pudo salir por el proxy"),
+    (r"ERR_NAME_|DNSError|name or service not known|resolve host|getaddrinfo",
+     "la dirección no existe o no se pudo encontrar"),
+    (r"ERR_CERT_|CERTIFICATE_VERIFY|CertificateVerify", "el certificado del sitio no es válido"),
+    (r"Executable doesn.t exist", "el navegador no está instalado en el servidor"),
+    (r"TargetClosed|browser has been closed|crashed|BrowserType\.launch",
+     "el navegador del servidor se cerró solo: puede faltarle memoria"),
+    (r"ERR_(TIMED_OUT|CONNECTION_TIMED_OUT)|Timeout", "el sitio no contestó a tiempo"),
+    (r"refused|ERR_ADDRESS_UNREACHABLE", "el sitio no acepta conexiones"),
+    (r"ERR_(HTTP2|QUIC|CONNECTION_(RESET|CLOSED|ABORTED)|EMPTY_RESPONSE|SSL)|RemoteProtocolError|ReadError|"
+     r"HTTPError|HTTP/?2|SSLError|reset by peer|not closed cleanly|empty reply",
+     "el sitio cortó la conexión; muchos lo hacen con los accesos automáticos"),
+))
+
+
+def motivo(e: BaseException) -> str:
+    """Por qué falló un pedido. El nombre de la excepción solo no alcanza: el de Playwright es
+    «Error» para todo. El texto original no se muestra (trae la dirección, y a veces el proxy):
+    se saca de ahí el código, o se lo reconoce."""
+    nombre = type(e).__name__
+    codigo = re.search(r"net::(ERR_\w+)", str(e))
+    texto = codigo.group(1) if codigo else re.sub(r"\w+://\S+", "", f"{nombre} {e}")
+    for patron, dicho in _MOTIVOS:
+        if patron.search(texto):
+            return f"{dicho} ({codigo.group(1) if codigo else nombre})"
+    return codigo.group(1) if codigo else nombre
 
 
 def cookies_para(url: str, origen: str, cookies: dict | None) -> dict:

@@ -51,6 +51,8 @@ function applyCaps(role, caps, authEnabled) {
   permitirVistas({ rol: role, caps: cap, media: VIDEO_DL || GALLERY_DL || COMMENTS_DL || IG_DATA, historial: HISTORIAL, lotes: LOTES,
     programar: PROGRAMAR, programarFalta: PROGRAMAR_FALTA, agente: AGENTE, agenteAbierto: AGENTE_ABIERTO });
   if (window.progNovedades) window.progNovedades();     // el número del menú: cambios sin ver
+  if (window.proxiesCargar) window.proxiesCargar();
+  if (window.cookiesCargar) window.cookiesCargar();
 }
 
 // Modos de privacidad permitidos por el rol: deshabilita los prohibidos y, si el
@@ -142,6 +144,9 @@ logoutBtn.addEventListener("click", async () => {
   if (window.agenteOlvidar) window.agenteOlvidar();
   if (window.recetasOlvidar) window.recetasOlvidar();
   if (window.sesionesOlvidar) window.sesionesOlvidar();
+  if (window.proxiesOlvidar) window.proxiesOlvidar();
+  if (window.cookiesOlvidar) window.cookiesOlvidar();
+  if (window.copiasOlvidar) window.copiasOlvidar();
   if (window.extensionOlvidar) window.extensionOlvidar();
   setUserName("");
   showLogin();

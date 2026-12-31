@@ -39,7 +39,9 @@ function proxyCanonical() {
       pass: document.getElementById("px-pass").value,
     });
   }
-  return buildProxyUrl(parseProxy(document.getElementById("proxy").value));
+  const escrito = document.getElementById("proxy").value.trim();
+  if (/^guardado:/i.test(escrito)) return escrito;      // el servidor sabe cuál es
+  return buildProxyUrl(parseProxy(escrito));
 }
 const PX_CHK = `<svg class="ico" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>`;
 const PX_BAD = `<svg class="ico" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>`;
@@ -47,6 +49,10 @@ const PX_SPIN = `<svg class="ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-
 function proxyParsedChip() {
   const raw = document.getElementById("proxy").value.trim();
   if (!raw) return "";
+  if (/^guardado:/i.test(raw)) {
+    const g = proxyGuardado(raw.slice(9).trim());
+    return `<span class="px-chip ${g ? "ok" : "bad"}">${g ? PX_CHK : PX_BAD}${escapeHtml(g ? T("proxy.usando", { nombre: g.nombre, servidor: g.servidor || "" }) : T("proxy.noEsta"))}</span>`;
+  }
   const p = parseProxy(raw);
   if (p && p.host && p.port) return `<span class="px-chip ok">${PX_CHK}entendido: <b>${escapeHtml(p.host)}:${escapeHtml(p.port)}</b>${p.user ? " · con usuario" : ""}</span>`;
   if (p && p.host && !p.port) return `<span class="px-chip bad">${PX_BAD}falta el puerto</span>`;
@@ -79,22 +85,114 @@ document.getElementById("proxy-test").addEventListener("click", async () => {
     const t = document.getElementById("px-testing"); if (t) t.outerHTML = `<span class="px-chip bad">${PX_BAD}${escapeHtml(e.message)}</span>`;
   } finally { btn.disabled = false; }
 });
-function loadSavedProxies() {
-  let arr = []; try { arr = JSON.parse(localStorage.getItem("fb-proxies") || "[]"); } catch (e) {}
-  const wrap = document.getElementById("proxy-saved"), lbl = document.getElementById("proxy-saved-lbl");
-  lbl.textContent = arr.length ? "guardados:" : "";
-  wrap.innerHTML = arr.map((p, i) => `<span class="px-saved" data-i="${i}"><svg class="ico" viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>${escapeHtml(p.name)}<span class="px-del" data-del="${i}" title="borrar">×</span></span>`).join("");
-  wrap.querySelectorAll(".px-saved").forEach(el => el.addEventListener("click", (e) => {
-    if (e.target.dataset.del != null) { arr.splice(+e.target.dataset.del, 1); localStorage.setItem("fb-proxies", JSON.stringify(arr)); loadSavedProxies(); return; }
-    document.getElementById("proxy").value = arr[+el.dataset.i].url; updateProxyChip();
-  }));
-}
-document.getElementById("proxy-save").addEventListener("click", () => {
-  const url = proxyCanonical();
-  if (!url) { document.getElementById("proxy-chips").innerHTML = `<span class="px-chip bad">${PX_BAD}poné un proxy para guardar</span>`; return; }
-  const name = (window.prompt("Nombre para este proxy:", "Residencial AR") || "").trim(); if (!name) return;
-  let arr = []; try { arr = JSON.parse(localStorage.getItem("fb-proxies") || "[]"); } catch (e) {}
-  arr.push({ name, url }); try { localStorage.setItem("fb-proxies", JSON.stringify(arr)); } catch (e) {}
-  loadSavedProxies();
-});
-loadSavedProxies();
+/* ---------- guardados: en el servidor, cifrados; sin dónde guardar, en este navegador ---------- */
+// Uno del servidor se usa por su nombre (`guardado:casa`): su usuario y su clave no vuelven acá.
+(function initProxiesGuardados() {
+  const caja = document.getElementById("proxy-saved"), campo = document.getElementById("proxy");
+  const MARCA = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>`;
+  let remotos = [], enServidor = false, vuelta = 0;
+
+  const locales = () => { try { return JSON.parse(localStorage.getItem("fb-proxies") || "[]"); } catch (e) { return []; } };
+  const guardarLocales = (arr) => { try { localStorage.setItem("fb-proxies", JSON.stringify(arr)); } catch (e) {} };
+  const decir = (texto, bien) => {
+    document.getElementById("proxy-chips").innerHTML = `<span class="px-chip ${bien ? "ok" : "bad"}">${bien ? PX_CHK : PX_BAD}${escapeHtml(texto)}</span>`;
+  };
+  const pedir = async (ruta, opts) => {
+    const r = await fetch("/api/proxies" + ruta, opts);
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : T("proxy.noGuardo"));
+    return d;
+  };
+  const alServidor = (nombre, proxy) => pedir("", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nombre, proxy }) });
+
+  function pintar() {
+    const aca = locales();
+    const chip = (nombre, dato, detalle, mal) => {
+      const quitar = escapeHtml(T("proxy.borrar", { nombre }));
+      return `<span class="px-saved${mal ? " mal" : ""}" ${dato}><button type="button" class="px-usar" title="${escapeHtml(detalle)}">${MARCA}${escapeHtml(nombre)}</button><button type="button" class="px-del" title="${quitar}" aria-label="${quitar}">×</button></span>`;
+    };
+    const chips = remotos.map((p) => chip(p.nombre, `data-id="${escapeHtml(p.id)}"`, p.legible ? p.servidor : T("proxy.ilegible"), !p.legible))
+      .concat(aca.map((p, i) => chip(p.name, `data-i="${i}"`, T("proxy.local"))));
+    const pasar = enServidor && aca.length
+      ? `<button type="button" class="proxy-link" data-pasar>${escapeHtml(T("proxy.pasar", { n: aca.length }))}</button>` : "";
+    caja.classList.toggle("hidden", !chips.length);
+    caja.innerHTML = `<span class="guardados-lbl">${escapeHtml(T("proxy.guardados"))}</span>${chips.join("")}${pasar}`;
+  }
+  async function cargar() {
+    const mia = ++vuelta;
+    remotos = []; enServidor = false;
+    if (CAPS && CAPS.proxy) {
+      try {
+        const d = await pedir("");
+        if (mia !== vuelta) return;
+        remotos = d.proxies || []; enServidor = !!d.disponible;
+      } catch (e) { if (mia !== vuelta) return; }
+    }
+    pintar();
+  }
+  window.proxyGuardado = (nombre) => remotos.find((p) => p.nombre.toLowerCase() === nombre.toLowerCase());
+
+  caja.addEventListener("click", async (e) => {
+    const el = e.target.closest(".px-saved");
+    if (e.target.closest("[data-pasar]")) {
+      let quedan = [], error = "";
+      for (const p of locales()) {
+        try { await alServidor(p.name, p.url); } catch (err) { quedan.push(p); error = err.message; }
+      }
+      guardarLocales(quedan);
+      await cargar();
+      decir(error || T("proxy.pasados"), !error);
+      return;
+    }
+    if (!el) return;
+    const local = el.dataset.i != null ? locales()[+el.dataset.i] : null;
+    const remoto = remotos.find((p) => p.id === el.dataset.id);
+    if (!local && !remoto) return;
+    const nombre = local ? local.name : remoto.nombre;
+    if (e.target.closest(".px-del")) {
+      warnModal(T("proxy.borrar.tit"), T("proxy.borrar.cuerpo", { nombre }), async () => {
+        if (local) guardarLocales(locales().filter((_, i) => i !== +el.dataset.i));
+        else {
+          try {
+            const r = await fetch("/api/proxies/" + encodeURIComponent(remoto.id), { method: "DELETE" });
+            if (!r.ok && r.status !== 404) throw new Error();
+          } catch (err) { decir(T("proxy.noBorro")); return; }
+          if (campo.value.trim().toLowerCase() === "guardado:" + nombre.toLowerCase()) { campo.value = ""; updateProxyChip(); }
+        }
+        await cargar();
+      }, T("ses.borrar"));
+      return;
+    }
+    if (remoto && !remoto.legible) { decir(T("proxy.ilegible")); return; }
+    document.getElementById("proxy-fields").classList.add("hidden");      // si no, ganan los campos separados
+    campo.value = local ? local.url : "guardado:" + nombre;
+    campo.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  document.getElementById("proxy-save").addEventListener("click", async () => {
+    const url = proxyCanonical();
+    if (!url) { decir(T("proxy.falta")); return; }
+    if (/^guardado:/i.test(url)) { decir(T("proxy.yaEsta"), true); return; }
+    const nombre = (window.prompt(T("proxy.nombre"), "Residencial AR") || "").trim();
+    if (!nombre) return;
+    if (!enServidor) {
+      guardarLocales([...locales().filter((p) => p.name !== nombre), { name: nombre, url }]);
+      pintar();
+      return;
+    }
+    try {
+      const p = await alServidor(nombre, url);
+      await cargar();
+      document.getElementById("proxy-fields").classList.add("hidden");
+      campo.value = "guardado:" + p.nombre;
+      campo.dispatchEvent(new Event("input", { bubbles: true }));
+    } catch (e) { decir(e.message); }
+  });
+  window.proxiesCargar = cargar;
+  window.proxiesTraducir = () => { pintar(); updateProxyChip(); };
+  window.proxiesOlvidar = () => {
+    vuelta++;
+    remotos = []; enServidor = false;
+    if (/^guardado:/i.test(campo.value.trim())) { campo.value = ""; updateProxyChip(); }
+    pintar();
+  };
+})();

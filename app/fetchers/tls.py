@@ -26,6 +26,7 @@ from .base import (
     FetchResult,
     TierError,
     cookies_para,
+    motivo,
 )
 
 _MIN_OK_BODY = 64
@@ -101,7 +102,7 @@ class TLSFetcher:
         except (SSRFError, FetchError):
             raise
         except Exception as e:  # noqa: BLE001 — curl_cffi tira su propia jerarquía
-            mensaje = f"Fallo de red en tier 1: {type(e).__name__}."
+            mensaje = f"Fallo de red en tier 1: {motivo(e)}."
             if int(getattr(e, "code", 0) or 0) in _CURL_SIN_REMEDIO:
                 raise FetchError(mensaje) from e
             raise TierError(mensaje) from e

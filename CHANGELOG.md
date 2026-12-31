@@ -3,6 +3,52 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 Versionado semántico. Cada versión publicada tiene su sección: sin ella, el CI no publica.
 
+## [2.1.0] - 2026-12-31
+
+### Agregado
+- **Buscar y borrar en el campo de dirección.** Un botón «Buscar» al lado del campo, que hace lo
+  mismo que «Pescar», y una cruz para borrar lo escrito.
+- **Copias archivadas.** En «Una página», «Buscar una copia archivada» dice si Internet Archive
+  tiene una copia y de cuándo es. «Leer acá» trae su texto a Fisherboy, sin publicidad; también
+  hay enlaces para abrirla allá o en archive.today. Si el sitio marca la página como sólo para
+  suscriptores, el resultado lo avisa y ofrece buscar una copia. Por API y MCP: `archivada`.
+- **Proxies guardados en el servidor**, con nombre y cifrados, cada uno los suyos: sirven desde
+  cualquier navegador y en trabajos, lotes, programados y descargas (`guardado:<nombre>`). Los que
+  tenías en el navegador siguen andando y se pasan con un clic. Necesita `DATA_DIR` y
+  `SECRET_KEY`.
+- **Cookies guardadas.** Las que pegás se guardan con un nombre, cifradas, como una sesión más, y
+  se eligen con un clic. Se guardan sólo las del sitio que pusiste arriba.
+- **Cancelar un trabajo** que espera o que está corriendo.
+- **El resultado avisa si le falta algo**: una página que necesita JavaScript, el tope de tamaño
+  del trabajo, o un texto tan largo que el modelo de IA no llegó a leerlo entero.
+- `TRUSTED_PROXIES`: a qué proxies creerles la dirección de quien pide. Detrás de EasyPanel, los
+  límites por persona contaban a todos juntos. `LLM_MAX_PARTES`: en cuántas partes se lee una
+  página larga con IA (8).
+- Rutas nuevas: `POST /api/jobs/{id}/cancelar`, `GET /api/copias`, `/api/proxies` y
+  `POST /api/sesiones`.
+
+### Arreglado
+- **Rastrear un sitio volvía con una sola página** en muchos sitios: la dirección final quedaba
+  escrita con la IP del servidor y sus enlaces parecían de otro sitio.
+- **Páginas que se daban por bloqueadas sin estarlo**, por nombrar un CAPTCHA o a Cloudflare.
+- Si el sitio corta la conexión, o la página llega vacía porque se arma con JavaScript, se prueba
+  con el siguiente nivel en lugar de fallar o entregar nada.
+- **El modo opaco dejaba datos personales sin enmascarar** en enlaces, archivos, registros y en
+  el árbol del sitio.
+- **Un trabajo ya no se pierde si el worker se reinicia**: se retoma una vez, y si vuelve a
+  fallar termina con su error.
+- La extracción con IA leía sólo el comienzo de una página larga: ahora la lee por partes y junta
+  lo que encuentra.
+- La tarántula no usaba la sesión guardada ni las acciones.
+- **«Fallo de browser stealth en tier 2: Error.» no decía nada.** Ahora el error explica qué pasó
+  (el sitio cortó la conexión, el proxy no anda, la dirección no existe…) y ofrece buscar una
+  copia archivada.
+- Los botones chicos no se leían con el mouse encima.
+
+### Seguridad
+- Las redirecciones se revisan una por una también en los niveles que imitan un navegador, para
+  que una página de afuera no lleve a la red interna.
+
 ## [2.0.0] - 2026-12-05
 
 ### La 2.0 entera

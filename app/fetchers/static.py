@@ -24,6 +24,7 @@ from .base import (
     FetchResult,
     TierError,
     cookies_para,
+    motivo,
 )
 
 # Umbral de cuerpo mínimo para 200 sospechosos de soft-block (tier 0 ve poco JS).
@@ -34,7 +35,7 @@ def _falla_de_red(e: httpx.HTTPError, mensaje: str) -> FetchError:
     """¿Puede andar con otro tier? Un corte a mitad de camino o un TLS rechazado, sí: es como
     contestan varios anti-bot. Un puerto cerrado, un servidor que ni acepta la conexión o un
     proxy caído van a fallar igual con cualquiera."""
-    mensaje = f"{mensaje}: {type(e).__name__}."
+    mensaje = f"{mensaje}: {motivo(e)}."
     if isinstance(e, (httpx.ConnectTimeout, httpx.ProxyError)) or "refused" in str(e).lower():
         return FetchError(mensaje)
     return TierError(mensaje)
@@ -196,7 +197,7 @@ def fetch_post(
     except SSRFError:
         raise
     except httpx.HTTPError as e:
-        raise FetchError(f"Fallo de red en POST: {type(e).__name__}.") from e
+        raise FetchError(f"Fallo de red en POST: {motivo(e)}.") from e
     raise FetchError(f"Demasiados redirects (>{max_redirects}).")
 
 

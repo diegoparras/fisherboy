@@ -22,7 +22,7 @@ from ..net.identidad import ua_del_browser
 from ..security.salida import salida_vigilada
 from ..security.ssrf import resolve_and_validate
 from .actions import persist_session, run_actions, session_state
-from .base import FetchContext, FetchError
+from .base import FetchContext, FetchError, motivo
 
 # Endpoints de telemetría/tracking/analytics/PUBLICIDAD: NUNCA son el dato. Se descartan.
 _TELEMETRY = re.compile(
@@ -182,7 +182,7 @@ def capture_page(url: str, ctx: FetchContext, *, max_endpoints: int = 40,
         except Exception as e:  # noqa: BLE001
             browser.close()
             salida.revisar()
-            raise FetchError(f"Fallo al capturar API: {type(e).__name__}.") from e
+            raise FetchError(f"Fallo al capturar API: {motivo(e)}.") from e
         final = page.url
         browser.close()
         salida.revisar(final)

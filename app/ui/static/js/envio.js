@@ -157,6 +157,8 @@ function cargarPedido(p) {
   };
   const marcar = (caja, si) => { caja.checked = !!si && !caja.disabled; };
   form.url.value = p.url || "";
+  form.url.dispatchEvent(new Event("input"));
+  if (p.archivada) buscarCopias(p.url);       // era la lectura de una copia: se ofrece de nuevo
   vaciarSecretos();
   elegir(form.privacy_mode, p.privacy_mode, form.privacy_mode.value);
   elegir(form.output_format, p.output_format, "markdown");
@@ -176,13 +178,35 @@ function cargarPedido(p) {
   [form.privacy_mode, form.output_format].forEach((s) => s.dispatchEvent(new Event("change")));
   mediaAviso("");
   pintarAvanzadas();
+  if (window.cookiesTraducir) window.cookiesTraducir();      // la sesión elegida pudo cambiar
 }
 
-async function runScrape() {
-  const armado = armarTrabajo(vistaActual());
+// El botón de borrar aparece cuando hay algo escrito. Vacía el campo como si lo hubiera hecho
+// la persona (`input`), así se entera todo lo que mira la dirección.
+const urlBorrar = document.getElementById("url-borrar");
+function pintarUrlBorrar() { urlBorrar.classList.toggle("hidden", !form.url.value); }
+form.url.addEventListener("input", pintarUrlBorrar);
+urlBorrar.addEventListener("click", () => {
+  form.url.value = "";
+  form.url.dispatchEvent(new Event("input"));
+  form.url.focus();
+});
+pintarUrlBorrar();
+
+// `copia`: { url } para leer la copia archivada de esa página en lugar del original.
+async function runScrape(copia) {
+  let armado = armarTrabajo(vistaActual());
+  if (copia && !armado.error) {
+    // La copia es pública y de una sola página: cookies, sesión y acciones no van.
+    const { privacy_mode, output_format, proxy } = armado.trabajo;
+    armado = { trabajo: { url: copia.url, privacy_mode, output_format, archivada: true, ...(proxy ? { proxy } : {}) } };
+  }
   if (armado.error) { showError(armado.error, "Revisá las acciones"); return; }
   if (polling) clearInterval(polling);
-  btn.disabled = true; document.getElementById("btn-label").textContent = T("form.submitting");
+  siguiendo = null;
+  trabajando(true);
+  cancelando(false);
+  cancelarBtn.classList.add("hidden");
   wrap.classList.remove("hidden");
   pill.innerHTML = statusPill("pendiente");
   jobChip.textContent = "";
@@ -197,10 +221,11 @@ async function runScrape() {
     if (!r.ok) throw new Error(data.detail || "el gateway rechazó el job");
     jobChip.textContent = data.job_id.slice(0, 12) + "…";
     bodyEl.innerHTML = `<div class="placeholder">Job en cola. Esperando al worker…</div>`;
+    siguiendo = data.job_id;
     polling = setInterval(() => poll(data.job_id), 1200);
     poll(data.job_id);
   } catch (e) {
-    btn.disabled = false; document.getElementById("btn-label").textContent = etiquetaEnviar();
+    trabajando(false);
     pill.innerHTML = statusPill("error");
     bodyEl.innerHTML = `<div class="err-box">${escapeHtml(e.message)}</div>`;
   }

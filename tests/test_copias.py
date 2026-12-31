@@ -125,6 +125,7 @@ def test_la_ruta_de_busqueda(client_factory, monkeypatch):
     d = c.get("/api/copias", params={"url": URL}).json()
     assert d["contesto"] is True and d["ultima"]["cuando"].startswith("2026-05-03")
     assert d["enlaces"]["archive_today"] == f"https://archive.ph/newest/{URL}"
+    assert d["enlaces"]["archive_today_vieja"] == f"https://archive.ph/oldest/{URL}"
     monkeypatch.setattr(ruta, "_traer", Web({"error": {"code": "timeout"}}))
     assert c.get("/api/copias", params={"url": URL}).json()["contesto"] is False
     for mala in ("", "ftp://x.com/", "javascript:alert(1)"):
