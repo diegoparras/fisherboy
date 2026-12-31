@@ -119,9 +119,16 @@ privSel.addEventListener("change", syncHelps);
 outSel.addEventListener("change", syncHelps);
 
 /* ---------- i18n: poblar selector, aplicar, cambiar de idioma ---------- */
+// La versión y el modo, los que informa el servidor (/healthz, ver ping()); hasta que llegan, sin versión.
 function syncFooter() {
   const f = document.getElementById("footer-line1");
-  if (f) f.innerHTML = T("footer.line1", { api: '<a href="/docs">' + T("footer.apiLink") + "</a>" });
+  if (!f) return;
+  const info = window.FB_INFO || {};
+  f.innerHTML = T("footer.line1", {
+    v: info.version ? "v" + novEsc(info.version) : "",
+    modo: novEsc(info.modo || "—"),
+    api: '<a href="/docs">' + T("footer.apiLink") + "</a>",
+  }).replace(/ {2,}/g, " ");
 }
 function reapplyI18n() {
   if (!window.I18N) return;
