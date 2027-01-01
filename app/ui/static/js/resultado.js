@@ -13,6 +13,13 @@ function montarPendientes(raiz) {
 const enlaceBuscable = (u) => /^https?:\/\//i.test(u || "");
 const enlaceHttp = (u) => (/^https?:/.test(u) ? u : "https://" + u);
 
+// La nota que el sitio le frenó al servidor espera en la extensión de quien la pidió. Un día,
+// que es lo que el trabajo vive en la cola: una fila más vieja del historial ya no está ahí.
+function esperaEnTuChrome(sobre) {
+  return sobre.status === "error" && !!(sobre.meta || {}).en_tu_chrome
+    && Date.now() - Date.parse(sobre.created_at) < 24 * 60 * 60 * 1000;
+}
+
 function render(sobre) {
   currentSobre = sobre;
   wrap.classList.remove("hidden");
@@ -48,7 +55,7 @@ function render(sobre) {
     html = `<div class="err-box">${escapeHtml(sobre.error || "Error desconocido")}</div>`;
     // Si frenaron al servidor, el navegador de la persona quizás sí entre.
     const conExtension = m.frenado && vistaPermitida("extension");
-    if (conExtension) html += `<p class="help">${escapeHtml(T("res.frenado"))}</p>`;
+    if (conExtension) html += `<p class="help">${escapeHtml(T(esperaEnTuChrome(sobre) ? "res.enTuChrome" : "res.frenado"))}</p>`;
     // Si la página no se pudo leer, quizás haya una copia pública.
     const conCopias = !m.copia && m.origen !== "agente" && enlaceBuscable(sobre.source_url);
     if (conExtension || conCopias)
@@ -500,18 +507,22 @@ function abrirResultado(sobre) {
 }
 
 async function poll(jobId) {
+  // Ya terminó, pero la nota espera en la extensión: se mira cada tanto por si vuelve.
+  const esperando = !!currentSobre && currentSobre.job_id === jobId && esperaEnTuChrome(currentSobre);
   try {
     const r = await fetch(`/api/jobs/${jobId}`);
     if (!r.ok) throw new Error("no se pudo consultar el job");
     const sobre = await r.json();
     if (siguiendo !== jobId) return;        // se abrió otro resultado mientras contestaba
+    if (esperando && esperaEnTuChrome(sobre)) return;      // todavía nada
     render(sobre);
     if (sobre.status === "ok" || sobre.status === "error") {
       clearInterval(polling); polling = null;
       trabajando(false);
+      if (esperaEnTuChrome(sobre)) polling = setInterval(() => poll(jobId), 3000);
     }
   } catch (e) {
-    if (siguiendo !== jobId) return;
+    if (siguiendo !== jobId || esperando) return;
     clearInterval(polling); polling = null;
     trabajando(false);
     wrap.classList.remove("hidden");

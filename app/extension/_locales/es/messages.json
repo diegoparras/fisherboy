@@ -145,5 +145,42 @@
   },
   "servidorNoResponde": {
     "message": "Fisherboy no responde. Probá de nuevo en un rato."
+  },
+  "pendientesNota": {
+    "message": "El sitio no dejó pasar a Fisherboy. Abrilas en tu Chrome y el resultado vuelve al mismo trabajo."
+  },
+  "abrirYLeer": {
+    "message": "Abrir y leer"
+  },
+  "quitar": {
+    "message": "Quitar de la lista"
+  },
+  "recargar": {
+    "message": "Recargar y leer mientras carga"
+  },
+  "recargarNota": {
+    "message": "Para notas que se cortan: se queda con el momento en que tuvo más texto."
+  },
+  "leyendo": {
+    "message": "Leyendo $SITIO$… Dejá la pestaña a la vista.",
+    "placeholders": {
+      "sitio": {
+        "content": "$1"
+      }
+    }
+  },
+  "verificacion": {
+    "message": "$SITIO$ pide una verificación. Resolvela en la pestaña y la nota se lee sola.",
+    "placeholders": {
+      "sitio": {
+        "content": "$1"
+      }
+    }
+  },
+  "sinPermisoSitio": {
+    "message": "Sin permiso para ese sitio, la extensión no lo puede leer."
+  },
+  "noSeLeyo": {
+    "message": "No se pudo leer: la página llevó a otro sitio o no terminó de cargar. Abrila vos y tocá «Pescar esta página»."
   }
 }

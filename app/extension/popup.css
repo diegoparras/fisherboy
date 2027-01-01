@@ -68,6 +68,13 @@ select, input {
 .caja label { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; }
 .fila { display: flex; gap: 8px; }
 .fila button { text-align: center; }
+.nota { color: var(--suave); font-size: 12px; margin: 4px 0 0; }
+#pendientes { border: 1px solid var(--borde); border-radius: 4px; padding: 8px; }
+#pendientes .nota { margin: 0 0 6px; }
+#pendientes ul { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow-y: auto; }
+#pendientes li { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
+#pendientes li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#pendientes li button { width: auto; flex: none; padding: 4px 8px; }
 .aviso { margin: 0 0 10px; padding: 6px 8px; border-left: 3px solid var(--acento); }
 .aviso.error { border-left-color: var(--error); color: var(--error); }
 .ultimo { color: var(--suave); margin: 10px 0 0; }

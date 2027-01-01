@@ -3,6 +3,19 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.0.0/).
 Versionado semántico. Cada versión publicada tiene su sección: sin ella, el CI no publica.
 
+## [2.5.0] - 2027-01-01
+
+### Agregado
+- **Lo que un sitio le frena a Fisherboy, lo abrís en tu Chrome.** La nota frenada aparece en la
+  extensión: tocás «Abrir y leer», se abre en tu navegador, se lee y el resultado vuelve al mismo
+  trabajo. Si el sitio pide una verificación, la resolvés vos y la nota se lee sola. De a una y
+  siempre con un toque; los lotes, los programados y la API no van a esa lista.
+- **Leer mientras la página carga.** La extensión mira la nota desde el primer momento y se queda
+  con el instante en que tuvo más texto, aunque después la tapen o la recorten. Para una página que
+  ya tenés abierta: «Recargar y leer mientras carga».
+- Chrome pide permiso para cada sitio la primera vez. Chrome no actualiza la extensión sola: bajala
+  de nuevo desde «Extensión de Chrome».
+
 ## [2.4.0] - 2026-12-31
 
 ### Agregado

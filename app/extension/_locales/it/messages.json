@@ -145,5 +145,42 @@
   },
   "servidorNoResponde": {
     "message": "Fisherboy non risponde. Riprova tra poco."
+  },
+  "pendientesNota": {
+    "message": "Il sito non ha fatto entrare Fisherboy. Aprili nel tuo Chrome e il risultato torna allo stesso lavoro."
+  },
+  "abrirYLeer": {
+    "message": "Apri e leggi"
+  },
+  "quitar": {
+    "message": "Togli dalla lista"
+  },
+  "recargar": {
+    "message": "Ricarica e leggi durante il caricamento"
+  },
+  "recargarNota": {
+    "message": "Per gli articoli che vengono tagliati: tiene il momento con più testo."
+  },
+  "leyendo": {
+    "message": "Lettura di $SITIO$… Tieni la scheda in vista.",
+    "placeholders": {
+      "sitio": {
+        "content": "$1"
+      }
+    }
+  },
+  "verificacion": {
+    "message": "$SITIO$ chiede una verifica. Risolvila nella scheda e l’articolo viene letto da solo.",
+    "placeholders": {
+      "sitio": {
+        "content": "$1"
+      }
+    }
+  },
+  "sinPermisoSitio": {
+    "message": "Senza il permesso per quel sito, l’estensione non può leggerlo."
+  },
+  "noSeLeyo": {
+    "message": "Impossibile leggerla: la pagina ha portato a un altro sito o non ha finito di caricarsi. Aprila tu e clicca su «Pesca questa pagina»."
   }
 }

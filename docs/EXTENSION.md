@@ -1,7 +1,7 @@
 # Extensión de Chrome: pescar lo que tu navegador ya tiene abierto
 
 Hay páginas que Fisherboy no puede traer solo: las que piden login, las que arman su contenido
-con lo que hiciste antes, las que frenan a un navegador del servidor. La extensión hace dos
+con lo que hiciste antes, las que frenan a un navegador del servidor. La extensión hace tres
 cosas desde el navegador de todos los días, siempre con un clic tuyo:
 
 1. **Pescar la página.** Manda a Fisherboy la página tal como la estás viendo (o sólo lo que
@@ -10,6 +10,12 @@ cosas desde el navegador de todos los días, siempre con un clic tuyo:
 2. **Prestar la sesión de un sitio.** Copia las cookies de ese sitio a una **sesión guardada**
    de Fisherboy, para que los trabajos, los programados y el agente entren como vos sin hacer
    el login de nuevo en el servidor.
+3. **Leer una página mientras carga.** Abre (o recarga) esa página, la mira desde el primer
+   momento y se queda con el instante en que tuvo más texto. Sirve para dos cosas:
+   - **Las notas que un sitio le frenó a Fisherboy.** Aparecen arriba de todo en la extensión.
+     «Abrir y leer» abre la nota en tu Chrome y el resultado vuelve al mismo trabajo.
+   - **Las notas que se cortan.** «Recargar y leer mientras carga» lo hace con la pestaña que
+     tenés abierta.
 
 Además, «Abrir en Fisherboy» lleva la dirección de la pestaña a «Una página», ya cargada.
 
@@ -61,6 +67,7 @@ alguno.
 | `storage` | Guardar el token, el código del vínculo mientras se vincula y cuándo fue lo último que mandaste. |
 | Tu Fisherboy (`host_permissions`) | Hablar con tu servidor, y con ningún otro. |
 | `cookies` + el sitio, a pedido | Sólo al tocar «Prestar la sesión»: Chrome te pregunta por **ese** sitio y nada más. Sin tu sí, no se lee ninguna cookie. |
+| El sitio, a pedido | Al tocar «Abrir y leer» o «Recargar y leer mientras carga»: Chrome te pregunta por **ese** sitio (con y sin `www.`). Chrome recuerda el permiso; se saca en `chrome://extensions` → Detalles → Acceso a sitios. |
 | `externally_connectable` | Que la página de tu Fisherboy le pueda pasar el token al vincular. |
 
 ## Qué manda y qué queda guardado
@@ -76,6 +83,15 @@ alguno.
   tiene, el sitio ve un pedido más. Fisherboy usa la más completa de las dos y el resultado lo
   avisa. Si el texto lo trae un script después, o el sitio no contesta ese pedido, queda lo que se
   veía. Con «lo marcado» no se hace.
+- **Las notas frenadas.** Cuando un sitio le frena a Fisherboy una página suelta que pediste en la
+  pantalla, queda un día en la lista de **tu** extensión (hasta 20, las más nuevas). Los lotes, los
+  programados y lo que entra por la API o el MCP no van a esa lista. La extensión no abre nada por
+  su cuenta: se abre una por vez y cuando tocás. El resultado queda en el mismo trabajo, con la
+  privacidad y la salida que habías elegido. La pestaña que abrió se cierra sola al terminar.
+- **Si el sitio pide una verificación** (un CAPTCHA), la extensión no la toca ni la manda: te
+  avisa, la resolvés vos en la pestaña y la nota se lee sola. Espera hasta 5 minutos.
+- **Al leer mientras carga** el lector corre sólo en esa pestaña y se apaga al terminar. Si el sitio
+  nunca le manda el texto a tu navegador, no hay nada para leer.
 - **Al prestar la sesión** manda las cookies de ese sitio (incluidas las que la página no
   puede leer). Quedan como cualquier sesión guardada: cifradas en el disco y con una copia de
   trabajo en Redis. Vencen igual que las otras, sin uso, a los `BROWSER_SESSION_TTL_S`. Quien
@@ -83,7 +99,8 @@ alguno.
   «Sesiones» cuando ya no.
 - **El token** vive en el almacenamiento de la extensión. Fisherboy guarda sólo el id del
   vínculo, su nombre, el dueño, el rol y las fechas; nunca el token.
-- La extensión no manda nada sola, no lee otras pestañas y no habla con otros servidores.
+- La extensión no manda nada sola, no lee otras pestañas y no habla con otros servidores (salvo
+  el sitio que le pediste leer).
 
 ## Revocar
 
@@ -120,6 +137,7 @@ Con el token de la extensión (`Authorization: Bearer fbx_…`; la cookie no sir
 
 | Ruta | Qué hace |
 |---|---|
-| `GET /api/extension/estado` | La versión del servidor, cuándo vence el vínculo, si el rol puede prestar sesiones y los modos de privacidad que tiene. |
-| `POST /api/extension/pagina` | `{"url", "titulo", "html", "seleccion", "privacy_mode", "output_format", "original"}` → `202 {"job_id", "status"}`. `original` es optativo: la página como llegó del sitio. Pasa por el mismo control que un trabajo mandado a mano, con el rol del vínculo. |
+| `GET /api/extension/estado` | La versión del servidor, cuándo vence el vínculo, si el rol puede prestar sesiones y los modos de privacidad que tiene. En `pendientes`, las notas frenadas: `[{"job_id", "url", "cuando"}]`. |
+| `POST /api/extension/pagina` | `{"url", "titulo", "html", "seleccion", "privacy_mode", "output_format", "original", "job_id"}` → `202 {"job_id", "status"}`. `original` es optativo: la página como llegó del sitio (o cuando más texto tuvo). `job_id` también: la página es la de esa nota pendiente y el resultado queda en ese trabajo; `404` si ya no está pendiente, `400` si es de otro sitio. Pasa por el mismo control que un trabajo mandado a mano, con el rol del vínculo. |
+| `DELETE /api/extension/pendientes/{job_id}` | Saca una nota de las pendientes. `204`, o `404` si no está. |
 | `POST /api/extension/sesion` | `{"dominio", "nombre", "cookies": [...]}` (como las da `chrome.cookies`) → `{"ok", "session", "vence"}`. Pide un rol con `capture`. Hasta 300 cookies, sólo las de ese sitio. |

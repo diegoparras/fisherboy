@@ -667,14 +667,19 @@ def test_si_el_avance_no_se_puede_consultar_se_dice_y_se_sigue_intentando(abrir_
 def test_el_aviso_del_avance_no_se_lleva_otro_aviso(abrir_ui):
     """Si mientras tanto falló otra cosa (bajar el ZIP), ese aviso no se borra solo."""
     falso = Falso([_lote(1, ("ok", "espera"))], pasos={_lid(1): [
-        _lote(1, ("ok", "espera")), 500, _lote(1, ("ok", "espera"))]})
+        _lote(1, ("ok", "espera")), 500, _lote(1, ("ok", "espera"))]}, cada_ms=700)
     p = _abrir(abrir_ui, falso)
     p.wait_for_selector("#lote-actual-aviso:not(.hidden)")
     falso.roto = True
     p.click("#lote-zip")
     no_bajo = "No se pudo bajar. Probá de nuevo en un momento."
     p.wait_for_function("(t) => document.getElementById('lote-actual-aviso').textContent === t", arg=no_bajo)
-    p.wait_for_timeout(700)
+    for _ in range(100):            # hasta que el sondeo vuelva a contestar bien
+        if len(falso.pedidos("GET", _lid(1))) >= 3:
+            break
+        p.wait_for_timeout(50)
+    p.wait_for_timeout(200)
+    assert len(falso.pedidos("GET", _lid(1))) >= 3
     assert p.locator("#lote-actual-aviso").inner_text() == no_bajo
 
 

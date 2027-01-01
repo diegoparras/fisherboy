@@ -421,7 +421,8 @@ def test_tomar_el_control_manejar_y_devolverlo(abrir_ui):
     assert abs(clic["x"] - 640) < 2 and abs(clic["y"] - 200) < 2, clic
     pagina.keyboard.type("hola")
     pagina.keyboard.press("Enter")
-    _esperar(pagina, lambda: len(falso.pedidos("POST", f"{TOKEN}/event")) >= 3, que="el teclado")
+    _esperar(pagina, lambda: {"tipo": "tecla", "tecla": "Enter"}
+             in [c for _, _, c in falso.pedidos("POST", f"{TOKEN}/event")], que="el teclado")
     eventos = [c for _, _, c in falso.pedidos("POST", f"{TOKEN}/event")]
     assert "".join(e.get("texto", "") for e in eventos if e["tipo"] == "texto") == "hola"
     assert {"tipo": "tecla", "tecla": "Enter"} in eventos

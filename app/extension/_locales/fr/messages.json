@@ -145,5 +145,42 @@
   },
   "servidorNoResponde": {
     "message": "Fisherboy ne répond pas. Réessaie dans un moment."
+  },
+  "pendientesNota": {
+    "message": "Le site n’a pas laissé entrer Fisherboy. Ouvre-les dans ton Chrome et le résultat revient à la même tâche."
+  },
+  "abrirYLeer": {
+    "message": "Ouvrir et lire"
+  },
+  "quitar": {
+    "message": "Retirer de la liste"
+  },
+  "recargar": {
+    "message": "Recharger et lire pendant le chargement"
+  },
+  "recargarNota": {
+    "message": "Pour les articles coupés : garde le moment où il y avait le plus de texte."
+  },
+  "leyendo": {
+    "message": "Lecture de $SITIO$… Garde l’onglet visible.",
+    "placeholders": {
+      "sitio": {
+        "content": "$1"
+      }
+    }
+  },
+  "verificacion": {
+    "message": "$SITIO$ demande une vérification. Résous-la dans l’onglet et l’article sera lu tout seul.",
+    "placeholders": {
+      "sitio": {
+        "content": "$1"
+      }
+    }
+  },
+  "sinPermisoSitio": {
+    "message": "Sans autorisation pour ce site, l’extension ne peut pas le lire."
+  },
+  "noSeLeyo": {
+    "message": "Lecture impossible : la page a mené à un autre site ou n’a pas fini de charger. Ouvre-la toi-même et clique sur « Pêcher cette page »."
   }
 }

@@ -6,6 +6,8 @@ El cliente Redis se inyecta, así los tests corren con fakeredis sin un Redis re
 """
 from __future__ import annotations
 
+import time
+
 from .models import JobStatus, Sobre
 
 _QUEUE_KEY = "fisherboy:queue"
@@ -32,6 +34,10 @@ _ARTEFACTO_PREFIX = "fisherboy:artifact:"
 # El HTML que mandó la extensión de Chrome: no viaja en el sobre (pesa y es crudo). El worker
 # lo saca una sola vez; si nadie lo saca, vence con el sobre.
 _PROVISTO_PREFIX = "fisherboy:provisto:"
+# Las notas de cada persona que un sitio le frenó al servidor y que esperan a que las abra en su
+# Chrome, desde la extensión. Con tope: si nadie las mira, se caen las más viejas.
+_FRENADAS_PREFIX = "fisherboy:frenadas:"
+FRENADAS_MAX = 20
 
 
 def _txt(v) -> str:
@@ -194,6 +200,7 @@ class JobQueue:
 
     def olvidar(self, sobre: Sobre) -> None:
         """Quita de Redis un trabajo y sus capturas (lo pidió su dueño al borrarlo)."""
+        self.quitar_frenada(sobre)
         self._r.delete(self._key(sobre.job_id),
                        *(f"{_ARTEFACTO_PREFIX}{sobre.job_id}:{n}"
                          for n in (sobre.meta.get("artifact_names") or [])))
@@ -219,6 +226,40 @@ class JobQueue:
         p.get(clave)
         p.delete(clave)
         return p.execute()[0]
+
+    # --- lo que un sitio le frenó al servidor: lo puede abrir la persona en su Chrome -----
+    def _frenadas(self, sobre: Sobre) -> str:
+        return f"{_FRENADAS_PREFIX}{sobre.meta.get('dueno')}"
+
+    def anotar_frenada(self, sobre: Sobre) -> None:
+        """Queda pendiente para la extensión de su dueño. Si la misma nota ya esperaba de un
+        intento anterior, queda sólo éste."""
+        for otra, _ in self.frenadas(sobre.meta["dueno"]):
+            if otra.source_url == sobre.source_url and self.quitar_frenada(otra):
+                otra.meta.pop("en_tu_chrome", None)
+                self.save(otra)
+        clave = self._frenadas(sobre)
+        p = self._r.pipeline()
+        p.zadd(clave, {sobre.job_id: time.time()})
+        p.zremrangebyrank(clave, 0, -FRENADAS_MAX - 1)
+        p.expire(clave, self._ttl)
+        p.execute()
+
+    def frenadas(self, dueno: str) -> list[tuple[Sobre, int]]:
+        """Las pendientes de esa persona y desde cuándo, lo más nuevo primero. Saca de la lista
+        las que ya no están (vencieron, o se volvieron a lanzar)."""
+        vivas = []
+        for crudo, cuando in self._r.zrevrange(f"{_FRENADAS_PREFIX}{dueno}", 0, -1, withscores=True):
+            sobre = self.get(_txt(crudo))
+            if sobre is None or not sobre.meta.get("en_tu_chrome"):
+                self._r.zrem(f"{_FRENADAS_PREFIX}{dueno}", crudo)
+            else:
+                vivas.append((sobre, int(cuando)))
+        return vivas
+
+    def quitar_frenada(self, sobre: Sobre) -> bool:
+        """False si ya no estaba: de dos que lleguen a la vez, sólo una sigue."""
+        return bool(self._r.zrem(self._frenadas(sobre), sobre.job_id))
 
     def artefacto(self, job_id: str, nombre: str) -> bytes | None:
         """Una captura o PDF que dejaron las acciones de navegador (vive lo que el sobre)."""

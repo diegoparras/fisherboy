@@ -11,7 +11,10 @@ Dos puertas distintas:
 - `DELETE /api/extension/vinculos/{id}`   revoca (uno ajeno, sólo dios)
 - `GET    /api/extension/estado`          (token) versión, vencimiento y qué puede
 - `POST   /api/extension/pagina`          (token) {url, titulo, html, seleccion, privacy_mode,
-                                          output_format} → {job_id}
+                                          output_format, job_id} → {job_id}. Con `job_id`, la
+                                          página es la de ese trabajo, que el sitio le había
+                                          frenado al servidor: el resultado queda en él
+- `DELETE /api/extension/pendientes/{id}` (token) saca una nota frenada de las pendientes
 - `GET    /api/extension.zip`             (sesión) la extensión, con la dirección de este servidor
 - `POST   /api/extension/sesion`          (token) {dominio, nombre, cookies} → {ok, session,
                                           vence}: las cookies de un sitio, como sesión guardada
@@ -31,9 +34,10 @@ from pydantic import ValidationError
 
 from .. import __version__
 from ..cookies_extension import COOKIES_MAX, de_chrome
+from ..fetchers.base import mismo_sitio
 from ..fetchers.session_store import MAX_STATE_BYTES, _slug
 from ..logging import get_logger
-from ..models import JobRequest, JobStatus, Rol
+from ..models import JobRequest, JobStatus, Rol, Sobre
 from ..security import auth, ratelimit
 from ..security.ip import ip_del_cliente
 from ..vinculos import VINCULOS_MAX, TopeVinculos, nombre_valido
@@ -150,7 +154,26 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
                 "sesion_dias": max(1, settings.browser_session_ttl_s // 86_400),
                 # Del más privado al menos, como en la pantalla.
                 "modos": [m for m in ("opaco", "reversible", "directo") if m in permitidos],
-                "modo": modo}
+                "modo": modo,
+                # Lo que un sitio le frenó al servidor y esta persona puede abrir en su Chrome.
+                "pendientes": [{"job_id": s.job_id, "url": str(s.source_url), "cuando": cuando}
+                               for s, cuando in ctx.queue().frenadas(v.dueno)]}
+
+    def _frenada(v, job_id) -> Sobre:
+        """El trabajo de esa persona que espera a que lo abra en su Chrome, o 404."""
+        sobre = ctx.queue().get(job_id) if isinstance(job_id, str) else None
+        if sobre is None or sobre.meta.get("dueno") != v.dueno or not sobre.meta.get("en_tu_chrome"):
+            raise HTTPException(status_code=404, detail="Esa nota ya no está pendiente.")
+        return sobre
+
+    @app.delete("/api/extension/pendientes/{job_id}", status_code=204)
+    async def descartar(request: Request, job_id: str):
+        sobre = _frenada(ctx.vinculo(request), job_id)
+        ctx.queue().quitar_frenada(sobre)
+        sobre.meta.pop("en_tu_chrome", None)
+        ctx.queue().save(sobre)
+        ctx.queue().avisar_terminado(job_id)        # que el historial tampoco diga que espera
+        return Response(status_code=204)
 
     @app.get("/api/extension.zip")
     async def bajar_zip(request: Request):
@@ -200,6 +223,24 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
                     if isinstance(original, str) and cuerpo.get("seleccion") is not True else b"")
         if len(original) > tope:
             original = b""
+        titulo = cuerpo.get("titulo")
+        titulo = titulo.strip()[:_TITULO_MAX] if isinstance(titulo, str) else ""
+        cola = ctx.queue()
+        if cuerpo.get("job_id") is not None:
+            # La nota de un trabajo que el sitio le frenó al servidor: sigue el mismo trabajo, con
+            # la privacidad y la salida que se pidieron entonces.
+            sobre = _frenada(v, cuerpo["job_id"])
+            url = cuerpo.get("url")
+            if not isinstance(url, str) or not mismo_sitio(url, str(sobre.source_url)):
+                raise HTTPException(status_code=400, detail="Esa página es de otro sitio.")
+            if not cola.quitar_frenada(sobre):
+                raise HTTPException(status_code=404, detail="Esa nota ya no está pendiente.")
+            for k in ("en_tu_chrome", "frenado", "avisos", "progress", "intentos"):
+                sobre.meta.pop(k, None)
+            sobre.meta.update({"html_provisto": True, "de_tu_chrome": True, "seleccion": False,
+                               "titulo": titulo})
+            sobre.status, sobre.error = JobStatus.PENDIENTE, None
+            return _encolar(cola, sobre, crudo, original, v)
         pedido = {k: cuerpo[k] for k in ("url", "privacy_mode", "output_format")
                   if cuerpo.get(k) is not None}
         try:
@@ -212,10 +253,11 @@ def registrar(app: FastAPI, ctx: Contexto) -> None:
                                 owner_jti=None, origen="extension")
         except Rechazo as e:
             raise HTTPException(status_code=e.status, detail=e.detalle) from e
-        titulo = cuerpo.get("titulo")
         sobre.meta.update({"html_provisto": True, "seleccion": cuerpo.get("seleccion") is True,
-                           "titulo": titulo.strip()[:_TITULO_MAX] if isinstance(titulo, str) else ""})
-        cola = ctx.queue()
+                           "titulo": titulo})
+        return _encolar(cola, sobre, crudo, original, v)
+
+    def _encolar(cola, sobre: Sobre, crudo: bytes, original: bytes, v) -> dict:
         cola.guardar_provisto(sobre.job_id, crudo, original)    # antes de encolar: el worker lo busca
         ctx.ajustes_ia().asegurar_copia()
         cola.enqueue(sobre)

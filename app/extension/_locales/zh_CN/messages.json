@@ -145,5 +145,42 @@
   },
   "servidorNoResponde": {
     "message": "Fisherboy 没有响应，请稍后再试。"
+  },
+  "pendientesNota": {
+    "message": "该网站没有让 Fisherboy 进入。在你的 Chrome 中打开，结果会回到同一个任务。"
+  },
+  "abrirYLeer": {
+    "message": "打开并读取"
+  },
+  "quitar": {
+    "message": "从列表中移除"
+  },
+  "recargar": {
+    "message": "重新加载并在加载时读取"
+  },
+  "recargarNota": {
+    "message": "适用于会被截断的文章：保留文字最多的那一刻。"
+  },
+  "leyendo": {
+    "message": "正在读取 $SITIO$……请保持标签页可见。",
+    "placeholders": {
+      "sitio": {
+        "content": "$1"
+      }
+    }
+  },
+  "verificacion": {
+    "message": "$SITIO$ 要求验证。请在标签页中完成验证，文章会自动读取。",
+    "placeholders": {
+      "sitio": {
+        "content": "$1"
+      }
+    }
+  },
+  "sinPermisoSitio": {
+    "message": "没有该网站的权限，扩展无法读取。"
+  },
+  "noSeLeyo": {
+    "message": "无法读取：页面跳转到了其他网站或没有加载完。请自行打开并点击“抓取此页面”。"
   }
 }

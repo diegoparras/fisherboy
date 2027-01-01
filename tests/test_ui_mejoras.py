@@ -7,6 +7,7 @@ La API se ataja con respuestas a medida; las rutas de verdad se prueban en `test
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -389,6 +390,21 @@ def test_si_frenaron_al_servidor_se_ofrece_la_extension(abrir_ui):
     assert "Chrome" in p.inner_text("#result-body .help") and p.is_visible("#result-body [data-buscar-copias]")
     p.click("#result-body a[href='#/extension']")
     p.wait_for_selector("#ext-bajar")
+    assert p.errores == []
+
+
+@pytest.mark.parametrize("hace_h, espera", [(1, True), (30, False)])
+def test_la_nota_que_espera_en_la_extension_lo_dice_mientras_este_ahi(abrir_ui, hace_h, espera):
+    creado = (datetime.now(UTC) - timedelta(hours=hace_h)).isoformat()
+    malo = {"status": "error", "source_url": NOTA, "error": "El sitio frenó la visita.", "created_at": creado,
+            "meta": {"frenado": True, "en_tu_chrome": True}}
+    p = abrir_ui(sobre=malo, me={**ME_HUMANO, "caps": {**ME_HUMANO["caps"], "extension": True}})
+    p.fill("#url", NOTA)
+    p.click("#url-buscar")
+    p.wait_for_selector("#result-body .err-box")
+    assert ("Abrir y leer" in p.inner_text("#result-body .help")) is espera
+    # Mientras espera se sigue mirando, pero la pantalla ya deja lanzar otra cosa.
+    assert p.evaluate("polling !== null") is espera and p.is_enabled("#url-buscar")
     assert p.errores == []
 
 
