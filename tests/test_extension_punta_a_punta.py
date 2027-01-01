@@ -35,11 +35,33 @@ CLAVE = "clave-de-prueba-para-firmar-" + "x" * 16
 PORTAL = Path(__file__).resolve().parent / "fixtures" / "portal"
 
 
+def _diario(pedido):
+    """Un diario que frena a los robots: sin la galleta de quien ya pasó, manda el CAPTCHA. La
+    nota la trae un script y otro la recorta enseguida, así que ni el HTML que llega ni la página
+    al final la tienen entera."""
+    from starlette.responses import HTMLResponse
+    if pedido.cookies.get("persona") != "si":
+        return HTMLResponse("""<html><head><title>diario</title></head><body>
+            <p>Please enable JS and disable any ad blocker</p>
+            <iframe src="about:blank#captcha-delivery.com" title="verificación"></iframe>
+            <button onclick="document.cookie='persona=si; path=/diario'; location.reload()">Soy una persona</button>
+            </body></html>""", status_code=403, headers={"x-datadome": "protected"})
+    return HTMLResponse("""<html lang="es"><head><meta charset="utf-8"><title>La nota</title></head>
+        <body><article id="nota"><h1>La nota</h1><p>Párrafo 0. Lo único que queda a la vista cuando el sitio la recorta.</p></article>
+        <script>
+          const nota = document.getElementById('nota');
+          setTimeout(() => { for (let i = 1; i < 20; i++) nota.insertAdjacentHTML('beforeend',
+            '<p>Párrafo ' + i + '. Este párrafo cuenta algo con bastante detalle, para que se lea como prosa y no como un menú.</p>'); }, 300);
+          setTimeout(() => { document.querySelectorAll('#nota p').forEach((p, i) => { if (i) p.remove(); });
+            document.body.insertAdjacentHTML('beforeend', '<div id="muro">Suscribite</div>'); }, 700);
+        </script></body></html>""")
+
+
 @pytest.fixture
 def servidor(tmp_path, monkeypatch):
     """La app con la maqueta montada, un worker en un hilo, y quién entra: un ángel."""
     import uvicorn
-    from starlette.routing import Mount
+    from starlette.routing import Mount, Route
     from starlette.staticfiles import StaticFiles
 
     monkeypatch.setattr(auth, "_PASSWORDS", {"dios": "", "angel": "clave-angel", "humano": ""})
@@ -54,6 +76,7 @@ def servidor(tmp_path, monkeypatch):
     cola = JobQueue(r)
     app = create_app(ajustes, queue=cola)
     app.router.routes.insert(0, Mount("/maqueta", app=StaticFiles(directory=str(PORTAL))))
+    app.router.routes.insert(0, Route("/diario/{nota}", _diario))
 
     parar = threading.Event()
 
@@ -99,7 +122,7 @@ def chromium_con_extension(servidor, tmp_path):
     # no puede tocar: acá ese permiso ya está dado (como si la persona hubiera dicho que sí).
     # Todo lo demás es el zip tal como sale.
     manifiesto = json.loads((carpeta / "manifest.json").read_text(encoding="utf-8"))
-    manifiesto["host_permissions"].append("http://127.0.0.1/*")
+    manifiesto["host_permissions"] += ["http://127.0.0.1/*", "https://127.0.0.1/*"]
     (carpeta / "manifest.json").write_text(json.dumps(manifiesto), encoding="utf-8")
 
     try:
@@ -236,3 +259,105 @@ def test_vincular_pescar_prestar_y_revocar(servidor, chromium_con_extension):
     popup.wait_for_selector("#sin-vinculo:not(.hidden)")
     assert popup.evaluate("(async () => (await chrome.storage.local.get('token')).token)()") is None
     assert errores == []
+
+
+# ------------------------------------------------- lo que el sitio le frenó al servidor
+@pytest.fixture
+def vinculada(servidor, chromium_con_extension):
+    """(contexto, popup, pantalla de Fisherboy) con la extensión ya vinculada."""
+    import httpx
+
+    ctx, ext_id = chromium_con_extension
+    galleta = auth.make_token("angel", sub="u-angel")
+    ctx.add_cookies([{"name": auth.COOKIE_NAME, "value": galleta, "url": servidor}])
+    ctx.add_init_script(f"try {{ localStorage.setItem('fb-version-vista', '{__version__}'); }} catch (e) {{}}")
+    token = httpx.post(servidor + "/api/extension/vincular", json={"nombre": "Chrome"},
+                       cookies={auth.COOKIE_NAME: galleta}).json()["token"]
+    fisherboy = ctx.new_page()
+    fisherboy.goto(servidor + "/")
+    fisherboy.wait_for_function("typeof SESION !== 'undefined' && SESION !== null")
+    popup = ctx.new_page()
+    popup.goto(f"chrome-extension://{ext_id}/popup.html")
+    popup.evaluate("(t) => chrome.storage.local.set({token: t})", token)
+
+    def abrir_popup(sobre):
+        """El popup, como si se hubiera abierto parado en esa pestaña."""
+        tab = ctx.service_workers[0].evaluate("async (u) => (await chrome.tabs.query({})).find((t) => (t.url || '').startsWith(u)).id", sobre)
+        popup.goto(f"chrome-extension://{ext_id}/popup.html?tab={tab}")
+        popup.wait_for_selector("#con-vinculo:not(.hidden)")
+        return popup
+    return ctx, fisherboy, abrir_popup
+
+
+def _pedir(fisherboy, url):
+    """Un trabajo desde la pantalla, sin navegador del servidor, que el sitio frena."""
+    fisherboy.evaluate("document.getElementById('tier').value = '0'")
+    fisherboy.fill("#url", url)
+    fisherboy.click("#url-buscar")
+    fisherboy.wait_for_selector("#result-body .err-box", timeout=20_000)
+    return fisherboy.evaluate("currentSobre.job_id")
+
+
+def test_lo_que_frenaron_se_abre_en_este_chrome_y_vuelve_al_mismo_trabajo(servidor, vinculada):
+    ctx, fisherboy, abrir_popup = vinculada
+    ctx.add_cookies([{"name": "persona", "value": "si", "url": servidor + "/diario/"}])
+    job = _pedir(fisherboy, servidor + "/diario/nota-1")
+    assert "DataDome" in fisherboy.inner_text("#result-body .err-box")
+    assert "Abrir y leer" in fisherboy.inner_text("#result-body .help")
+
+    popup = abrir_popup(servidor + "/#")
+    assert popup.locator("#pendientes-lista li").count() == 1
+    assert "diario/nota-1" in popup.inner_text("#pendientes-lista li span")
+    with ctx.expect_page() as nueva:
+        popup.click("#pendientes-lista button.primario")
+    popup.goto("about:blank")       # Chrome cierra el popup al abrirse la pestaña
+    # El resultado aparece solo en la pantalla que había quedado esperando, con la nota entera.
+    fisherboy.wait_for_selector("#result-body .md", timeout=30_000)
+    sobre = fisherboy.evaluate("currentSobre")
+    assert sobre["job_id"] == job and sobre["status"] == "ok"
+    assert sobre["content_md"].count("Párrafo ") == 20
+    assert [a["codigo"] for a in sobre["meta"]["avisos"]] == ["version_completa"]
+    # La pestaña que abrió la extensión se cierra, y no queda nada mirando ese sitio.
+    _esperar(lambda: nueva.value.is_closed(), "que se cierre la pestaña", pagina=fisherboy)
+    popup = abrir_popup(servidor + "/#")
+    popup.wait_for_selector("#aviso:not(.hidden)")
+    assert popup.inner_text("#aviso") == popup.evaluate("T('mandada')") and popup.is_hidden("#pendientes")
+    assert popup.evaluate("chrome.scripting.getRegisteredContentScripts()") == []
+    assert popup.evaluate("(async () => Object.keys(await chrome.storage.session.get()))()") == []
+    # En el historial es una sola fila: la que había fallado, ahora con la nota.
+    filas = [f for f in fisherboy.request.get(servidor + "/api/historial").json()["filas"] if "diario" in f["url"]]
+    assert [(f["id"], f["estado"]) for f in filas] == [(job, "ok")]
+
+
+def test_el_captcha_lo_resuelve_la_persona_y_la_nota_se_lee_sola(servidor, vinculada):
+    ctx, fisherboy, abrir_popup = vinculada
+    _pedir(fisherboy, servidor + "/diario/nota-2")
+    popup = abrir_popup(servidor + "/#")
+    with ctx.expect_page() as nueva:
+        popup.click("#pendientes-lista button.primario")
+    diario = nueva.value
+    dice = popup.evaluate("T('verificacion', ['127.0.0.1'])")
+    popup.wait_for_selector(f"#aviso:has-text('{dice}')", timeout=15_000)
+    assert fisherboy.locator("#result-body .err-box").count() == 1, "el cartel del CAPTCHA no se manda"
+    diario.click("button")
+    fisherboy.wait_for_selector("#result-body .md", timeout=30_000)
+    assert fisherboy.evaluate("currentSobre.content_md").count("Párrafo ") == 20
+
+
+def test_recargar_lee_la_nota_en_su_mejor_momento(servidor, vinculada):
+    ctx, fisherboy, abrir_popup = vinculada
+    ctx.add_cookies([{"name": "persona", "value": "si", "url": servidor + "/diario/"}])
+    diario = ctx.new_page()
+    diario.goto(servidor + "/diario/nota-3")
+    diario.wait_for_selector("#muro")
+    popup = abrir_popup(servidor + "/diario/nota-3")
+    diario.bring_to_front()
+    popup.evaluate("document.getElementById('recargar').click()")
+    pedido = fisherboy.request
+
+    def _fila():
+        filas = pedido.get(servidor + "/api/historial").json().get("filas") or []
+        return next((f for f in filas if "nota-3" in f["url"]), None)
+    fila = _esperar(_fila, "la nota en el historial", pagina=fisherboy)
+    assert pedido.get(servidor + "/api/historial/" + fila["id"]).json()["content_md"].count("Párrafo ") == 20
+    assert not diario.is_closed(), "la pestaña ya era de la persona: queda abierta"

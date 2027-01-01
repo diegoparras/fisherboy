@@ -145,5 +145,42 @@
   },
   "servidorNoResponde": {
     "message": "Fisherboy isn’t responding. Try again in a while."
+  },
+  "pendientesNota": {
+    "message": "The site didn’t let Fisherboy in. Open them in your Chrome and the result goes back to the same job."
+  },
+  "abrirYLeer": {
+    "message": "Open and read"
+  },
+  "quitar": {
+    "message": "Remove from the list"
+  },
+  "recargar": {
+    "message": "Reload and read while it loads"
+  },
+  "recargarNota": {
+    "message": "For articles that get cut: it keeps the moment with the most text."
+  },
+  "leyendo": {
+    "message": "Reading $SITIO$… Keep the tab in view.",
+    "placeholders": {
+      "sitio": {
+        "content": "$1"
+      }
+    }
+  },
+  "verificacion": {
+    "message": "$SITIO$ asks for a check. Solve it in the tab and the article is read on its own.",
+    "placeholders": {
+      "sitio": {
+        "content": "$1"
+      }
+    }
+  },
+  "sinPermisoSitio": {
+    "message": "Without permission for that site, the extension can’t read it."
+  },
+  "noSeLeyo": {
+    "message": "Couldn’t read it: the page led to another site or didn’t finish loading. Open it yourself and click “Fish this page”."
   }
 }

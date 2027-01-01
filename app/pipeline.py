@@ -1221,6 +1221,11 @@ def process_job(sobre: Sobre, deps: PipelineDeps) -> Sobre:
         if isinstance(e, BlockedError) and not sobre.meta.get("archivada"):
             sobre.error = _por_que_lo_frenaron(e)
             sobre.meta["frenado"] = True        # la pantalla ofrece mandarla desde el navegador
+        elif sobre.meta.get("de_tu_chrome") and not isinstance(e, LLMError):
+            # Se abrió en el Chrome de la persona pero no trajo la nota: se puede repetir.
+            if isinstance(e, ExtractError):
+                sobre.error = f"La página que leyó tu Chrome no trae texto. {e}"
+            sobre.meta["frenado"] = True
         if deps.metrics is not None:
             deps.metrics.inc_job("error")
         log.info("job error", extra={"job_id": sobre.job_id, "error": str(e)})

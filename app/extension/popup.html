@@ -20,6 +20,11 @@
   </section>
 
   <section id="con-vinculo" class="hidden">
+    <div id="pendientes" class="bloque hidden">
+      <p class="nota" data-i18n="pendientesNota"></p>
+      <ul id="pendientes-lista"></ul>
+    </div>
+
     <p id="direccion" class="direccion"></p>
 
     <div class="bloque">
@@ -39,6 +44,11 @@
         <label><input type="radio" name="alcance" value="marcado">
           <span data-i18n="loMarcado"></span></label>
       </div>
+    </div>
+
+    <div class="bloque">
+      <button id="recargar" type="button" data-i18n="recargar"></button>
+      <p class="nota" data-i18n="recargarNota"></p>
     </div>
 
     <div class="bloque">
@@ -63,6 +73,7 @@
   </section>
 
   <script src="config.js"></script>
+  <script src="pagina.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

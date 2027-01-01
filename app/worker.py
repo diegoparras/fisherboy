@@ -137,6 +137,17 @@ def _avisar_huerfano(sobre: Sobre, settings) -> None:
         _avisar(sobre, settings)
 
 
+def es_para_tu_chrome(sobre: Sobre) -> bool:
+    """¿Queda pendiente para que su dueño la abra en su Chrome, desde la extensión? Sólo una
+    página suelta que una persona pidió en la pantalla: un lote, un programado o la API pueden
+    traer cientos, y esto es para leer notas de a una."""
+    m = sobre.meta
+    return (sobre.status is JobStatus.ERROR and bool(m.get("frenado")) and bool(m.get("dueno"))
+            and m.get("origen") == "pantalla" and not m.get("crawl_depth")
+            and not any(m.get(k) for k in ("paginate", "tarantula", "social", "capture_api",
+                                           "actions", "login")))
+
+
 def handle_one(queue: JobQueue, deps: PipelineDeps, settings, job_id: str) -> Sobre | None:
     sobre = queue.get(job_id)
     if sobre is None:
@@ -162,6 +173,13 @@ def handle_one(queue: JobQueue, deps: PipelineDeps, settings, job_id: str) -> So
         except Exception:  # noqa: BLE001 — comparar es un extra: el trabajo igual terminó
             log.warning("no se pudo comparar la corrida", extra={"job_id": job_id})
             avisar = False
+    if es_para_tu_chrome(sobre):
+        try:
+            sobre.meta["en_tu_chrome"] = True
+            queue.anotar_frenada(sobre)
+        except Exception:  # noqa: BLE001 — es una ayuda: el trabajo igual terminó
+            sobre.meta.pop("en_tu_chrome", None)
+            log.warning("no se pudo dejar pendiente la nota frenada", extra={"job_id": job_id})
     queue.save(sobre)
     # Camino al historial: la API lo recoge de esta lista (el worker no tiene el volumen de
     # datos). Lo que no tiene dueño no se guarda. Si el aviso falla, el trabajo igual terminó.

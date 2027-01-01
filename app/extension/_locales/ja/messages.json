@@ -145,5 +145,42 @@
   },
   "servidorNoResponde": {
     "message": "Fisherboy が応答しません。しばらくしてからもう一度お試しください。"
+  },
+  "pendientesNota": {
+    "message": "サイトが Fisherboy のアクセスを拒否しました。自分の Chrome で開くと、結果は同じジョブに戻ります。"
+  },
+  "abrirYLeer": {
+    "message": "開いて読む"
+  },
+  "quitar": {
+    "message": "リストから外す"
+  },
+  "recargar": {
+    "message": "再読み込みしながら読む"
+  },
+  "recargarNota": {
+    "message": "途中で切られる記事向け：文章が最も多かった瞬間を残します。"
+  },
+  "leyendo": {
+    "message": "$SITIO$ を読み取り中… タブを表示したままにしてください。",
+    "placeholders": {
+      "sitio": {
+        "content": "$1"
+      }
+    }
+  },
+  "verificacion": {
+    "message": "$SITIO$ が確認を求めています。タブで完了すると、記事は自動で読み取られます。",
+    "placeholders": {
+      "sitio": {
+        "content": "$1"
+      }
+    }
+  },
+  "sinPermisoSitio": {
+    "message": "そのサイトの権限がないため、拡張機能は読み取れません。"
+  },
+  "noSeLeyo": {
+    "message": "読み取れませんでした：別のサイトに移動したか、読み込みが終わりませんでした。自分で開いて「このページを取り込む」を押してください。"
   }
 }

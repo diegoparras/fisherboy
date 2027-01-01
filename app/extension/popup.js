@@ -111,28 +111,6 @@ function leerPagina(marcado) {
   return { url: location.href, titulo: document.title, html };
 }
 
-// También corre en la página. Muchos sitios mandan la nota entera y un script la tapa o la
-// recorta: acá se pide la misma dirección y se lee como llega, sin ejecutar nada. Sale de lo que
-// el navegador tenga guardado; si no lo tiene, es un pedido más, con la sesión de la persona.
-// "" si no se pudo o si contestó otra cosa: lo que se ve en la pestaña se manda igual.
-async function leerComoLlego(maxBytes) {
-  const corte = new AbortController();
-  const reloj = setTimeout(() => corte.abort(), 10000);
-  try {
-    const r = await fetch(location.href, {
-      cache: "force-cache", credentials: "same-origin", signal: corte.signal,
-    });
-    const enOtroLado = r.redirected && new URL(r.url).pathname !== location.pathname;
-    if (!r.ok || enOtroLado || !/html/i.test(r.headers.get("content-type") || "")) return "";
-    const html = await r.text();
-    return new Blob([html]).size <= maxBytes ? html : "";
-  } catch (_e) {
-    return "";
-  } finally {
-    clearTimeout(reloj);
-  }
-}
-
 function haySeleccion() {
   const sel = window.getSelection();
   return !!(sel && sel.toString().trim());
@@ -192,7 +170,9 @@ async function conVinculo() {
   const web = esWeb(url);
   $("direccion").textContent = web ? url.replace(/^https?:\/\//i, "") : T("noSePuede");
   $("pescar").disabled = !web;
+  $("recargar").disabled = !web;
   $("abrir").disabled = !web;
+  pintarPendientes();
   const host = hostDe(url);
   mostrar("prestar", web && !!estado.capture && !!host);
   $("prestar").textContent = T("prestar", [host]);
@@ -201,10 +181,56 @@ async function conVinculo() {
       mostrar("alcance", !!(await enLaPagina(haySeleccion)));
     } catch (_e) {
       $("direccion").textContent = T("noSePuede");
-      $("pescar").disabled = true;
+      $("pescar").disabled = $("recargar").disabled = true;
     }
   }
   await pintarUltimo();
+}
+
+// Cómo va, o cómo terminó, la lectura que lleva adelante el service worker.
+async function pintarLectura() {
+  const { lectura, ultimaLectura: u } = await chrome.storage.session.get(["lectura", "ultimaLectura"]);
+  // Si la dirección llevó a otro sitio, ahí la extensión no tiene permiso y no contesta nadie.
+  const hace = lectura ? Date.now() - lectura.desde : 0;
+  if (lectura && (hace > 6 * 60 * 1000 || (!lectura.vista && hace > 20 * 1000))) {
+    await chrome.runtime.sendMessage({ tipo: "soltar" });
+    await chrome.action.setBadgeText({ text: "" });
+    avisar(T("noSeLeyo"), true);
+  } else if (lectura) {
+    avisar(T(lectura.verificacion ? "verificacion" : "leyendo", [hostDe(lectura.url)]), false);
+  } else if (u) {
+    await chrome.storage.session.remove("ultimaLectura");
+    await chrome.action.setBadgeText({ text: "" });
+    avisar(u.estado === "ok" ? T("mandada") : T("error", [u.detalle]), u.estado !== "ok");
+    await pintarUltimo();
+  }
+}
+
+// Las notas que un sitio le frenó al servidor: se abren acá, en el Chrome de la persona.
+function pintarPendientes() {
+  const lista = $("pendientes-lista");
+  lista.replaceChildren();
+  for (const p of estado.pendientes || []) {
+    if (!esWeb(p.url)) continue;
+    const fila = document.createElement("li");
+    const direccion = document.createElement("span");
+    direccion.textContent = p.url.replace(/^https?:\/\/(www\.)?/i, "");
+    direccion.title = p.url;
+    const leer = document.createElement("button");
+    leer.type = "button";
+    leer.className = "primario";
+    leer.textContent = T("abrirYLeer");
+    leer.addEventListener("click", () => pedirLectura({ url: p.url, job: p.job_id, previa: pestana && pestana.id }));
+    const quitar = document.createElement("button");
+    quitar.type = "button";
+    quitar.textContent = "×";
+    quitar.title = T("quitar");
+    quitar.setAttribute("aria-label", T("quitar"));
+    quitar.addEventListener("click", () => descartar(p.job_id).catch(fallo));
+    fila.append(direccion, leer, quitar);
+    lista.append(fila);
+  }
+  mostrar("pendientes", !!lista.children.length);
 }
 
 // --------------------------------------------------------------------------- las acciones
@@ -245,6 +271,43 @@ async function pescar() {
   } finally {
     boton.disabled = false;
   }
+}
+
+// El sitio de esa dirección, con y sin `www.`: es adonde suelen redirigir.
+function origenesDe(direccion) {
+  const url = new URL(direccion);
+  const hosts = [url.hostname];
+  if (url.hostname.startsWith("www.")) hosts.push(url.hostname.slice(4));
+  else if (/^[^.]+\.([^.]+|(com?|org|net|gob|gov|edu|ac)\.[a-z]{2})$/i.test(url.hostname)) hosts.push("www." + url.hostname);
+  const esquemas = url.protocol === "http:" ? ["http:", "https:"] : ["https:"];
+  return esquemas.flatMap((e) => hosts.map((h) => e + "//" + h + "/*"));
+}
+
+// Leer una página mientras carga: una pendiente (se abre en otra pestaña) o la que ya está
+// abierta (se recarga). El permiso se pide para ese sitio; el resto lo sigue background.js, porque
+// este popup se cierra cuando Chrome pregunta o cuando se abre la pestaña.
+async function pedirLectura(que) {
+  try {
+    const origenes = origenesDe(que.url);
+    await chrome.storage.session.set({ lecturaPedida: { ...que, origenes, cuando: Date.now(),
+      max: (estado.max_mb || 8) * 1024 * 1024, modo: $("modo").value, salida: $("salida").value } });
+    if (!(await chrome.permissions.request({ origins: origenes }))) {
+      await chrome.storage.session.remove("lecturaPedida");
+      avisar(T("sinPermisoSitio"), true);
+      return;
+    }
+    avisar(T("leyendo", [hostDe(que.url)]), false);
+    const r = await chrome.runtime.sendMessage({ tipo: "leer" });
+    if (r && r.error) throw new Error(r.error);
+  } catch (e) {
+    fallo(e);
+  }
+}
+
+async function descartar(job) {
+  await api("/api/extension/pendientes/" + encodeURIComponent(job), { method: "DELETE" });
+  estado.pendientes = estado.pendientes.filter((p) => p.job_id !== job);
+  pintarPendientes();
 }
 
 async function prepararPrestamo() {
@@ -309,6 +372,7 @@ async function iniciar() {
   traducir();
   $("vincular").addEventListener("click", () => vincular().catch(fallo));
   $("pescar").addEventListener("click", pescar);
+  $("recargar").addEventListener("click", () => pedirLectura({ url: pestana.url, tab: pestana.id }));
   $("prestar").addEventListener("click", () => prepararPrestamo().catch(fallo));
   $("prestar-ok").addEventListener("click", prestar);
   $("prestar-no").addEventListener("click", () => {
@@ -334,6 +398,10 @@ async function iniciar() {
   }
   await conVinculo();
   await retomarPrestamo();
+  await pintarLectura();
+  chrome.storage.session.onChanged.addListener((c) => {
+    if (c.lectura || (c.ultimaLectura && c.ultimaLectura.newValue)) pintarLectura().catch(fallo);
+  });
 }
 
 // Si Chrome cerró el popup mientras pedía el permiso para prestar la sesión, se sigue desde ahí:
